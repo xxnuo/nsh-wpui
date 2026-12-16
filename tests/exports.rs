@@ -1,7 +1,8 @@
 //! Acceptance tests for `#[native_module("nsh-wpui")]` TSX exports, `.d.ts`
-//! declaration completeness, documentation coverage, and `WindowsIcons` parity.
+//! declaration completeness, documentation coverage, `CONTROLS.md` matrix parity,
+//! and `WindowsIcons` coverage.
 
-use std::path::Path;
+use std::{collections::HashSet, fs, path::Path};
 
 use nsh_core::element::PropEnum;
 use nsh_wpui::{IconName, WpAccent};
@@ -28,7 +29,7 @@ fn registry_has_no_undocumented_exports() {
 fn every_control_family_from_controls_md_is_exported_in_tsx() {
     let ts = declarations();
 
-    // Every component family #1–#53 in CONTROLS.md
+    // Every component family #1–#105 in CONTROLS.md
     let required_components = [
         // #1 Button
         "Button",
@@ -388,6 +389,60 @@ fn every_control_family_from_controls_md_is_exported_in_tsx() {
         // #53 Task Switcher & Navigation Frame
         "TaskSwitcher",
         "NavigationFrame",
+        // #54–#62 R1 Controls & Motion
+        "MediaPlayer",
+        "InkPresenter",
+        "Map",
+        "CameraViewfinder",
+        "Lens",
+        "SemanticZoom",
+        "ListView",
+        "MetroGridHelper",
+        "SlideInAnimationGroup",
+        // #63–#73 R2 Soft Input, Logo & Shell HUD
+        "WordFlowKeyboard",
+        "PhoneDialerPad",
+        "PinPad",
+        "WindowsLogo",
+        "VolumeOverlay",
+        "OobeWizard",
+        "PowerOffCurtain",
+        "CortanaOverlay",
+        "IncomingCallBanner",
+        "PhoneCallScreen",
+        // #75–#83 R3 System Contract Pickers
+        "FileOpenPicker",
+        "FileSavePicker",
+        "FolderPicker",
+        "SharePicker",
+        "OpenWithPicker",
+        "PhotoChooser",
+        "ContactPicker",
+        "PhoneNumberChooser",
+        "RingtoneChooser",
+        // #84–#105 R4 Whole-System OS Shell & 21 Built-in System Apps
+        "WpOsShell",
+        "SettingsApp",
+        "PeopleApp",
+        "PhoneApp",
+        "MessagingApp",
+        "OutlookMailApp",
+        "CalendarApp",
+        "MusicVideoApp",
+        "FmRadioApp",
+        "PhotosApp",
+        "CameraApp",
+        "AlarmsApp",
+        "StoreApp",
+        "GamesApp",
+        "FilesApp",
+        "StorageSenseApp",
+        "BatterySaverApp",
+        "CalculatorApp",
+        "WeatherApp",
+        "MapsApp",
+        "BrowserApp",
+        "OfficeApp",
     ];
 
     for name in required_components {
@@ -397,10 +452,11 @@ fn every_control_family_from_controls_md_is_exported_in_tsx() {
 }
 
 #[test]
-fn wp_theme_and_toasts_modules_are_exported() {
+fn wp_theme_icons_feedback_kernel_and_toasts_modules_are_exported() {
     let ts = declarations();
 
     for expected in [
+        // WpTheme
         "export declare const WpTheme: WpThemeModule;",
         "applyTheme(mode: ThemeMode, accent?: WpAccent | null): void;",
         "setMode(mode: ThemeMode): void;",
@@ -410,9 +466,42 @@ fn wp_theme_and_toasts_modules_are_exported() {
         "onChange(listener: (theme: ThemeInfo) => void): () => void;",
         "export type ThemeMode = \"dark\" | \"light\";",
         "export interface ThemeInfo {",
+        // Toasts
         "export declare function toast(toast: Toast): string;",
         "export declare function dismissToast(id: string): void;",
         "export declare function dismissAllToasts(): void;",
+        // WpIcons
+        "export declare const WpIcons: WpIconsModule;",
+        "count(): number;",
+        "all(): (string)[];",
+        "search(query: string): (string)[];",
+        // WpFeedback
+        "export declare const WpFeedback: WpFeedbackModule;",
+        "playSound(sound: WpSound): void;",
+        "playDtmf(digit: string): void;",
+        "haptic(kind: WpHaptic): void;",
+        "setEnabled(sounds: boolean, vibrate: boolean): void;",
+        // WpKernel
+        "export declare const WpKernel: WpKernelModule;",
+        "apps(): (AppManifest)[];",
+        "installedApps(): (AppManifest)[];",
+        "install(id: string): boolean;",
+        "uninstall(id: string): boolean;",
+        "launch(id: string, args?: string | null): RunningApp;",
+        "goHome(): void;",
+        "goBack(): boolean;",
+        "running(): (RunningApp)[];",
+        "backstack(): (string)[];",
+        "getSetting(key: string): string | null;",
+        "setSetting(key: string, val: string): void;",
+        "pushTileUpdate(id: string, update: LiveTileUpdate): boolean;",
+        "notify(item: NotificationItem): string;",
+        "vfsList(dir: string): (VfsEntry)[];",
+        "vfsRead(path: string): string;",
+        "vfsWrite(path: string, mime: string, text: string): VfsEntry;",
+        "vfsMkdir(dir: string): VfsEntry;",
+        "vfsRemove(path: string): void;",
+        "vfsUsage(): StorageUsage;",
     ] {
         assert!(ts.contains(expected), "missing module export `{expected}`");
     }
@@ -427,18 +516,96 @@ fn wp_theme_and_toasts_modules_are_exported() {
 }
 
 #[test]
-fn icon_name_variants_match_windows_icons_definitions() {
+fn controls_md_rows_1_to_105_are_present_and_exported() {
+    let ts = declarations();
+    let md_path = Path::new(env!("CARGO_MANIFEST_DIR")).join("CONTROLS.md");
+    let md = fs::read_to_string(&md_path).expect("failed to read CONTROLS.md");
+
+    let mut seen_numbers = HashSet::new();
+    for line in md.lines() {
+        let trimmed = line.trim();
+        if !trimmed.starts_with('|') {
+            continue;
+        }
+        let cols: Vec<&str> = trimmed.split('|').map(str::trim).collect();
+        if cols.len() < 11 {
+            continue;
+        }
+        let Ok(num) = cols[1].parse::<u32>() else {
+            continue;
+        };
+        assert!(
+            seen_numbers.insert(num),
+            "duplicate control row #{num} in CONTROLS.md"
+        );
+
+        let exports_col = cols[3];
+        // Verify every explicit non-wildcard, non-alias backticked identifier in column 3 is exported in `.d.ts`.
+        let mut rest = exports_col;
+        while let Some(start) = rest.find('`') {
+            let after_start = &rest[start + 1..];
+            let Some(end) = after_start.find('`') else {
+                break;
+            };
+            let sym = after_start[..end].trim();
+            let before_tick = &rest[..start];
+            let after_tick = &after_start[end + 1..];
+            rest = after_tick;
+
+            if sym.is_empty()
+                || sym.contains('*')
+                || sym.contains(' ')
+                || sym == "chart"
+                || sym == "toast"
+                || sym == "Router"
+                || sym == "WpShellRouter"
+            {
+                continue;
+            }
+            // Skip explicit Rust-only alias notes like `(`HyperlinkButton` Rust alias)`
+            let trailing_ctx = after_tick.trim_start();
+            if before_tick.ends_with('(')
+                && (trailing_ctx.starts_with("Rust alias") || trailing_ctx.starts_with("alias"))
+            {
+                continue;
+            }
+
+            let is_exported = if sym == "Toasts" {
+                ts.contains("export declare function toast(")
+            } else {
+                ts.contains(&format!("export declare const {sym}:"))
+                    || ts.contains(&format!("export type {sym} ="))
+                    || ts.contains(&format!("export interface {sym} "))
+            };
+            assert!(
+                is_exported,
+                "CONTROLS.md row #{num} references `{sym}`, which is missing from generated .d.ts"
+            );
+        }
+    }
+
+    for n in 1..=105 {
+        assert!(
+            seen_numbers.contains(&n),
+            "CONTROLS.md is missing control row #{n}"
+        );
+    }
+}
+
+#[test]
+fn icon_name_variants_cover_all_1260_windows_icons_svgs() {
     let ts = declarations();
     let svg_dir = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("thirdparty/Windows-Phone-Design/Guides/github-resources/WindowsIcons/WindowsPhone/svg");
     let has_windows_icons_repo = svg_dir.is_dir();
 
     assert!(
-        IconName::ALL.len() >= 100,
-        "expected >= 100 WindowsIcons variants, got {}",
+        IconName::ALL.len() >= 1260,
+        "expected >= 1260 WindowsIcons variants, got {}",
         IconName::ALL.len()
     );
 
+    let mut covered_sources = HashSet::new();
     for icon in IconName::ALL {
         assert_eq!(icon.js_name(), icon.name());
         assert!(
@@ -453,6 +620,7 @@ fn icon_name_variants_match_windows_icons_definitions() {
             "unexpected WindowsIcons filename `{src}` for {:?}",
             icon
         );
+        covered_sources.insert(src);
 
         let body = icon.body();
         assert!(!body.is_empty(), "empty SVG body for {:?}", icon);
@@ -469,6 +637,30 @@ fn icon_name_variants_match_windows_icons_definitions() {
                 "WindowsIcons file `{}` missing at {}",
                 src,
                 file_path.display()
+            );
+        }
+    }
+
+    assert_eq!(
+        covered_sources.len(),
+        1260,
+        "expected all 1,260 distinct appbar.*.svg sources covered, got {}",
+        covered_sources.len()
+    );
+
+    if has_windows_icons_repo {
+        let mut disk_svgs = Vec::new();
+        for entry in fs::read_dir(&svg_dir).unwrap() {
+            let name = entry.unwrap().file_name().to_string_lossy().into_owned();
+            if name.ends_with(".svg") {
+                disk_svgs.push(name);
+            }
+        }
+        assert_eq!(disk_svgs.len(), 1260);
+        for file_name in disk_svgs {
+            assert!(
+                covered_sources.contains(file_name.as_str()),
+                "WindowsIcons SVG `{file_name}` is not covered by IconName::ALL"
             );
         }
     }

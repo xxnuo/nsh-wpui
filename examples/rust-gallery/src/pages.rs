@@ -6,9 +6,14 @@ use nsh_wpui::{
     DatePickerValue, DateTime, Direction, ErrorBarTone, IconName, MenuItemVariant, MessageAlign,
     PickedDate, SelectItem, SeriesData, SheetFlyoutSize, SheetSide, SliderValue, StartScreenView,
     StartTileItem, StartTileSize, TableColumn, TabsVariant, ThemeMode, TileMode, TileSize,
-    TimeOfDay, TreeItem, WpAccent, WpTransition,
+    TimeOfDay, TreeItem, WpAccent, WpTransition, WpWallpaperPreset,
     chrono::{NaiveDate, NaiveTime},
     tokens,
+};
+
+use crate::pages_r1_r4::{
+    HudLaunchers, hud_and_contract_pickers_sections, icons_browser_section,
+    soft_input_and_feedback_section, status_bar_and_slide_in_sections,
 };
 
 fn row() -> View {
@@ -36,10 +41,17 @@ fn section(label: &'static str, description: &'static str, content: impl IntoEle
         .into_element()
 }
 
-/// 1. StartScreen, AppList, Live Tiles, NavigationFrame, Panorama, ThemeScope.
-pub fn start_and_tiles_page() -> AnyElement {
+/// 1. Whole-System OS Launch, StartScreen (4/6-col, Live Folders, Parallax), Live Tiles, NavigationFrame, Panorama, ThemeScope.
+pub fn start_and_tiles_page(
+    on_launch_os: impl Fn() + Clone + 'static,
+    on_toggle_grid: impl Fn() + Clone + 'static,
+    grid_active: impl Fn() -> bool + Copy + 'static,
+) -> AnyElement {
     let flipped = signal(false);
     let start_view = signal(StartScreenView::Start);
+    let more_tiles = signal(true);
+    let parallax_bg = signal(true);
+    let pano_active = signal(0_u32);
     let nav_transition = signal(WpTransition::Turnstile);
     let last_launch = signal(SharedString::from("none"));
 
@@ -47,7 +59,9 @@ pub fn start_and_tiles_page() -> AnyElement {
         StartTileItem::new("people", "People")
             .size(StartTileSize::Wide)
             .icon(IconName::People)
-            .count(14),
+            .count(14)
+            .subtitle("Alex · Mina · David")
+            .back("Recent", "3 contacts online"),
         StartTileItem::new("mail", "Outlook Mail")
             .size(StartTileSize::Medium)
             .icon(IconName::Mail)
@@ -56,10 +70,29 @@ pub fn start_and_tiles_page() -> AnyElement {
             .size(StartTileSize::Small)
             .icon(IconName::Phone)
             .count(1),
+        StartTileItem::new("social-folder", "Social")
+            .size(StartTileSize::Medium)
+            .accent(WpAccent::Emerald)
+            .children(vec![
+                StartTileItem::new("messages", "Messaging")
+                    .size(StartTileSize::Medium)
+                    .icon(IconName::Message)
+                    .count(2),
+                StartTileItem::new("photos", "Photos")
+                    .size(StartTileSize::Medium)
+                    .icon(IconName::Image),
+            ]),
+        StartTileItem::new("weather", "Weather")
+            .size(StartTileSize::Large)
+            .icon(IconName::Sun)
+            .count(22)
+            .subtitle("Seattle · Clear · High 24C")
+            .accent(WpAccent::Cobalt),
     ]);
 
     let apps = vec![
         AppListItem::new("alarms", "Alarms").icon(IconName::Clock),
+        AppListItem::new("cortana", "Cortana").icon(IconName::Mic).is_new(true),
         AppListItem::new("mail", "Outlook Mail").icon(IconName::Mail).pinned(true),
         AppListItem::new("messages", "Messaging").icon(IconName::Message).pinned(true),
         AppListItem::new("people", "People").icon(IconName::People).pinned(true),
@@ -67,12 +100,34 @@ pub fn start_and_tiles_page() -> AnyElement {
     ];
 
     view()
+        .w_full()
         .gap(px(tokens::SPACE_6))
         .pb(px(tokens::SPACE_6))
         .child(section(
+            "Windows Phone 8.1 OS & Metro Grid",
+            "Mount the full 21-app WpOsShell with hardware strip, or overlay the 25x25+12 MetroGridHelper across the gallery.",
+            row()
+                .child(
+                    wp::button("launch wp 8.1 os")
+                        .primary()
+                        .on_press(move || on_launch_os()),
+                )
+                .child(
+                    wp::button(move || {
+                        if grid_active() {
+                            SharedString::from("metro grid: on")
+                        } else {
+                            SharedString::from("metro grid: off")
+                        }
+                    })
+                    .on_press(move || on_toggle_grid()),
+                ),
+        ))
+        .child(section(
             "StartScreen & AppList",
-            "WP8 Start Screen Live Tile grid with A-Z AppList launcher.",
+            "WP8.1 Start Screen with 4/6-col density, Large tiles, Live Folders, parallax wallpaper, and A-Z AppList.",
             view()
+                .w_full()
                 .gap(px(tokens::SPACE_3))
                 .child(
                     row()
@@ -82,11 +137,33 @@ pub fn start_and_tiles_page() -> AnyElement {
                         .child(wp::button("all apps").on_press(move || {
                             start_view.set(StartScreenView::AppList);
                         }))
+                        .child(
+                            wp::button(move || {
+                                if more_tiles.get() {
+                                    SharedString::from("6-col tiles")
+                                } else {
+                                    SharedString::from("4-col tiles")
+                                }
+                            })
+                            .small()
+                            .on_press(move || more_tiles.update(|v| *v = !*v)),
+                        )
+                        .child(
+                            wp::button(move || {
+                                if parallax_bg.get() {
+                                    SharedString::from("parallax: on")
+                                } else {
+                                    SharedString::from("parallax: off")
+                                }
+                            })
+                            .small()
+                            .on_press(move || parallax_bg.update(|v| *v = !*v)),
+                        )
                         .child(wp::caption(move || format!("Launched: {}", last_launch.get()))),
                 )
                 .child(
                     view()
-                        .h(px(340.0))
+                        .h(px(360.0))
                         .w_full()
                         .overflow_hidden()
                         .border_2()
@@ -95,6 +172,15 @@ pub fn start_and_tiles_page() -> AnyElement {
                             wp::start_screen()
                                 .view(move || Some(start_view.get()))
                                 .on_view_change(move |v: &StartScreenView| start_view.set(*v))
+                                .more_tiles(move || more_tiles.get())
+                                .transparent_tiles(move || parallax_bg.get())
+                                .wallpaper_preset(move || {
+                                    if parallax_bg.get() {
+                                        Some(WpWallpaperPreset::LumiaPrism)
+                                    } else {
+                                        None
+                                    }
+                                })
                                 .tiles(move || tiles.get())
                                 .apps(apps.clone())
                                 .on_launch(move |id: &SharedString| {
@@ -234,22 +320,52 @@ pub fn start_and_tiles_page() -> AnyElement {
                 ),
         ))
         .child(section(
-            "Panorama Hub & ThemeScope",
-            "Oversized 72pt Light Panorama and isolated Light + Emerald ThemeScope subtree.",
+            "Panorama Hub (3-Layer Parallax Wrap) & ThemeScope",
+            "Oversized 72pt Light Panorama with 3-layer differential parallax (backdrop 0.18x, title 0.42x, sections 1.0x) and Light + Emerald ThemeScope.",
             view()
+                .w_full()
                 .gap(px(tokens::SPACE_4))
                 .child(
+                    row()
+                        .child(wp::button("prev section").small().on_press(move || {
+                            pano_active.update(|i| *i = (*i + 2) % 3);
+                        }))
+                        .child(wp::button("next section").small().on_press(move || {
+                            pano_active.update(|i| *i = (*i + 1) % 3);
+                        }))
+                        .child(wp::caption(move || {
+                            format!("Section {}/3", pano_active.get() + 1)
+                        })),
+                )
+                .child(
                     view()
-                        .h(px(200.0))
+                        .h(px(220.0))
+                        .w_full()
                         .border_1()
                         .border_color(move || tokens::border())
                         .child(
                             wp::panorama()
                                 .title("people")
+                                .active(move || Some(pano_active.get()))
+                                .on_change(move |idx: &u32| pano_active.set(*idx))
+                                .backdrop(
+                                    view()
+                                        .size_full()
+                                        .bg(move || tokens::accent().opacity(0.24))
+                                        .border_b(px(2.0))
+                                        .border_color(move || tokens::accent()),
+                                )
                                 .child(
                                     wp::panorama_section()
                                         .header("recent")
-                                        .child(wp::body("Alex Mercer — Seattle, WA")),
+                                        .child(wp::body("Alex Mercer — Seattle, WA"))
+                                        .child(wp::caption("Online · Lumia 1020")),
+                                )
+                                .child(
+                                    wp::panorama_section()
+                                        .header("favorites")
+                                        .child(wp::body("Mina Sato — Design Lead"))
+                                        .child(wp::caption("Available · Redmond")),
                                 )
                                 .child(
                                     wp::panorama_section()
@@ -397,6 +513,7 @@ pub fn actions_and_display_page() -> AnyElement {
                         .on_open_change(move |o: &bool| err_open.set(*o)),
                 ),
         ))
+        .child(icons_browser_section())
         .into_element()
 }
 
@@ -582,6 +699,7 @@ pub fn inputs_and_theme_page() -> AnyElement {
                 )
                 .child(wp::calendar()),
         ))
+        .child(soft_input_and_feedback_section())
         .into_element()
 }
 
@@ -611,6 +729,7 @@ pub fn navigation_and_shells_page() -> AnyElement {
                 )
                 .child(wp::system_nav_bar()),
         ))
+        .child(status_bar_and_slide_in_sections())
         .child(section(
             "Tabs, Sidebar (SplitView) & MasterDetails",
             "Underline/Segmented Tabs, collapsible SplitView Sidebar, and responsive MasterDetails.",
@@ -995,11 +1114,12 @@ pub fn data_and_messaging_page(
         .into_element()
 }
 
-/// 6. Overlays, Menus, Command, SelectionBar & System Overlays.
+/// 6. Overlays, Menus, Command, SelectionBar, Global HUD Overlays & 9 Contract Pickers.
 pub fn overlays_and_menus_page(
     on_open_ac: impl Fn() + Clone + 'static,
     on_open_ts: impl Fn() + Clone + 'static,
     on_lock: impl Fn() + Clone + 'static,
+    hud: HudLaunchers,
 ) -> AnyElement {
     let msg_open = signal(false);
     let dlg_open = signal(false);
@@ -1152,5 +1272,6 @@ pub fn overlays_and_menus_page(
                         .child(wp::selection_bar_action().label("pin").icon(IconName::Pin)),
                 ),
         ))
+        .child(hud_and_contract_pickers_sections(hud))
         .into_element()
 }

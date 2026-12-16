@@ -6,9 +6,15 @@ use nsh_core::{Size as Viewport, platform::Os, prelude::*};
 use nsh_engine::EngineConfig;
 use nsh_testing::{DragOptions, Headless};
 use nsh_wpui::{
-    self as wp, AppListItem, DataRow, IconName, NotificationItem, PasswordRevealMode,
-    QuickActionItem, SelectItem, SliderValue, StartScreenView, StartTileItem, StartTileSize,
-    TableColumn, TaskCard, Theme, ThemeMode, TreeItem, WpAccent, tokens, use_wp_nav,
+    self as wp, AppListItem, CameraCaptureResult, CameraLensFilter, CameraLensItem,
+    CortanaCard, DataRow, IconName, InkColorRole, InkPoint, InkStroke, ListViewItem,
+    ListViewReorderEvent, ListViewSelectionMode, LockWallpaperMode, MapCoord, MapLayer,
+    MapPushpin, MapRoute, MediaRepeatMode, NetworkType, NotificationItem, OobeWizardEvent,
+    PasswordRevealMode, PhoneCallState, PickerContactItem, PickerFileEntry, PickerPhoneChoice,
+    PickerPhotoItem, PickerRingtoneItem, QuickActionItem, SelectItem, SharePayload,
+    ShareTargetApp, SliderValue, StartScreenEvent, StartScreenView, StartTileItem, StartTileSize,
+    TableColumn, TaskCard, Theme, ThemeMode, TreeItem, WpAccent, WpWallpaperPreset, tokens,
+    use_wp_nav,
 };
 
 fn start<C: Component<Props = ()>>() -> Headless {
@@ -1126,4 +1132,999 @@ fn controlled_action_center_composable_command_and_uncontrolled_menu_checkboxes(
     }
     app.press("text:dduncontrolledcheck").unwrap();
     app.wait_for("text:checks:ctx=false:2:dd=false:2").unwrap();
+}
+
+
+// ============================================================================
+// R1–R3 Acceptance & Regression Tests
+// ============================================================================
+
+#[component]
+fn MediaInkMapHarness() -> impl IntoElement {
+    wp::init();
+
+    let mp_playing = signal(false);
+    let mp_repeat = signal(MediaRepeatMode::Off);
+    let mp_shuffle = signal(false);
+    let mp_muted = signal(false);
+    let mp_next = signal(0_u32);
+    let mp_prev = signal(0_u32);
+
+    let initial_strokes = vec![InkStroke {
+        id: "seed-1".into(),
+        color: InkColorRole::Accent,
+        width: 3.0,
+        points: vec![InkPoint::new(20.0, 20.0, 0.5), InkPoint::new(80.0, 40.0, 0.5)],
+    }];
+    let ink_count = signal(1_usize);
+    let ink_cleared = signal(0_u32);
+
+    let map_layer = signal(MapLayer::Road);
+    let map_zoom = signal(12.0_f32);
+    let map_pin = signal(SharedString::from("none"));
+    let pins = vec![MapPushpin::new("needle", "Space Needle", 47.6070, -122.3330)];
+    let routes = vec![MapRoute {
+        points: vec![
+            MapCoord::new(47.6062, -122.3321),
+            MapCoord::new(47.6205, -122.3493),
+        ],
+        label: Some("Downtown".into()),
+    }];
+
+    scroll().size_full().child(
+        view()
+            .w_full()
+            .p(px(12.0))
+            .gap(px(12.0))
+            .bg(move || tokens::background())
+            .child(text(move || {
+                format!(
+                    "mp:play={}:rep={:?}:shuf={}:mute={}:n={}:p={}",
+                    mp_playing.get(),
+                    mp_repeat.get(),
+                    mp_shuffle.get(),
+                    mp_muted.get(),
+                    mp_next.get(),
+                    mp_prev.get()
+                )
+            }))
+            .child(text(move || {
+                format!("ink:cnt={}:clr={}", ink_count.get(), ink_cleared.get())
+            }))
+            .child(text(move || {
+                format!(
+                    "map:layer={:?}:zoom={:.0}:pin={}",
+                    map_layer.get(),
+                    map_zoom.get(),
+                    map_pin.get()
+                )
+            }))
+            .child(
+                wp::media_player()
+                    .title(Some(SharedString::from("Lumia Anthem")))
+                    .artist(Some(SharedString::from("Zune Studio")))
+                    .duration(120.0)
+                    .on_play_change(move |v: &bool| mp_playing.set(*v))
+                    .on_repeat_change(move |r: &MediaRepeatMode| mp_repeat.set(*r))
+                    .on_shuffle_change(move |s: &bool| mp_shuffle.set(*s))
+                    .on_muted_change(move |m: &bool| mp_muted.set(*m))
+                    .on_next(move || mp_next.update(|n| *n += 1))
+                    .on_prev(move || mp_prev.update(|n| *n += 1)),
+            )
+            .child(
+                wp::ink_presenter()
+                    .default_strokes(initial_strokes)
+                    .height(140.0)
+                    .on_strokes_change(move |list: &Vec<InkStroke>| ink_count.set(list.len()))
+                    .on_clear(move || ink_cleared.update(|n| *n += 1)),
+            )
+            .child(
+                wp::wp_map()
+                    .height(200.0)
+                    .pushpins(pins)
+                    .routes(routes)
+                    .on_layer_change(move |l: &MapLayer| map_layer.set(*l))
+                    .on_zoom_change(move |z: &f32| map_zoom.set(*z))
+                    .on_pushpin_press(move |id: &SharedString| map_pin.set(id.clone())),
+            ),
+    )
+}
+
+#[test]
+fn r1_media_player_ink_presenter_and_map_work_interactively() {
+    let mut app = start::<MediaInkMapHarness>();
+
+    // MediaPlayer: play -> next -> prev -> shuffle -> mute
+    app.wait_for("text:mp:play=false:rep=Off:shuf=false:mute=false:n=0:p=0")
+        .unwrap();
+    app.press("role:button[Play]").unwrap();
+    app.wait_for("role:button[Pause]").unwrap();
+    app.press("role:button[Next track]").unwrap();
+    app.press("role:button[Previous track]").unwrap();
+    app.press("text:shuffle").unwrap();
+    app.press("role:button[Mute]").unwrap();
+    app.wait_for("text:mp:play=true:rep=Off:shuf=true:mute=true:n=1:p=1")
+        .unwrap();
+
+    // InkPresenter: draw a stroke via drag -> undo -> clear
+    app.wait_for("text:ink:cnt=1:clr=0").unwrap();
+    app.drag(
+        "label:Ink canvas",
+        Point::new(px(60.0), px(30.0)),
+        DragOptions::default(),
+    )
+    .unwrap();
+    app.wait_for("text:ink:cnt=2:clr=0").unwrap();
+    app.press("label:Undo ink stroke").unwrap();
+    app.wait_for("text:ink:cnt=1:clr=0").unwrap();
+    app.press("label:Clear ink").unwrap();
+    app.wait_for("text:ink:cnt=0:clr=1").unwrap();
+
+    // Map: zoom in, switch layer, tap pushpin
+    app.wait_for("text:map:layer=Road:zoom=12:pin=none").unwrap();
+    app.press("label:Zoom in").unwrap();
+    app.press("label:Switch map layer").unwrap();
+    app.press("label:Space Needle").unwrap();
+    app.wait_for("text:map:layer=Transit:zoom=13:pin=needle").unwrap();
+}
+
+#[component]
+fn CameraZoomListGridHarness() -> impl IntoElement {
+    wp::init();
+
+    let cam_cap = signal(SharedString::from("none"));
+    let cam_lens = signal(CameraLensFilter::None);
+    let lens_sel = signal(SharedString::from("none"));
+    let zoom_out = signal(false);
+    let list_reorders = signal(0_u32);
+    let list_order = signal(SharedString::from("a,b,c"));
+    let list_sel = signal(SharedString::default());
+    let behind_clicks = signal(0_u32);
+
+    let list_items = vec![
+        ListViewItem::new("a", "Alpha").subtitle("First"),
+        ListViewItem::new("b", "Beta").subtitle("Second"),
+        ListViewItem::new("c", "Gamma").subtitle("Third"),
+    ];
+
+    view()
+        .relative()
+        .size_full()
+        .child(
+            scroll().size_full().child(
+                view()
+                    .w_full()
+                    .p(px(12.0))
+                    .gap(px(10.0))
+                    .bg(move || tokens::background())
+                    .child(text(move || {
+                        format!(
+                            "cam:cap={}:lens={:?}:standalone_lens={}",
+                            cam_cap.get(),
+                            cam_lens.get(),
+                            lens_sel.get()
+                        )
+                    }))
+                    .child(text(move || format!("sz={}", zoom_out.get())))
+                    .child(text(move || {
+                        format!(
+                            "lv:r={}:ord={}:sel={}",
+                            list_reorders.get(),
+                            list_order.get(),
+                            list_sel.get()
+                        )
+                    }))
+                    .child(text(move || format!("grid_behind={}", behind_clicks.get())))
+                    .child(
+                        wp::button("ClickThroughGrid")
+                            .on_press(move || behind_clicks.update(|n| *n += 1)),
+                    )
+                    .child(
+                        wp::camera_viewfinder()
+                            .height(340.0)
+                            .on_capture(move |res: &CameraCaptureResult| {
+                                cam_cap.set(format!("iso{}:{}", res.iso, res.shutter_label).into());
+                            })
+                            .on_lens_change(move |f: &CameraLensFilter| cam_lens.set(*f)),
+                    )
+                    .child(
+                        wp::lens()
+                            .on_select(move |item: &CameraLensItem| lens_sel.set(item.id.clone())),
+                    )
+                    .child(
+                        wp::semantic_zoom()
+                            .zoomed_out(move || Some(zoom_out.get()))
+                            .on_view_change(move |v: &bool| zoom_out.set(*v))
+                            .zoomed_out_view(wp::body("ZoomedOutOverview"))
+                            .child(wp::body("ZoomedInDetail")),
+                    )
+                    .child(
+                        wp::list_view()
+                            .items(list_items)
+                            .selection_mode(ListViewSelectionMode::Single)
+                            .show_reorder_toggle(true)
+                            .on_selection_change(move |ids: &Vec<SharedString>| {
+                                list_sel.set(ids.join(",").into());
+                            })
+                            .on_reorder(move |ev: &ListViewReorderEvent| {
+                                list_reorders.update(|n| *n += 1);
+                                let joined: Vec<&str> =
+                                    ev.items.iter().map(|i| i.id.as_ref()).collect();
+                                list_order.set(joined.join(",").into());
+                            }),
+                    ),
+            ),
+        )
+        .child(wp::metro_grid_helper().visible(true))
+}
+
+#[test]
+fn r1_camera_lens_semantic_zoom_listview_and_metro_grid_helper() {
+    let mut app = start::<CameraZoomListGridHarness>();
+
+    // MetroGridHelper has pointer_events(None) so buttons beneath remain clickable
+    app.press("role:button[ClickThroughGrid]").unwrap();
+    app.wait_for("text:grid_behind=1").unwrap();
+
+    // CameraViewfinder: open ISO arc dial, increase ISO (200 -> 400), open Lenses, pick Noir Mono, capture
+    app.press("label:Adjust ISO").unwrap();
+    app.wait_for("label:Increase parameter").unwrap();
+    app.press("label:Increase parameter").unwrap();
+    app.press("label:Close arc dial").unwrap();
+    app.press("label:Lenses").unwrap();
+    app.press("label:Noir Mono >> nth=0").unwrap();
+    app.press("label:Capture photo").unwrap();
+    app.wait_for("text:cam:cap=iso400:1/125:lens=Mono:standalone_lens=none")
+        .unwrap();
+
+    // Standalone Lens
+    app.press("label:Vivid >> nth=1").unwrap();
+    app.wait_for("text:cam:cap=iso400:1/125:lens=Mono:standalone_lens=vivid")
+        .unwrap();
+
+    // SemanticZoom toggle
+    app.wait_for("text:ZoomedInDetail").unwrap();
+    app.press("label:Zoom out").unwrap();
+    app.wait_for("text:sz=true").unwrap();
+    app.wait_for("text:ZoomedOutOverview").unwrap();
+    app.press("label:Zoom in").unwrap();
+    app.wait_for("text:sz=false").unwrap();
+
+    // ListView selection + reorder mode Move Up/Down
+    app.press("role:button[Beta]").unwrap();
+    app.wait_for("text:lv:r=0:ord=a,b,c:sel=b").unwrap();
+    app.press("label:Reorder items").unwrap();
+    app.press("label:Move Beta up").unwrap();
+    app.wait_for("text:lv:r=1:ord=b,a,c:sel=b").unwrap();
+}
+
+#[component]
+fn PivotPanoramaSlideGroupStatusHarness() -> impl IntoElement {
+    wp::init();
+
+    let piv = signal(SharedString::from("one"));
+    let pan = signal(0_u32);
+    let trig = signal(0_u64);
+    let airplane = signal(false);
+
+    view()
+        .size_full()
+        .p(px(12.0))
+        .gap(px(10.0))
+        .bg(move || tokens::background())
+        .child(
+            wp::status_bar()
+                .time(Some(SharedString::from("11:45")))
+                .network_type(NetworkType::HspaPlus)
+                .signal(5)
+                .roaming(true)
+                .bluetooth(true)
+                .battery_saver(true)
+                .vibrate(true)
+                .quiet_hours(true)
+                .driving_mode(true)
+                .location_active(true)
+                .media_playing(true)
+                .airplane(move || airplane.get()),
+        )
+        .child(
+            view()
+                .flex_row()
+                .gap(px(8.0))
+                .child(wp::button("ToggleAirplane").on_press(move || airplane.update(|v| *v = !*v)))
+                .child(wp::button("RetriggerSlide").on_press(move || trig.update(|n| *n += 1))),
+        )
+        .child(text(move || {
+            format!("piv={}:pan={}:air={}", piv.get(), pan.get(), airplane.get())
+        }))
+        .child(
+            wp::slide_in_animation_group()
+                .trigger(move || trig.get())
+                .delay_ms(20.0)
+                .child(
+                    wp::pivot()
+                        .active(move || Some(piv.get()))
+                        .on_change(move |v: &SharedString| piv.set(v.clone()))
+                        .child(
+                            wp::pivot_item()
+                                .header("one")
+                                .value("one")
+                                .child(view().test_id("piv-p1").w_full().h(px(80.0)).child(wp::body("Panel1"))),
+                        )
+                        .child(
+                            wp::pivot_item()
+                                .header("two")
+                                .value("two")
+                                .child(view().test_id("piv-p2").w_full().h(px(80.0)).child(wp::body("Panel2"))),
+                        )
+                        .child(
+                            wp::pivot_item()
+                                .header("three")
+                                .value("three")
+                                .child(view().test_id("piv-p3").w_full().h(px(80.0)).child(wp::body("Panel3"))),
+                        ),
+                ),
+        )
+        .child(
+            view().h(px(180.0)).child(
+                wp::panorama()
+                    .title("hub")
+                    .active(move || Some(pan.get()))
+                    .on_change(move |i: &u32| pan.set(*i))
+                    .child(wp::panorama_section().header("s0").child(wp::body("Sec0")))
+                    .child(wp::panorama_section().header("s1").child(wp::body("Sec1")))
+                    .child(wp::panorama_section().header("s2").child(wp::body("Sec2"))),
+            ),
+        )
+}
+
+#[test]
+fn r1_pivot_panorama_wrap_slide_group_and_full_statusbar() {
+    let mut app = start::<PivotPanoramaSlideGroupStatusHarness>();
+
+    app.wait_for("text:H+").unwrap();
+    app.wait_for("text:11:45").unwrap();
+    app.press("role:button[ToggleAirplane]").unwrap();
+    app.wait_for_gone("text:H+", Duration::from_millis(500)).unwrap();
+
+    // Pivot swipe left from "one" -> "two" -> "three" -> wraps to "one"
+    app.drag(
+        "id:piv-p1",
+        Point::new(px(-140.0), px(0.0)),
+        DragOptions::default(),
+    )
+    .unwrap();
+    app.wait_for("text:Panel2").unwrap();
+    app.wait(Duration::from_millis(320)).unwrap();
+    app.drag(
+        "id:piv-p2",
+        Point::new(px(-140.0), px(0.0)),
+        DragOptions::default(),
+    )
+    .unwrap();
+    app.wait_for("text:Panel3").unwrap();
+    app.wait(Duration::from_millis(320)).unwrap();
+    app.drag(
+        "id:piv-p3",
+        Point::new(px(-140.0), px(0.0)),
+        DragOptions::default(),
+    )
+    .unwrap();
+    app.wait_for("text:Panel1").unwrap();
+
+    // Swipe right from "one" wraps backwards to "three"
+    app.wait(Duration::from_millis(320)).unwrap();
+    app.drag(
+        "id:piv-p1",
+        Point::new(px(140.0), px(0.0)),
+        DragOptions::default(),
+    )
+    .unwrap();
+    app.wait_for("text:Panel3").unwrap();
+
+    // Panorama swipe right from 0 wraps to 2
+    app.drag(
+        "text:Sec0",
+        Point::new(px(120.0), px(0.0)),
+        DragOptions::default(),
+    )
+    .unwrap();
+    app.wait_for("text:piv=three:pan=2:air=true").unwrap();
+    app.press("role:button[RetriggerSlide]").unwrap();
+}
+
+#[component]
+fn SoftInputHarness() -> impl IntoElement {
+    wp::init();
+
+    let wf_val = signal(SharedString::default());
+    let wf_sub = signal(SharedString::from("none"));
+    let dial_val = signal(SharedString::default());
+    let dial_call = signal(SharedString::from("none"));
+    let pin_sub = signal(SharedString::from("none"));
+    let pin_cancel = signal(0_u32);
+
+    scroll().size_full().child(
+        view()
+            .w_full()
+            .p(px(12.0))
+            .gap(px(10.0))
+            .bg(move || tokens::background())
+            .child(text(move || {
+                format!("wf={}:sub={}", wf_val.get(), wf_sub.get())
+            }))
+            .child(text(move || {
+                format!("dial={}:call={}", dial_val.get(), dial_call.get())
+            }))
+            .child(text(move || {
+                format!("pin={}:can={}", pin_sub.get(), pin_cancel.get())
+            }))
+            .child(
+                view().test_id("wf-box").child(
+                    wp::word_flow_keyboard()
+                        .value(move || Some(wf_val.get()))
+                        .on_change(move |v: &SharedString| wf_val.set(v.clone()))
+                        .on_submit(move |v: &SharedString| wf_sub.set(v.clone())),
+                ),
+            )
+            .child(
+                view().test_id("dial-box").child(
+                    wp::phone_dialer_pad()
+                        .value(move || Some(dial_val.get()))
+                        .on_change(move |v: &SharedString| dial_val.set(v.clone()))
+                        .on_call(move |v: &SharedString| dial_call.set(v.clone())),
+                ),
+            )
+            .child(
+                view().test_id("pin-box").child(
+                    wp::pin_pad()
+                        .min_length(4)
+                        .max_length(6)
+                        .on_submit(move |p: &SharedString| pin_sub.set(p.clone()))
+                        .on_cancel(move || pin_cancel.update(|n| *n += 1)),
+                ),
+            ),
+    )
+}
+
+#[test]
+fn r2_word_flow_dialer_pad_and_pin_pad() {
+    let mut app = start::<SoftInputHarness>();
+
+    // WordFlowKeyboard: type "hi", switch to 123& symbols, type "1", switch back, submit
+    app.press("id:wf-box >> role:button[h]").unwrap();
+    app.press("id:wf-box >> role:button[i]").unwrap();
+    app.wait_for("text:wf=hi:sub=none").unwrap();
+    app.press("id:wf-box >> role:button[123&]").unwrap();
+    app.press("id:wf-box >> role:button[1]").unwrap();
+    app.press("id:wf-box >> role:button[Backspace]").unwrap();
+    app.press("id:wf-box >> role:button[abc]").unwrap();
+    app.press("id:wf-box >> role:button[enter]").unwrap();
+    app.wait_for("text:wf=hi:sub=hi").unwrap();
+
+    // PhoneDialerPad: long-press 0 for '+', tap 2, 0, call
+    app.long_press("id:dial-box >> label:0 +").unwrap();
+    app.press("id:dial-box >> label:2 ABC").unwrap();
+    app.press("id:dial-box >> label:0 +").unwrap();
+    app.press("id:dial-box >> role:button[call]").unwrap();
+    app.wait_for("text:dial=+20:call=+20").unwrap();
+
+    // PinPad: enter 4 digits (1,2,3,4), submit via OK, then cancel
+    app.press("id:pin-box >> role:button[1]").unwrap();
+    app.press("id:pin-box >> role:button[2]").unwrap();
+    app.press("id:pin-box >> role:button[3]").unwrap();
+    app.press("id:pin-box >> role:button[4]").unwrap();
+    app.press("id:pin-box >> role:button[OK]").unwrap();
+    app.wait_for("text:pin=1234:can=0").unwrap();
+    app.press("id:pin-box >> role:button[cancel]").unwrap();
+    app.wait_for("text:pin=1234:can=1").unwrap();
+}
+
+#[component]
+fn AllNinePickersHarness() -> impl IntoElement {
+    wp::init();
+
+    let open_idx = signal(0_u32); // 1..=9 selects which picker is open
+    let log = signal(SharedString::from("idle"));
+
+    let mut f_dir = PickerFileEntry::default();
+    f_dir.path = "/Documents".into();
+    f_dir.name = "Documents".into();
+    f_dir.is_dir = true;
+
+    let mut f_note = PickerFileEntry::default();
+    f_note.path = "/Documents/Note.wdoc".into();
+    f_note.name = "Note.wdoc".into();
+    f_note.mime = Some("text/plain".into());
+    f_note.size_label = Some("4 KB".into());
+    let files = vec![f_dir, f_note];
+
+    let mut photo = PickerPhotoItem::default();
+    photo.id = "p1".into();
+    photo.title = "Sunset".into();
+    let photos = vec![photo];
+
+    let mut contact = PickerContactItem::default();
+    contact.id = "c1".into();
+    contact.name = "Alice".into();
+    contact.phone = Some("555-0100".into());
+    let contacts = vec![contact];
+
+    let mut ringtone = PickerRingtoneItem::default();
+    ringtone.id = "rt1".into();
+    ringtone.name = "Lumia Chime".into();
+    let ringtones = vec![ringtone];
+
+    let mut share_payload = SharePayload::default();
+    share_payload.title = "Hello".into();
+
+    let mut share_target = ShareTargetApp::default();
+    share_target.id = "msg".into();
+    share_target.name = "ShareMsg".into();
+
+    view()
+        .size_full()
+        .p(px(12.0))
+        .gap(px(6.0))
+        .bg(move || tokens::background())
+        .child(text(move || format!("picker_log={}", log.get())))
+        .child(
+            view()
+                .flex_row()
+                .flex_wrap()
+                .gap(px(4.0))
+                .children((1..=9_u32).map(move |i| {
+                    wp::button(format!("OpenP{i}")).on_press(move || open_idx.set(i))
+                })),
+        )
+        .child(
+            wp::file_open_picker()
+                .open(move || Some(open_idx.get() == 1))
+                .entries(files.clone())
+                .on_open_change(move |o: &bool| {
+                    if !*o {
+                        open_idx.set(0);
+                    }
+                })
+                .on_pick(move |picked: &Vec<PickerFileEntry>| {
+                    log.set(format!("fopen:{}", picked[0].name).into());
+                }),
+        )
+        .child(
+            wp::file_save_picker()
+                .open(move || Some(open_idx.get() == 2))
+                .default_name(Some(SharedString::from("Report.wdoc")))
+                .entries(files.clone())
+                .on_open_change(move |o: &bool| {
+                    if !*o {
+                        open_idx.set(0);
+                    }
+                })
+                .on_save(move |p: &SharedString| log.set(format!("fsave:{p}").into())),
+        )
+        .child(
+            wp::folder_picker()
+                .open(move || Some(open_idx.get() == 3))
+                .entries(files)
+                .on_open_change(move |o: &bool| {
+                    if !*o {
+                        open_idx.set(0);
+                    }
+                })
+                .on_pick(move |p: &SharedString| log.set(format!("folder:{p}").into())),
+        )
+        .child(
+            wp::share_picker()
+                .open(move || Some(open_idx.get() == 4))
+                .payload(share_payload)
+                .targets(vec![share_target])
+                .on_open_change(move |o: &bool| {
+                    if !*o {
+                        open_idx.set(0);
+                    }
+                })
+                .on_share_app(move |id: &SharedString| log.set(format!("share:{id}").into())),
+        )
+        .child(
+            wp::open_with_picker()
+                .open(move || Some(open_idx.get() == 5))
+                .file_path("/Documents/Note.wdoc")
+                .on_open_change(move |o: &bool| {
+                    if !*o {
+                        open_idx.set(0);
+                    }
+                })
+                .on_select_app(move |id: &SharedString| log.set(format!("openwith:{id}").into())),
+        )
+        .child(
+            wp::photo_chooser()
+                .open(move || Some(open_idx.get() == 6))
+                .photos(photos)
+                .on_open_change(move |o: &bool| {
+                    if !*o {
+                        open_idx.set(0);
+                    }
+                })
+                .on_pick(move |ps: &Vec<PickerPhotoItem>| {
+                    log.set(format!("photo:{}", ps[0].id).into());
+                }),
+        )
+        .child(
+            wp::contact_picker()
+                .open(move || Some(open_idx.get() == 7))
+                .contacts(contacts.clone())
+                .on_open_change(move |o: &bool| {
+                    if !*o {
+                        open_idx.set(0);
+                    }
+                })
+                .on_pick(move |cs: &Vec<PickerContactItem>| {
+                    log.set(format!("contact:{}", cs[0].name).into());
+                }),
+        )
+        .child(
+            wp::phone_number_chooser()
+                .open(move || Some(open_idx.get() == 8))
+                .contacts(contacts)
+                .on_open_change(move |o: &bool| {
+                    if !*o {
+                        open_idx.set(0);
+                    }
+                })
+                .on_pick(move |ch: &PickerPhoneChoice| {
+                    log.set(format!("num:{}", ch.phone).into());
+                }),
+        )
+        .child(
+            wp::ringtone_chooser()
+                .open(move || Some(open_idx.get() == 9))
+                .ringtones(ringtones)
+                .on_open_change(move |o: &bool| {
+                    if !*o {
+                        open_idx.set(0);
+                    }
+                })
+                .on_pick(move |id: &SharedString| log.set(format!("ring:{id}").into())),
+        )
+}
+
+#[test]
+fn r3_all_nine_contract_pickers_open_select_and_confirm() {
+    let mut app = start::<AllNinePickersHarness>();
+
+    // 1. FileOpenPicker
+    app.press("role:button[OpenP1]").unwrap();
+    app.press("label:Documents").unwrap();
+    app.press("label:Note.wdoc").unwrap();
+    app.press("label:confirm").unwrap();
+    app.wait_for("text:picker_log=fopen:Note.wdoc").unwrap();
+
+    // 2. FileSavePicker
+    app.press("role:button[OpenP2]").unwrap();
+    app.press("label:confirm").unwrap();
+    app.wait_for("text:picker_log=fsave:/Documents/Report.wdoc")
+        .unwrap();
+
+    // 3. FolderPicker
+    app.press("role:button[OpenP3]").unwrap();
+    app.press("label:Documents").unwrap();
+    app.press("label:confirm").unwrap();
+    app.wait_for("text:picker_log=folder:/Documents").unwrap();
+
+    // 4. SharePicker
+    app.press("role:button[OpenP4]").unwrap();
+    app.press("label:ShareMsg").unwrap();
+    app.wait_for("text:picker_log=share:msg").unwrap();
+
+    // 5. OpenWithPicker
+    app.press("role:button[OpenP5]").unwrap();
+    app.press("label:confirm").unwrap();
+    app.wait_for("text:picker_log=openwith:office").unwrap();
+
+    // 6. PhotoChooser
+    app.press("role:button[OpenP6]").unwrap();
+    app.press("label:Sunset").unwrap();
+    app.press("label:confirm").unwrap();
+    app.wait_for("text:picker_log=photo:p1").unwrap();
+
+    // 7. ContactPicker
+    app.press("role:button[OpenP7]").unwrap();
+    app.press("label:Alice").unwrap();
+    app.press("label:confirm").unwrap();
+    app.wait_for("text:picker_log=contact:Alice").unwrap();
+
+    // 8. PhoneNumberChooser
+    app.press("role:button[OpenP8]").unwrap();
+    app.press("label:Alice 555-0100").unwrap();
+    app.press("label:confirm").unwrap();
+    app.wait_for("text:picker_log=num:555-0100").unwrap();
+
+    // 9. RingtoneChooser
+    app.press("role:button[OpenP9]").unwrap();
+    app.press("label:Preview Lumia Chime").unwrap();
+    app.press("label:confirm").unwrap();
+    app.wait_for("text:picker_log=ring:rt1").unwrap();
+}
+
+#[component]
+fn HudOverlaysHarness() -> impl IntoElement {
+    wp::init();
+
+    let vol_open = signal(false);
+    let ringer = signal(18_u32);
+    let oobe_open = signal(false);
+    let oobe_done = signal(SharedString::from("pending"));
+    let pwr_open = signal(false);
+    let pwr_off = signal(false);
+    let cort_open = signal(false);
+    let cort_last = signal(SharedString::from("none"));
+    let inc_open = signal(false);
+    let call_open = signal(false);
+    let call_muted = signal(false);
+    let call_dtmf = signal(SharedString::default());
+
+    view()
+        .relative()
+        .size_full()
+        .p(px(12.0))
+        .gap(px(8.0))
+        .bg(move || tokens::background())
+        .child(text(move || {
+            format!(
+                "hud:ring={}:oobe={}:pwr={}:cort={}:call={}:mute={}:dtmf={}",
+                ringer.get(),
+                oobe_done.get(),
+                pwr_off.get(),
+                cort_last.get(),
+                call_open.get(),
+                call_muted.get(),
+                call_dtmf.get()
+            )
+        }))
+        .child(
+            view()
+                .flex_row()
+                .flex_wrap()
+                .gap(px(6.0))
+                .child(wp::button("ShowVol").on_press(move || vol_open.set(true)))
+                .child(wp::button("ShowOobe").on_press(move || oobe_open.set(true)))
+                .child(wp::button("ShowPwr").on_press(move || pwr_open.set(true)))
+                .child(wp::button("ShowCortana").on_press(move || cort_open.set(true)))
+                .child(wp::button("ShowCall").on_press(move || inc_open.set(true))),
+        )
+        .child(
+            wp::volume_overlay()
+                .open(move || Some(vol_open.get()))
+                .auto_hide_ms(0)
+                .ringer_volume(move || Some(ringer.get()))
+                .media_title(Some(SharedString::from("Song")))
+                .on_open_change(move |v: &bool| vol_open.set(*v))
+                .on_ringer_change(move |v: &u32| ringer.set(*v)),
+        )
+        .child(
+            wp::oobe_wizard()
+                .open(move || Some(oobe_open.get()))
+                .on_complete(move |ev: &OobeWizardEvent| {
+                    if let OobeWizardEvent::Complete { owner_name, .. } = ev {
+                        oobe_done.set(owner_name.clone());
+                        oobe_open.set(false);
+                    }
+                }),
+        )
+        .child(
+            wp::power_off_curtain()
+                .open(move || Some(pwr_open.get()))
+                .threshold(100.0)
+                .on_open_change(move |v: &bool| pwr_open.set(*v))
+                .on_power_off(move || pwr_off.set(true)),
+        )
+        .child(
+            wp::cortana_overlay()
+                .open(move || Some(cort_open.get()))
+                .cards(vec![CortanaCard::new("c1", "BRIEFING", "Morning")])
+                .on_open_change(move |v: &bool| cort_open.set(*v))
+                .on_submit(move |q: &SharedString| cort_last.set(q.clone())),
+        )
+        .child(
+            wp::incoming_call_banner()
+                .open(move || Some(inc_open.get()))
+                .caller_name("Claire")
+                .caller_number("555-0198")
+                .on_open_change(move |v: &bool| inc_open.set(*v))
+                .on_answer(move || call_open.set(true)),
+        )
+        .child(
+            wp::phone_call_screen()
+                .open(move || Some(call_open.get()))
+                .caller_name("Claire")
+                .caller_number("555-0198")
+                .call_state(PhoneCallState::Connected)
+                .muted(move || call_muted.get())
+                .on_mute_toggle(move |m: &bool| call_muted.set(*m))
+                .on_dtmf(move |d: &SharedString| call_dtmf.set(d.clone()))
+                .on_end_call(move || call_open.set(false)),
+        )
+}
+
+#[test]
+fn r2_global_hud_overlays_volume_oobe_power_cortana_and_calls() {
+    let mut app = start::<HudOverlaysHarness>();
+
+    // VolumeOverlay: expand + increase ringer + dismiss
+    app.press("role:button[ShowVol]").unwrap();
+    app.press("label:Expand volume controls").unwrap();
+    app.wait_for("text:MEDIA + APPS").unwrap();
+    app.press("label:Increase ringer + notifications").unwrap();
+    app.press("label:Dismiss volume overlay").unwrap();
+    app.wait_for("text:hud:ring=19:oobe=pending:pwr=false:cort=none:call=false:mute=false:dtmf=")
+        .unwrap();
+
+    // OobeWizard: 4 steps -> finish
+    app.press("role:button[ShowOobe]").unwrap();
+    app.wait_for("text:hi there").unwrap();
+    app.press("role:button[next]").unwrap();
+    app.wait_for("text:who are you?").unwrap();
+    app.press("role:button[next]").unwrap();
+    app.wait_for("text:pick a color").unwrap();
+    app.press("role:button[next]").unwrap();
+    app.wait_for("text:a few settings").unwrap();
+    app.press("role:button[finish]").unwrap();
+    app.wait_for("text:hud:ring=19:oobe=Lumia owner:pwr=false:cort=none:call=false:mute=false:dtmf=")
+        .unwrap();
+
+    // CortanaOverlay: tap chip "42 * 3" -> close
+    app.press("role:button[ShowCortana]").unwrap();
+    app.press("text:42 * 3").unwrap();
+    app.wait_for("text:= 126").unwrap();
+    app.press("label:Close Cortana").unwrap();
+
+    // IncomingCallBanner -> Answer -> PhoneCallScreen (mute + keypad DTMF + end call)
+    app.press("role:button[ShowCall]").unwrap();
+    app.press("role:button[answer]").unwrap();
+    app.press("role:button[mute]").unwrap();
+    app.press("role:button[keypad]").unwrap();
+    app.press("label:5 JKL").unwrap();
+    app.wait_for("text:hud:ring=19:oobe=Lumia owner:pwr=false:cort=42 * 3:call=true:mute=true:dtmf=5")
+        .unwrap();
+    app.press("role:button[end call]").unwrap();
+    app.wait_for("text:hud:ring=19:oobe=Lumia owner:pwr=false:cort=42 * 3:call=false:mute=true:dtmf=5")
+        .unwrap();
+
+    // PowerOffCurtain: drag down past threshold -> Goodbye + PowerOff
+    app.press("role:button[ShowPwr]").unwrap();
+    app.drag(
+        "text:slide down to power off",
+        Point::new(px(0.0), px(150.0)),
+        DragOptions::default(),
+    )
+    .unwrap();
+    app.wait_for("text:Goodbye").unwrap();
+    app.wait_for("text:hud:ring=19:oobe=Lumia owner:pwr=true:cort=42 * 3:call=false:mute=true:dtmf=5")
+        .unwrap();
+}
+
+#[component]
+fn DeepLockAndStartScreenHarness() -> impl IntoElement {
+    wp::init();
+
+    let locked = signal(true);
+    let kids_launched = signal(SharedString::from("none"));
+    let more_tiles = signal(true);
+    let folder_toggles = signal(0_u32);
+    let resized_to = signal(SharedString::from("none"));
+    let unpinned = signal(SharedString::from("none"));
+
+    let tiles = signal(vec![
+        StartTileItem::new("mail", "Mail")
+            .size(StartTileSize::Large)
+            .icon(IconName::Mail)
+            .count(2),
+        StartTileItem::new("media-folder", "Media")
+            .size(StartTileSize::Medium)
+            .children(vec![
+                StartTileItem::new("music", "Music").icon(IconName::Music),
+                StartTileItem::new("photos", "Photos").icon(IconName::Image),
+            ]),
+    ]);
+
+    let kids_apps = vec![
+        StartTileItem::new("games", "Xbox Games").icon(IconName::Sparkles),
+    ];
+
+    view()
+        .relative()
+        .size_full()
+        .bg(move || tokens::background())
+        .child(
+            view()
+                .size_full()
+                .flex_col()
+                .child(text(move || {
+                    format!(
+                        "deep:lock={}:kids={}:more={}:ftog={}:res={}:unpin={}",
+                        locked.get(),
+                        kids_launched.get(),
+                        more_tiles.get(),
+                        folder_toggles.get(),
+                        resized_to.get(),
+                        unpinned.get()
+                    )
+                }))
+                .child(
+                    wp::button("ToggleDensity")
+                        .on_press(move || more_tiles.update(|v| *v = !*v)),
+                )
+                .child(
+                    view().flex_1().child(
+                        wp::start_screen()
+                            .more_tiles(move || more_tiles.get())
+                            .wallpaper_preset(Some(WpWallpaperPreset::LumiaPrism))
+                            .transparent_tiles(true)
+                            .tiles(move || tiles.get())
+                            .on_folder_toggle(move |_: &SharedString| {
+                                folder_toggles.update(|n| *n += 1);
+                            })
+                            .on_resize(move |ev: &StartScreenEvent| {
+                                if let StartScreenEvent::Resize(id, sz) = ev {
+                                    resized_to.set(format!("{id}:{sz:?}").into());
+                                }
+                            })
+                            .on_unpin(move |id: &SharedString| unpinned.set(id.clone())),
+                    ),
+                ),
+        )
+        .child(
+            wp::lock_screen()
+                .locked(move || Some(locked.get()))
+                .wallpaper_mode(LockWallpaperMode::BingDaily)
+                .calendar_title(Some(SharedString::from("Standup")))
+                .pin_required(true)
+                .expected_pin(Some(SharedString::from("2580")))
+                .kids_corner_enabled(true)
+                .kids_apps(kids_apps)
+                .on_locked_change(move |v: &bool| locked.set(*v))
+                .on_kids_corner_launch(move |id: &SharedString| {
+                    kids_launched.set(id.clone());
+                    locked.set(false);
+                }),
+        )
+}
+
+#[test]
+fn r2_deep_lock_screen_pin_kids_corner_and_start_screen_features() {
+    let mut app = start::<DeepLockAndStartScreenHarness>();
+
+    // LockScreen: open Kid's Corner, return, then unlock with wrong PIN -> right PIN
+    app.wait_for("text:Standup").unwrap();
+    app.press("label:Kid's Corner").unwrap();
+    app.wait_for("text:KID'S CORNER").unwrap();
+    app.press("label:Exit Kid's Corner").unwrap();
+
+    app.press("role:button[Unlock]").unwrap();
+    app.wait_for("text:enter PIN").unwrap();
+    for d in ["1", "1", "1", "1"] {
+        app.press(&format!("role:button[{d}]")).unwrap();
+    }
+    app.press("role:button[OK]").unwrap();
+    app.wait_for("text:incorrect PIN — try again").unwrap();
+    for _ in 0..4 {
+        app.press("role:button[Backspace]").unwrap();
+    }
+    for d in ["2", "5", "8", "0"] {
+        app.press(&format!("role:button[{d}]")).unwrap();
+    }
+    app.press("role:button[OK]").unwrap();
+    app.wait_for("text:deep:lock=false:kids=none:more=true:ftog=0:res=none:unpin=none")
+        .unwrap();
+
+    // StartScreen: toggle density, open Live Folder, close folder, enter edit mode -> resize & unpin
+    app.press("role:button[ToggleDensity]").unwrap();
+    app.press("text:Media").unwrap();
+    app.wait_for("label:Close folder").unwrap();
+    app.press("label:Close folder").unwrap();
+    app.press("text:customize").unwrap();
+    app.press("label:Resize tile").unwrap();
+    app.press("label:Unpin tile").unwrap();
+    app.wait_for("text:deep:lock=false:kids=none:more=false:ftog=1:res=mail:Small:unpin=mail")
+        .unwrap();
 }

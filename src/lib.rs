@@ -5,27 +5,58 @@
 //! OLED Dark (`#000000`) + WP8 Cyan (`#1BA1E2`) theme, or [`init_with`] to pick a
 //! specific [`ThemeMode`] and [`WpAccent`].
 
+pub mod apps;
 pub mod foundation;
+pub mod kernel;
 pub mod theme;
 pub mod tokens;
 pub mod ui;
 
+pub use apps::{
+    AlarmsApp, AlarmsAppElement, AlarmsAppEvent, AlarmsAppProps, BatterySaverApp,
+    BatterySaverAppElement, BatterySaverAppEvent, BatterySaverAppProps, BrowserApp,
+    BrowserAppElement, BrowserAppEvent, BrowserAppProps, CalculatorApp, CalculatorAppElement,
+    CalculatorAppEvent, CalculatorAppProps, CalendarApp, CalendarAppElement, CalendarAppEvent,
+    CalendarAppProps, CameraApp, CameraAppElement, CameraAppEvent, CameraAppProps, FilesApp,
+    FilesAppElement, FilesAppEvent, FilesAppProps, FmRadioApp, FmRadioAppElement, FmRadioAppEvent,
+    FmRadioAppProps, GamesApp, GamesAppElement, GamesAppEvent, GamesAppProps, MapsApp,
+    MapsAppElement, MapsAppEvent, MapsAppProps, MessagingApp, MessagingAppElement,
+    MessagingAppEvent, MessagingAppProps, MusicVideoApp, MusicVideoAppElement,
+    MusicVideoAppEvent, MusicVideoAppProps, OfficeApp, OfficeAppElement, OfficeAppEvent,
+    OfficeAppProps, OutlookMailApp, OutlookMailAppElement, OutlookMailAppEvent,
+    OutlookMailAppProps, PeopleApp, PeopleAppElement, PeopleAppEvent, PeopleAppProps, PhoneApp,
+    PhoneAppElement, PhoneAppEvent, PhoneAppProps, PhotosApp, PhotosAppElement, PhotosAppEvent,
+    PhotosAppProps, SettingsApp, SettingsAppElement, SettingsAppEvent, SettingsAppProps,
+    StorageSenseApp, StorageSenseAppElement, StorageSenseAppEvent, StorageSenseAppProps, StoreApp,
+    StoreAppElement, StoreAppEvent, StoreAppProps, WeatherApp, WeatherAppElement, WeatherAppEvent,
+    WeatherAppProps, WpOsShell, WpOsShellElement, WpOsShellEvent, WpOsShellProps, alarms_app,
+    battery_saver_app, browser_app, calculator_app, calendar_app, camera_app, files_app,
+    fm_radio_app, games_app, maps_app, messaging_app, music_video_app, office_app,
+    outlook_mail_app, people_app, phone_app, photos_app, settings_app, storage_sense_app,
+    store_app, weather_app, wp_os_shell,
+};
 pub use chrono;
 pub use foundation::*;
+pub use kernel::*;
 pub use nsh_base::SliderValue;
 pub use theme::*;
 
 pub use ui::actions::*;
 pub use ui::choices::*;
+pub use ui::contract_pickers::*;
 pub use ui::display::*;
 pub use ui::feedback::*;
 pub use ui::fields::*;
+pub use ui::media::*;
 pub use ui::menus::*;
 pub use ui::navigation::*;
 pub use ui::overlays::*;
 pub use ui::pickers::*;
+pub use ui::shell_hud::*;
 pub use ui::shells::*;
+pub use ui::soft_input::*;
 pub use ui::tiles_data::*;
+pub use ui::wp_controls::*;
 #[cfg(feature = "chart")]
 pub use ui::charts::*;
 
@@ -57,4 +88,5 @@ pub fn init_with(mode: ThemeMode, accent: WpAccent) {
 #[native_module("nsh-wpui")]
 fn native(registry: &mut Registry) {
     ui::register(registry);
+    apps::register(registry);
 }

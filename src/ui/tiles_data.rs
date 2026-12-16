@@ -2,7 +2,7 @@
 //! messaging components:
 //! - [`Tile`] (aliased as [`LiveTile`]) & [`TileGrid`]
 //! - [`JumpList`] & [`JumpListGroup`] (WP `LongListSelector` with A–Z overlay)
-//! - [`ListItem`], [`Item*`], [`DescriptionList*`]
+//! - [`ListItem`], [`ListView`], [`Item*`], [`DescriptionList*`]
 //! - [`Table*`] & [`DataTable`]
 //! - [`Tree`], [`Accordion*`], [`Collapsible*`]
 //! - [`Carousel`] (aliased as [`FlipView`]), [`CarouselContent`], [`CarouselItem`], [`CarouselPrevious`], [`CarouselNext`]
@@ -25,7 +25,7 @@ use nsh_base::{
     text_view::PartStyle,
 };
 use nsh_core::{
-    AccessibilityState,
+    AccessibilityState, MouseButton, MouseEvent, PressEvent, TouchEvent, TouchPhase,
     element::{
         ImageSrc, JsHost, JsIn, JsKind, JsOwned, JsPrimitive, JsValue, PropError, StyleRefinement,
         TsTypes,
@@ -4259,6 +4259,618 @@ pub fn MarkerContent(props: MarkerContentProps, _cx: Scope<NoEvent>) -> impl Int
         .child(props.children)
 }
 
+// ============================================================================
+// ListView (with ReorderMode & Drag-to-Reorder)
+// ============================================================================
+
+/// Selection behavior for [`ListView`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, PropEnum)]
+#[non_exhaustive]
+pub enum ListViewSelectionMode {
+    /// Rows emit `Press` only without persistent selection state (default).
+    #[default]
+    None,
+    /// Single-row selection with accent indicator.
+    Single,
+    /// Multi-row selection tracking a list of selected item IDs.
+    Multiple,
+}
+
+/// Data item rendered inside [`ListView`].
+#[derive(Debug, Clone, PartialEq, Default, JsObject)]
+pub struct ListViewItem {
+    /// Unique row identifier.
+    pub id: SharedString,
+    /// Primary `24pt` Light Metro row title.
+    pub title: SharedString,
+    /// Optional subtle subtitle line.
+    pub subtitle: Option<SharedString>,
+    /// Optional trailing metadata text.
+    pub meta: Option<SharedString>,
+    /// Optional leading Windows Phone icon.
+    pub icon: Option<IconName>,
+    /// Disables selection, press, and reordering for this item when `true`.
+    #[prop(default)]
+    pub disabled: bool,
+}
+
+impl ListViewItem {
+    /// Creates a new [`ListViewItem`] with `id` and `title`.
+    pub fn new(id: impl Into<SharedString>, title: impl Into<SharedString>) -> Self {
+        Self {
+            id: id.into(),
+            title: title.into(),
+            subtitle: None,
+            meta: None,
+            icon: None,
+            disabled: false,
+        }
+    }
+
+    /// Sets the row subtitle.
+    pub fn subtitle(mut self, subtitle: impl Into<SharedString>) -> Self {
+        self.subtitle = Some(subtitle.into());
+        self
+    }
+
+    /// Sets the trailing metadata text.
+    pub fn meta(mut self, meta: impl Into<SharedString>) -> Self {
+        self.meta = Some(meta.into());
+        self
+    }
+
+    /// Sets the leading icon.
+    pub fn icon(mut self, icon: IconName) -> Self {
+        self.icon = Some(icon);
+        self
+    }
+
+    /// Marks the row disabled.
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+}
+
+/// Payload emitted by [`ListViewEvent::Reorder`] after an item moves.
+#[derive(Debug, Clone, PartialEq, Default, JsObject)]
+pub struct ListViewReorderEvent {
+    /// Original zero-based index before the reorder.
+    pub from: u32,
+    /// Destination zero-based index after the reorder.
+    pub to: u32,
+    /// Reordered item list reflecting the new order.
+    pub items: Vec<ListViewItem>,
+}
+
+/// Props of [`ListView`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct ListViewProps {
+    /// Ordered list items rendered by the list view.
+    #[prop(default)]
+    pub items: Prop<Vec<ListViewItem>>,
+    /// Controlled reorder mode state (`true` reveals grip handles, Move Up/Down, and drag-to-reorder).
+    pub reorder_mode: Prop<Option<bool>>,
+    /// Initial reorder mode when uncontrolled (default `false`).
+    #[prop(default)]
+    pub default_reorder_mode: Prop<bool>,
+    /// Row selection mode (`"none"`, `"single"`, `"multiple"`).
+    #[prop(default)]
+    pub selection_mode: Prop<ListViewSelectionMode>,
+    /// Controlled selected item IDs.
+    pub selected_ids: Prop<Option<Vec<SharedString>>>,
+    /// Initial selected item IDs when uncontrolled.
+    #[prop(default)]
+    pub default_selected_ids: Prop<Vec<SharedString>>,
+    /// Shows a Metro header toggle button (`"reorder"` / `"done"`) to switch `reorder_mode`.
+    #[prop(default)]
+    pub show_reorder_toggle: Prop<bool>,
+    /// Label displayed when `items` is empty.
+    pub empty_label: Prop<Option<SharedString>>,
+}
+
+/// Events emitted by [`ListView`].
+#[derive(Debug, Clone, PartialEq, Event)]
+pub enum ListViewEvent {
+    /// Row was pressed (when not in reorder mode).
+    #[args(id)]
+    Press(SharedString),
+    /// Selection ID list changed (`Single` or `Multiple` mode).
+    #[args(selected)]
+    SelectionChange(Vec<SharedString>),
+    /// Reorder mode toggled on or off.
+    #[args(reorder_mode)]
+    ReorderModeChange(bool),
+    /// Item was moved via drag-to-reorder or Move Up/Down controls.
+    #[args(event)]
+    Reorder(ListViewReorderEvent),
+}
+
+/// Windows Phone `ListView` supporting `None`/`Single`/`Multiple` selection and
+/// `ReorderMode` with grip handles, accessible Move Up / Move Down buttons, and
+/// vertical pointer/touch drag-to-reorder with a live accent drop indicator.
+#[component]
+pub fn ListView(props: ListViewProps, cx: Scope<ListViewEvent>) -> impl IntoElement {
+    let t = scoped_theme();
+    let own_items = signal(props.items.get_untracked());
+    effect(move || {
+        own_items.set(props.items.get());
+    });
+
+    let own_reorder = signal(props.default_reorder_mode.get_untracked());
+    let own_selected = signal(props.default_selected_ids.get_untracked());
+
+    let is_reorder = computed(move || props.reorder_mode.get().unwrap_or_else(|| own_reorder.get()));
+    let current_selected =
+        computed(move || props.selected_ids.get().unwrap_or_else(|| own_selected.get()));
+
+    // Active drag state: (from_index, start_page_y, current_dy, target_to_index)
+    let drag_state = signal(None::<(usize, f32, f32, usize)>);
+    let row_height = signal(58.0_f32);
+
+    let set_reorder_mode = move |next: bool| {
+        if props.reorder_mode.get_untracked().is_none() {
+            own_reorder.set(next);
+        }
+        cx.emit(ListViewEvent::ReorderModeChange(next));
+    };
+
+    let move_item = move |from: usize, to: usize| {
+        let mut list = own_items.get_untracked();
+        if from >= list.len() || to >= list.len() || from == to {
+            return;
+        }
+        let item = list.remove(from);
+        list.insert(to, item);
+        own_items.set(list.clone());
+        cx.emit(ListViewEvent::Reorder(ListViewReorderEvent {
+            from: from as u32,
+            to: to as u32,
+            items: list,
+        }));
+    };
+
+    let toggle_select = move |id: SharedString| {
+        let mode = props.selection_mode.get_untracked();
+        match mode {
+            ListViewSelectionMode::None => {}
+            ListViewSelectionMode::Single => {
+                let next = vec![id];
+                if props.selected_ids.get_untracked().is_none() {
+                    own_selected.set(next.clone());
+                }
+                cx.emit(ListViewEvent::SelectionChange(next));
+            }
+            ListViewSelectionMode::Multiple => {
+                let mut next = current_selected.get_untracked();
+                if let Some(pos) = next.iter().position(|x| x == &id) {
+                    next.remove(pos);
+                } else {
+                    next.push(id);
+                }
+                if props.selected_ids.get_untracked().is_none() {
+                    own_selected.set(next.clone());
+                }
+                cx.emit(ListViewEvent::SelectionChange(next));
+            }
+        }
+    };
+
+    let update_drag = move |page_y: f32| {
+        let Some((from, start_y, _, _)) = drag_state.get_untracked() else {
+            return;
+        };
+        let len = own_items.with_untracked(|v| v.len());
+        if len == 0 {
+            return;
+        }
+        let rh = row_height.get_untracked().max(24.0);
+        let dy = page_y - start_y;
+        let to = (from as isize + (dy / rh).round() as isize).clamp(0, (len - 1) as isize) as usize;
+        drag_state.set(Some((from, start_y, dy, to)));
+    };
+
+    let finish_drag = move || {
+        let Some((from, _, _, to)) = drag_state.get_untracked() else {
+            return;
+        };
+        drag_state.set(None);
+        if from != to {
+            move_item(from, to);
+        }
+    };
+
+    let header_bar = when(
+        move || props.show_reorder_toggle.get(),
+        move || {
+            view()
+                .w_full()
+                .pb(px(tokens::SPACE_2))
+                .flex_row()
+                .items_center()
+                .justify_end()
+                .child(
+                    transition_colors(
+                        view()
+                            .role(AccessibilityRole::Button)
+                            .label(move || {
+                                if is_reorder.get() {
+                                    "Done reordering"
+                                } else {
+                                    "Reorder items"
+                                }
+                            })
+                            .focusable(true)
+                            .cursor_pointer()
+                            .h(px(34.0))
+                            .px(px(tokens::SPACE_3))
+                            .border(px(tokens::BORDER))
+                            .border_color(move || {
+                                if is_reorder.get() {
+                                    t.accent()
+                                } else {
+                                    t.control_border()
+                                }
+                            })
+                            .bg(move || {
+                                if is_reorder.get() {
+                                    t.accent()
+                                } else {
+                                    AdaptiveColor::TRANSPARENT
+                                }
+                            })
+                            .flex_row()
+                            .items_center()
+                            .gap(px(tokens::SPACE_2))
+                            .active(|s| press_tilt(s, || false))
+                            .on_press(move || set_reorder_mode(!is_reorder.get_untracked())),
+                    )
+                    .child(
+                        icon(if is_reorder.get() {
+                            IconName::Check
+                        } else {
+                            IconName::List
+                        })
+                        .size(px(14.0))
+                        .text_color(move || {
+                            if is_reorder.get() {
+                                t.on_accent()
+                            } else {
+                                t.foreground()
+                            }
+                        }),
+                    )
+                    .child(
+                        typography::caption(text(move || {
+                            if is_reorder.get() { "done" } else { "reorder" }
+                        }))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(move || {
+                            if is_reorder.get() {
+                                t.on_accent()
+                            } else {
+                                t.foreground()
+                            }
+                        }),
+                    ),
+                )
+        },
+    );
+
+    view()
+        .w_full()
+        .flex_col()
+        .on_mouse_move(move |ev: &MouseEvent| {
+            if ev.pressed_button == Some(MouseButton::Left) && drag_state.get_untracked().is_some()
+            {
+                update_drag(ev.page_position.y.0);
+            }
+        })
+        .on_press_up(move |_: &PressEvent| {
+            finish_drag();
+        })
+        .on_touch(move |ev: &TouchEvent| {
+            if drag_state.get_untracked().is_some()
+                && let Some(pt) = ev.points.first()
+            {
+                match ev.phase {
+                    TouchPhase::Move => update_drag(pt.page.y.0),
+                    TouchPhase::End | TouchPhase::Cancel => finish_drag(),
+                    TouchPhase::Start => {}
+                }
+            }
+        })
+        .child(header_bar)
+        .child(dynamic(move || {
+            let items = own_items.get();
+            let reordering = is_reorder.get();
+            let selected = current_selected.get();
+            let total = items.len();
+
+            if items.is_empty() {
+                return view()
+                    .w_full()
+                    .py(px(tokens::SPACE_4))
+                    .child(
+                        typography::body(text(
+                            props
+                                .empty_label
+                                .get()
+                                .unwrap_or_else(|| SharedString::from("no items")),
+                        ))
+                        .text_color(move || t.subtle()),
+                    )
+                    .into_element();
+            }
+
+            view()
+                .w_full()
+                .flex_col()
+                .children(
+                    items
+                        .into_iter()
+                        .enumerate()
+                        .map(move |(idx, item)| {
+                            let item_id = item.id.clone();
+                            let item_title = item.title.clone();
+                            let item_subtitle = item.subtitle.clone();
+                            let item_meta = item.meta.clone();
+                            let item_icon = item.icon;
+                            let disabled = item.disabled;
+                            let is_sel = selected.iter().any(|s| s == &item_id);
+
+                            let is_dragging_this =
+                                move || drag_state.get().is_some_and(|(from, _, _, _)| from == idx);
+                            let drop_before = move || {
+                                drag_state
+                                    .get()
+                                    .is_some_and(|(from, _, _, to)| from != to && to == idx && to < from)
+                            };
+                            let drop_after = move || {
+                                drag_state
+                                    .get()
+                                    .is_some_and(|(from, _, _, to)| from != to && to == idx && to > from)
+                            };
+
+                            let id_press = item_id.clone();
+                            let row_main = transition_colors(
+                                view()
+                                    .role(AccessibilityRole::Button)
+                                    .label(item_title.clone())
+                                    .focusable(!disabled && !reordering)
+                                    .disabled(disabled)
+                                    .accessibility_state(move || AccessibilityState {
+                                        selected: is_sel,
+                                        disabled,
+                                        ..AccessibilityState::default()
+                                    })
+                                    .cursor(if reordering && !disabled {
+                                        Cursor::Grab
+                                    } else {
+                                        Cursor::Pointer
+                                    })
+                                    .w_full()
+                                    .min_h(px(56.0))
+                                    .px(px(tokens::SPACE_3))
+                                    .py(px(tokens::SPACE_2))
+                                    .border_b_1()
+                                    .border_color(move || t.border())
+                                    .bg(move || {
+                                        if is_dragging_this() {
+                                            t.chrome()
+                                        } else if is_sel {
+                                            t.accent().opacity(0.18)
+                                        } else {
+                                            AdaptiveColor::TRANSPARENT
+                                        }
+                                    })
+                                    .style_when(is_dragging_this, move |s| {
+                                        let dy = drag_state
+                                            .get()
+                                            .map_or(0.0, |(_, _, dy, _)| dy);
+                                        s.z_index(10).translate_y(px(dy)).opacity(0.9)
+                                    })
+                                    .on_layout(move |b: &Bounds<Points>| {
+                                        if idx == 0 && b.size.height.0 > 20.0 {
+                                            row_height.set(b.size.height.0);
+                                        }
+                                    })
+                                    .flex_row()
+                                    .items_center()
+                                    .gap(px(tokens::SPACE_3))
+                                    .on_press(move || {
+                                        if disabled || reordering {
+                                            return;
+                                        }
+                                        toggle_select(id_press.clone());
+                                        cx.emit(ListViewEvent::Press(id_press.clone()));
+                                    }),
+                            )
+                            .child(if reordering {
+                                Some(
+                                    view()
+                                        .role(AccessibilityRole::Button)
+                                        .label(format!("Drag {}", item_title))
+                                        .cursor(Cursor::Grab)
+                                        .size(px(32.0))
+                                        .flex_row()
+                                        .items_center()
+                                        .justify_center()
+                                        .on_press_down(move |ev: &PressEvent| {
+                                            if !disabled {
+                                                drag_state.set(Some((
+                                                    idx,
+                                                    ev.page_position.y.0,
+                                                    0.0,
+                                                    idx,
+                                                )));
+                                            }
+                                        })
+                                        .on_touch(move |ev: &TouchEvent| {
+                                            if !disabled
+                                                && ev.phase == TouchPhase::Start
+                                                && let Some(pt) = ev.points.first()
+                                            {
+                                                drag_state.set(Some((
+                                                    idx,
+                                                    pt.page.y.0,
+                                                    0.0,
+                                                    idx,
+                                                )));
+                                            }
+                                        })
+                                        .child(
+                                            icon(IconName::Menu)
+                                                .size(px(16.0))
+                                                .text_color(move || t.accent()),
+                                        )
+                                        .into_element(),
+                                )
+                            } else {
+                                None
+                            })
+                            .child(item_icon.map(|ic| {
+                                icon(ic)
+                                    .size(px(20.0))
+                                    .text_color(move || {
+                                        if is_sel {
+                                            t.accent()
+                                        } else {
+                                            t.foreground()
+                                        }
+                                    })
+                                    .into_element()
+                            }))
+                            .child(
+                                view()
+                                    .flex_1()
+                                    .min_w(px(0.0))
+                                    .flex_col()
+                                    .gap(px(2.0))
+                                    .child(
+                                        typography::title(text(item_title.clone()))
+                                            .number_of_lines(1)
+                                            .text_color(move || {
+                                                if disabled {
+                                                    t.disabled()
+                                                } else if is_sel {
+                                                    t.accent()
+                                                } else {
+                                                    t.foreground()
+                                                }
+                                            }),
+                                    )
+                                    .child(item_subtitle.map(|sub| {
+                                        typography::caption(text(sub))
+                                            .number_of_lines(1)
+                                            .text_color(move || {
+                                                if disabled {
+                                                    t.disabled()
+                                                } else {
+                                                    t.subtle()
+                                                }
+                                            })
+                                            .into_element()
+                                    })),
+                            )
+                            .child(item_meta.map(|m| {
+                                typography::caption(text(m))
+                                    .tabular_nums()
+                                    .text_color(move || t.subtle())
+                                    .into_element()
+                            }))
+                            .child(if reordering {
+                                let can_up = !disabled && idx > 0;
+                                let can_down = !disabled && idx + 1 < total;
+                                Some(
+                                    view()
+                                        .flex_row()
+                                        .items_center()
+                                        .gap(px(tokens::SPACE_1))
+                                        .child(
+                                            view()
+                                                .role(AccessibilityRole::Button)
+                                                .label(format!("Move {} up", item_title))
+                                                .focusable(can_up)
+                                                .disabled(!can_up)
+                                                .cursor_pointer()
+                                                .size(px(32.0))
+                                                .border_1()
+                                                .border_color(move || t.border())
+                                                .flex_row()
+                                                .items_center()
+                                                .justify_center()
+                                                .on_press(move || {
+                                                    if can_up {
+                                                        move_item(idx, idx - 1);
+                                                    }
+                                                })
+                                                .child(
+                                                    icon(IconName::ChevronUp)
+                                                        .size(px(14.0))
+                                                        .text_color(move || {
+                                                            if can_up {
+                                                                t.foreground()
+                                                            } else {
+                                                                t.disabled()
+                                                            }
+                                                        }),
+                                                ),
+                                        )
+                                        .child(
+                                            view()
+                                                .role(AccessibilityRole::Button)
+                                                .label(format!("Move {} down", item_title))
+                                                .focusable(can_down)
+                                                .disabled(!can_down)
+                                                .cursor_pointer()
+                                                .size(px(32.0))
+                                                .border_1()
+                                                .border_color(move || t.border())
+                                                .flex_row()
+                                                .items_center()
+                                                .justify_center()
+                                                .on_press(move || {
+                                                    if can_down {
+                                                        move_item(idx, idx + 1);
+                                                    }
+                                                })
+                                                .child(
+                                                    icon(IconName::ChevronDown)
+                                                        .size(px(14.0))
+                                                        .text_color(move || {
+                                                            if can_down {
+                                                                t.foreground()
+                                                            } else {
+                                                                t.disabled()
+                                                            }
+                                                        }),
+                                                ),
+                                        )
+                                        .into_element(),
+                                )
+                            } else {
+                                None
+                            });
+
+                            view()
+                                .w_full()
+                                .flex_col()
+                                .child(when(drop_before, move || {
+                                    view().w_full().h(px(tokens::ACCENT_BAR)).bg(move || t.accent())
+                                }))
+                                .child(row_main)
+                                .child(when(drop_after, move || {
+                                    view().w_full().h(px(tokens::ACCENT_BAR)).bg(move || t.accent())
+                                }))
+                                .into_element()
+                        })
+                        .collect::<Vec<_>>(),
+                )
+                .into_element()
+        }))
+}
+
 pub(crate) fn register(registry: &mut Registry) {
     registry
         .register::<Tile>()
@@ -4266,6 +4878,7 @@ pub(crate) fn register(registry: &mut Registry) {
         .register::<JumpList>()
         .register::<JumpListGroup>()
         .register::<ListItem>()
+        .register::<ListView>()
         .register::<Item>()
         .register::<ItemGroup>()
         .register::<ItemSeparator>()

@@ -1,9 +1,12 @@
 //! Foundation layer of `nsh-wpui`: `WindowsIcons` SVG catalog, Metro motion
 //! curves and transitions, Type Ramp typography helpers, subtree [`ThemeScope`],
-//! and shared control enums/shorthands.
+//! Metro sound & haptic feedback, and shared control enums/shorthands.
 
-/// Official `WindowsIcons` SVG catalog (`IconName`, `icon`, `labeled_icon`).
+/// Metro sound effects, DTMF dialer tones, and haptic feedback.
+pub mod feedback;
+/// Official `WindowsIcons` SVG catalog (`IconName`, `icon`, `labeled_icon`, `WpIcons`).
 pub mod icons;
+mod icons_catalog;
 /// Windows Phone easing curves, `Turnstile`/`Swivel`/`Continuum`/`Slide`/`Tilt`, and `loops_paused`.
 pub mod motion;
 /// Shared control enums (`ControlSize`, `ButtonVariant`) and builder shorthand macros.
@@ -13,7 +16,11 @@ pub mod theme_scope;
 /// Windows Phone font stacks and Type Ramp styling helpers.
 pub mod typography;
 
-pub use icons::{ICON_SIZE, IconName, icon, labeled_icon};
+pub use feedback::{
+    WpFeedback, WpHaptic, WpSound, feedback_prefs, play_dtmf, play_sound, set_feedback_prefs,
+    trigger_haptic,
+};
+pub use icons::{ICON_SIZE, IconName, WpIcons, icon, labeled_icon};
 pub use motion::{
     EASE_IN_BEZIER, EASE_OUT_BEZIER, SlideDirection, TILE_TILT_MAX_DEG, continuum_in,
     continuum_out, duration_fast, duration_ms, duration_normal, duration_slow, loops_paused,
@@ -31,3 +38,11 @@ pub use typography::{
     kicker, label_or_as_is, line_height, panorama_title, reset_inherited, subheader, subtitle,
     title,
 };
+
+/// Registers foundation runtime modules (`WpIcons`, `WpFeedback`) in the `nsh-wpui`
+/// native module registry.
+#[allow(dead_code)]
+pub(crate) fn register(registry: &mut nsh_core::prelude::Registry) {
+    icons::register(registry);
+    feedback::register(registry);
+}

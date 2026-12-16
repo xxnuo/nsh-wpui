@@ -32,6 +32,7 @@ import {
   IconButton,
   type IconName,
   ImageCard,
+  Input,
   Kbd,
   KbdGroup,
   Link,
@@ -47,6 +48,8 @@ import {
   Toggle,
   ToggleGroup,
   ToggleGroupItem,
+  WindowsLogo,
+  WpIcons,
   toast,
 } from "nsh-wpui";
 import { Demos, Row, Section, Status } from "./Section";
@@ -72,6 +75,14 @@ export function ActionsDisplayPage() {
   const formats = signal<string[]>(["bold"]);
   const layout = signal("tile");
   const chipFilters = signal<string[]>(["unread", "pinned"]);
+  const iconQuery = signal("");
+
+  const totalIcons = WpIcons.count();
+  const visibleIcons = () => {
+    const q = iconQuery().trim();
+    if (!q) return WINDOWS_ICONS;
+    return WpIcons.search(q).slice(0, 60) as IconName[];
+  };
 
   const toggleChip = (id: string) => {
     chipFilters.update((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
@@ -247,11 +258,39 @@ export function ActionsDisplayPage() {
       </Section>
 
       <Section
-        title={`WindowsIcons Catalog (${WINDOWS_ICONS.length} shown)`}
-        description="Official WindowsPhone monochrome 76x76 SVG paths inheriting currentColor."
+        title={`WindowsLogo & WindowsIcons Catalog (${totalIcons} total)`}
+        description="Perspective-tilted 4-pane WindowsLogo and all 1,260+ official WindowsPhone 76x76 SVG icons via WpIcons."
       >
+        <Row>
+          <View class="items-center gap-1 border border-border bg-background p-3">
+            <WindowsLogo size={20} />
+            <Caption text="20px" />
+          </View>
+          <View class="items-center gap-1 border border-border bg-background p-3">
+            <WindowsLogo size={32} />
+            <Caption text="32px" />
+          </View>
+          <View class="items-center gap-1 border border-border bg-background p-3">
+            <WindowsLogo size={48} />
+            <Caption text="48px" />
+          </View>
+          <View class="flex-1 min-w-[220px]">
+            <Input
+              placeholder="Search WindowsIcons (e.g. battery, camera, mail)..."
+              value={iconQuery()}
+              onChange={({ value }) => iconQuery.set(value)}
+            />
+          </View>
+        </Row>
+        <Status
+          text={
+            iconQuery().trim()
+              ? `WpIcons.search("${iconQuery().trim()}") -> ${WpIcons.search(iconQuery().trim()).length} matches (showing ${visibleIcons().length})`
+              : `WpIcons.count() = ${totalIcons} · showing ${visibleIcons().length} featured`
+          }
+        />
         <View class="flex-row flex-wrap gap-2">
-          {WINDOWS_ICONS.map((name) => (
+          {visibleIcons().map((name) => (
             <View class="w-[88px] items-center gap-1 border border-border bg-background p-2">
               <Icon name={name} size={22} />
               <Caption text={name} />

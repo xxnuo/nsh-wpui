@@ -9,6 +9,8 @@ import {
   NavigationFrame,
   Panorama,
   PanoramaSection,
+  SemanticZoom,
+  SlideInAnimationGroup,
   StartScreen,
   type StartScreenView,
   type StartTileItem,
@@ -19,6 +21,7 @@ import {
   Title,
   type WpAccent,
   type WpTransition,
+  type WpWallpaperPreset,
   toast,
 } from "nsh-wpui";
 import { Demos, Row, Section, Status } from "./Section";
@@ -55,17 +58,32 @@ const INITIAL_APPS: AppListItem[] = [
 function nextSize(s: StartTileSize | undefined): StartTileSize {
   if (s === "small") return "medium";
   if (s === "medium") return "wide";
+  if (s === "wide") return "large";
   return "small";
 }
 
-export function StartShellPage(props: { onJumpPivot: (tab: string) => void; onOpenActionCenter: () => void; onLock: () => void }) {
+const WALLPAPER_PRESETS: WpWallpaperPreset[] = ["none", "metroLines", "lumiaPrism", "acrylicWave"];
+
+export function StartShellPage(props: {
+  onJumpPivot: (tab: string) => void;
+  onOpenActionCenter: () => void;
+  onLock: () => void;
+  onLaunchOsShell: () => void;
+}) {
   const startView = signal<StartScreenView>("start");
   const tiles = signal<StartTileItem[]>(INITIAL_TILES);
   const apps = signal<AppListItem[]>(INITIAL_APPS);
   const lastLaunch = signal("none");
+  const moreTiles = signal(true);
+  const transparentTiles = signal(false);
+  const wallpaperIdx = signal(0);
   const navRoute = signal("hub");
   const navTransition = signal<WpTransition>("turnstile");
   const flipped = signal(false);
+  const slideTrigger = signal(0);
+  const zoomedOut = signal(false);
+
+  const wallpaperPreset = () => WALLPAPER_PRESETS[wallpaperIdx() % WALLPAPER_PRESETS.length];
 
   const launch = (id: string) => {
     lastLaunch.set(id);
@@ -84,7 +102,7 @@ export function StartShellPage(props: { onJumpPivot: (tab: string) => void; onOp
     <Demos>
       <Section
         title="StartScreen & AppList"
-        description="WP8 Start Screen Live Tiles (customize to resize 1x1/2x2/4x2 or unpin) and swipe/toggle into the A-Z AppList launcher."
+        description="WP8.1 Start Screen Live Tiles (4/6-column density, parallax wallpaper, Live Folders, 1x1/2x2/4x2/4x4 resize, drag reorder) and A-Z AppList launcher."
       >
         <Row>
           <Button
@@ -99,12 +117,55 @@ export function StartShellPage(props: { onJumpPivot: (tab: string) => void; onOp
           />
           <Button label="action center" onPress={props.onOpenActionCenter} />
           <Button label="lock screen" onPress={props.onLock} />
+          <Button label="launch WpOsShell" variant="primary" onPress={props.onLaunchOsShell} />
+        </Row>
+        <Row>
+          <Button
+            label={moreTiles() ? "density: 6-col" : "density: 4-col"}
+            size="sm"
+            onPress={() => moreTiles.update((v) => !v)}
+          />
+          <Button
+            label={transparentTiles() ? "tiles: transparent" : "tiles: solid"}
+            size="sm"
+            onPress={() => transparentTiles.update((v) => !v)}
+          />
+          <Button
+            label={`wallpaper: ${wallpaperPreset()}`}
+            size="sm"
+            onPress={() => wallpaperIdx.update((i) => (i + 1) % WALLPAPER_PRESETS.length)}
+          />
+          <Button
+            label="add live folder"
+            size="sm"
+            onPress={() => {
+              if (!tiles().some((t) => t.id === "office_folder")) {
+                tiles.update((list) => [
+                  ...list,
+                  {
+                    id: "office_folder",
+                    title: "Productivity",
+                    size: "medium",
+                    icon: "folder",
+                    accent: "teal",
+                    children: [
+                      { id: "calc", title: "Calculator", size: "small", icon: "grid", accent: "cobalt" },
+                      { id: "notes", title: "OneNote", size: "small", icon: "edit", accent: "violet" },
+                    ],
+                  },
+                ]);
+              }
+            }}
+          />
         </Row>
         <View class="h-[520px] w-full border-2 border-control-border bg-background">
           <StartScreen
             view={startView()}
             tiles={tiles()}
             apps={apps()}
+            moreTiles={moreTiles()}
+            transparentTiles={transparentTiles()}
+            wallpaperPreset={wallpaperPreset()}
             onViewChange={({ view }) => startView.set(view)}
             onLaunch={({ id }) => launch(id)}
             onUnpin={({ id }) => {
@@ -115,6 +176,16 @@ export function StartShellPage(props: { onJumpPivot: (tab: string) => void; onOp
               tiles.update((list) =>
                 list.map((t) => (t.id === id ? { ...t, size: nextSize(t.size) } : t)),
               );
+            }}
+            onReorder={({ id, toIndex }) => {
+              tiles.update((list) => {
+                const idx = list.findIndex((t) => t.id === id);
+                if (idx < 0 || toIndex < 0 || toIndex >= list.length) return list;
+                const copy = [...list];
+                const [item] = copy.splice(idx, 1);
+                copy.splice(toIndex, 0, item);
+                return copy;
+              });
             }}
             onPin={({ id }) => {
               const found = apps().find((a) => a.id === id);
@@ -226,10 +297,18 @@ export function StartShellPage(props: { onJumpPivot: (tab: string) => void; onOp
 
       <Section
         title="Panorama Hub"
-        description="Oversized 72pt Light title with horizontally peeking 88-90% sections."
+        description="Oversized 72pt Light title with 3-layer rate parallax backdrop and seamless wrap-around sections."
       >
         <View class="h-[260px] w-full border border-border">
-          <Panorama title="people">
+          <Panorama
+            title="people"
+            backdrop={
+              <View class="h-full w-full flex-row gap-4 bg-inset p-6 opacity-30">
+                <View class="h-24 w-24 bg-wp-accent" />
+                <View class="h-24 w-48 bg-surface" />
+              </View>
+            }
+          >
             <PanoramaSection header="recent">
               <View class="gap-2">
                 <Body text="Alex Mercer — Just arrived in Seattle" />
@@ -248,6 +327,59 @@ export function StartShellPage(props: { onJumpPivot: (tab: string) => void; onOp
             </PanoramaSection>
           </Panorama>
         </View>
+      </Section>
+
+      <Section
+        title="SlideInAnimationGroup"
+        description="Staggered Windows Phone entrance choreography for Pivot & page content rows."
+      >
+        <Row>
+          <Button label="replay slide-in" size="sm" onPress={() => slideTrigger.update((n) => n + 1)} />
+        </Row>
+        <SlideInAnimationGroup active trigger={slideTrigger()} delayMs={45} distance={36}>
+          <View class="gap-2">
+            <View class="border border-border bg-background p-3">
+              <Body text="Item 1 — Staggered entrance (0ms)" />
+            </View>
+            <View class="border border-border bg-background p-3">
+              <Body text="Item 2 — Staggered entrance (45ms)" />
+            </View>
+            <View class="border border-border bg-background p-3">
+              <Body text="Item 3 — Staggered entrance (90ms)" />
+            </View>
+          </View>
+        </SlideInAnimationGroup>
+      </Section>
+
+      <Section
+        title="SemanticZoom"
+        description="Two-state Metro zoom container transitioning via Continuum between detailed items and overview grid."
+      >
+        <SemanticZoom
+          zoomedOut={zoomedOut()}
+          toggleLabel={zoomedOut() ? "zoom in (details)" : "zoom out (overview)"}
+          onViewChange={({ zoomedOut: next }) => zoomedOut.set(next)}
+          zoomedOutView={
+            <View class="flex-row flex-wrap gap-2 p-2">
+              {["A", "C", "M", "P"].map((letter) => (
+                <Button
+                  label={letter}
+                  variant="primary"
+                  size="sm"
+                  onPress={() => zoomedOut.set(false)}
+                />
+              ))}
+            </View>
+          }
+        >
+          <View class="gap-1 p-2">
+            <Body text="Alex Mercer — Seattle" />
+            <Body text="Claire Lin — Bellevue" />
+            <Body text="Mina Sato — Tokyo" />
+            <Body text="Paul Vance — Redmond" />
+          </View>
+        </SemanticZoom>
+        <Status text={`SemanticZoom state: ${zoomedOut() ? "zoomed-out overview" : "zoomed-in detail"}`} />
       </Section>
 
       <Section

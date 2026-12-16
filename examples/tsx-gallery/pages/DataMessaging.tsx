@@ -53,6 +53,8 @@ import {
   JumpListGroup,
   LineChart,
   ListItem,
+  ListView,
+  type ListViewItem,
   Marker,
   MarkerContent,
   MarkerIcon,
@@ -141,12 +143,23 @@ const TABLE_ROWS = [
   { id: "4", app: "Music + Video", size: 64, status: "Pinned" },
 ];
 
+const INITIAL_LIST_VIEW: ListViewItem[] = [
+  { id: "lv-1", title: "Pinned Start Tile", subtitle: "Primary hub shortcut", meta: "1st", icon: "pin" },
+  { id: "lv-2", title: "Weather Forecast", subtitle: "Seattle · 22C Clear", meta: "2nd", icon: "sun" },
+  { id: "lv-3", title: "Zune Music Queue", subtitle: "Lumia Horizon", meta: "3rd", icon: "music" },
+  { id: "lv-4", title: "Calendar Agenda", subtitle: "Design Sync 11:00", meta: "4th", icon: "calendar" },
+];
+
 export function DataMessagingPage() {
   const selectedRow = signal<string | null>("1");
   const expandedTree = signal<string[]>(["root"]);
   const selectedTree = signal<string | null>("shell");
   const accVal = signal<string[]>(["item-1"]);
   const collOpen = signal(false);
+  const lvItems = signal<ListViewItem[]>(INITIAL_LIST_VIEW);
+  const lvReorder = signal(true);
+  const lvSelected = signal<string[]>(["lv-1"]);
+  const lastReorder = signal("none");
 
   return (
     <Demos>
@@ -439,6 +452,28 @@ export function DataMessagingPage() {
             />
           </View>
         </View>
+      </Section>
+
+      <Section
+        title="ListView (ReorderMode & Selection)"
+        description="Official WP8.1 ListView with drag-to-reorder handles, accessible Move Up/Down, and single/multi selection."
+      >
+        <ListView
+          items={lvItems()}
+          reorderMode={lvReorder()}
+          showReorderToggle
+          selectionMode="single"
+          selectedIds={lvSelected()}
+          onReorderModeChange={({ reorderMode }) => lvReorder.set(reorderMode)}
+          onSelectionChange={({ selected }) => lvSelected.set(selected)}
+          onReorder={({ from, to, items }) => {
+            lvItems.set(items);
+            lastReorder.set(`${from}->${to}`);
+          }}
+        />
+        <Status
+          text={`ListView order: ${lvItems().map((x) => x.title).join(" | ")} · Last reorder=${lastReorder()}`}
+        />
       </Section>
     </Demos>
   );

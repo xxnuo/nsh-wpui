@@ -1,5 +1,6 @@
 import { describe, expect, test } from "nsh/test";
 import { open } from "nsh/test";
+import { WpFeedback, WpIcons, WpKernel } from "nsh-wpui";
 
 async function openGallery() {
   const app = await open("../App.tsx", { width: 1000, height: 860, platform: "linux", clock: {} });
@@ -148,5 +149,191 @@ describe("nsh-wpui tsx-gallery", () => {
     await app.waitFor("text:Design Sync · 11:00 Studio B");
     await app.press("role:button[Unlock]");
     await app.waitFor("text:Design Sync · 11:00 Studio B", { state: "gone" });
+  });
+
+  test("R1 Controls: MediaPlayer, InkPresenter, Map, CameraViewfinder, Lens, SemanticZoom, SlideInAnimationGroup & MetroGridHelper", async () => {
+    const app = await openGallery();
+
+    // SemanticZoom & SlideInAnimationGroup on Start tab
+    await app.press("role:button[zoom out (overview)]");
+    await app.waitFor("text:SemanticZoom state: zoomed-out overview");
+    await app.press("role:button[zoom in (details)]");
+    await app.waitFor("text:SemanticZoom state: zoomed-in detail");
+    await app.press("role:button[replay slide-in]");
+
+    // Shells tab: StatusBar full glyphs & MetroGridHelper toggle
+    await app.press("text:shells");
+    await app.waitFor("role:button[MetroGridHelper: OFF]");
+    await app.press("role:button[MetroGridHelper: OFF]");
+    await app.waitFor("role:button[MetroGridHelper: ON]");
+    await app.press("label:More options >> nth=1");
+    await app.waitFor("text:toggle metro grid helper");
+    await app.press("text:toggle metro grid helper");
+    await app.waitFor("role:button[MetroGridHelper: OFF]");
+    await app.press("role:button[net: LTE]");
+    await app.waitFor("role:button[net: H+]");
+
+    // Media tab: MediaPlayer, InkPresenter, Map, CameraViewfinder, Lens & WpKernel UI
+    await app.press("text:media");
+    await app.waitFor("text:MediaPlayer (Zune Audio & Video)");
+    expect(app.shows("text:InkPresenter (Handwriting & Sketch)")).toBe(true);
+    expect(app.shows("text:Map (Metro Layers, Pushpins & Routes)")).toBe(true);
+    expect(app.shows("text:CameraViewfinder & Lens (Lumia Pro Arc Dials)")).toBe(true);
+
+    // MediaPlayer play/mode toggle & Lens selection
+    await app.press("role:button[mode: audio]");
+    await app.waitFor("role:button[mode: video]");
+    await app.press("text:Noir Mono");
+    await app.waitFor("text:Active lens filter: mono · Pro=true");
+
+    // Map layer switch
+    await app.press("role:button[dark]");
+    await app.waitFor("text:Map layer=dark · zoom=12 · selected=needle");
+
+    // WpKernel UI inspector
+    await app.press("role:button[launch calculator in kernel]");
+    await app.waitFor("text:Running (1): calculator · Backstack: calculator");
+    await app.press("role:button[write vfs note]");
+    await app.waitFor("text:VFS: wrote /Documents/gallery-note.txt");
+  });
+
+  test("R1-R3 Native Modules & Data: WpIcons (1260+), WpKernel, WpFeedback, ListView reorder & Soft Input", async () => {
+    // Native module contracts
+    expect(WpIcons.count()).toBeGreaterThanOrEqual(1260);
+    expect(WpIcons.search("battery").length).toBeGreaterThan(0);
+
+    expect(WpKernel.apps().length).toBeGreaterThanOrEqual(20);
+    expect(WpKernel.installedApps().length).toBeGreaterThan(0);
+    WpKernel.launch("settings");
+    expect(WpKernel.running().some((r) => r.id === "settings")).toBe(true);
+    WpKernel.goHome();
+    WpKernel.setSetting("h24", "true");
+    expect(WpKernel.getSetting("h24")).toBe("true");
+    WpKernel.vfsWrite("/Documents/test-check.txt", "text/plain", "hello kernel");
+    expect(WpKernel.vfsRead("/Documents/test-check.txt")).toBe("hello kernel");
+    expect(WpKernel.vfsUsage().total).toBeGreaterThan(0);
+
+    WpFeedback.setEnabled(true, true);
+    WpFeedback.playSound("tap");
+    WpFeedback.playDtmf("5");
+    WpFeedback.haptic("selection");
+
+    const app = await openGallery();
+
+    // Actions tab: WindowsLogo & WpIcons search UI
+    await app.press("text:actions >> nth=0");
+    await app.waitFor(`text:WpIcons.count() = ${WpIcons.count()} · showing 60 featured`);
+    await app.type("text:Search WindowsIcons (e.g. battery, camera, mail)...", "battery");
+    await app.waitUntil(() => !app.shows("text:home") && app.shows("text:battery"));
+
+    // Data tab: ListView reorderMode
+    await app.press("text:data");
+    await app.waitFor("text:ListView (ReorderMode & Selection)");
+    await app.press("label:Move Pinned Start Tile down");
+    await app.waitFor("text:ListView order: Weather Forecast | Pinned Start Tile | Zune Music Queue | Calendar Agenda · Last reorder=0->1");
+
+    // Inputs tab: WordFlowKeyboard, PhoneDialerPad, PinPad & WpFeedback
+    await app.press("text:inputs");
+    await app.waitFor("text:Soft Keyboards & WpFeedback (WordFlowKeyboard, PhoneDialerPad, PinPad)");
+    await app.press("role:button[feedback: tap sound]");
+    await app.press("role:button[feedback: haptic]");
+  });
+
+  test("R2-R3 Overlays, All 9 Contract Pickers & WpOsShell Preview", async () => {
+    const app = await openGallery();
+    await app.press("text:overlays");
+    await app.waitFor("text:Global System HUD & Overlays (R2)");
+
+    // VolumeOverlay
+    await app.press("role:button[open VolumeOverlay]");
+    await app.waitFor("label:Dismiss volume overlay");
+    await app.press("label:Expand volume controls");
+    await app.press("label:Dismiss volume overlay");
+    await app.waitFor("label:Dismiss volume overlay", { state: "gone" });
+
+    // CortanaOverlay
+    await app.press("role:button[open CortanaOverlay]");
+    await app.waitFor("label:Close Cortana");
+    await app.press("label:Close Cortana");
+    await app.waitFor("label:Close Cortana", { state: "gone" });
+
+    // OobeWizard
+    await app.press("role:button[open OobeWizard]");
+    await app.waitFor("label:Skip setup");
+    await app.press("label:Skip setup");
+    await app.waitFor("label:Skip setup", { state: "gone" });
+
+    // PowerOffCurtain
+    await app.press("role:button[open PowerOffCurtain]");
+    await app.waitFor("text:slide down to power off");
+    await app.press("role:button[cancel]");
+    await app.waitFor("text:slide down to power off", { state: "gone" });
+
+    // IncomingCallBanner -> Answer -> PhoneCallScreen -> End call
+    await app.press("role:button[open IncomingCallBanner]");
+    await app.waitFor("role:button[answer]");
+    await app.press("role:button[answer]");
+    await app.waitFor("role:button[end call]");
+    await app.press("role:button[end call]");
+    await app.waitFor("role:button[end call]", { state: "gone" });
+
+    // All 9 Contract Pickers
+    await app.press("role:button[FileOpenPicker]");
+    await app.waitFor("text:wp8-notes.wdoc");
+    await app.press("text:wp8-notes.wdoc");
+    await app.press("role:button[confirm]");
+    await app.waitFor("text:Last picker result: FileOpen: wp8-notes.wdoc");
+
+    await app.press("role:button[FileSavePicker]");
+    await app.waitFor("role:button[confirm]");
+    await app.press("role:button[confirm]");
+    await app.waitFor("text:Last picker result: FileSave: /Documents/report.wdoc");
+
+    await app.press("role:button[FolderPicker]");
+    await app.waitFor("role:button[confirm]");
+    await app.press("role:button[confirm]");
+    await app.waitFor("text:Last picker result: Folder: /");
+
+    await app.press("role:button[SharePicker]");
+    await app.waitFor("role:button[cancel]");
+    await app.press("role:button[cancel]");
+    await app.waitFor("role:button[cancel]", { state: "gone" });
+
+    await app.press("role:button[OpenWithPicker]");
+    await app.waitFor("role:button[cancel]");
+    await app.press("role:button[cancel]");
+    await app.waitFor("role:button[cancel]", { state: "gone" });
+
+    await app.press("role:button[PhotoChooser]");
+    await app.waitFor("text:Space Needle Sunset");
+    await app.press("text:Space Needle Sunset");
+    await app.press("role:button[confirm]");
+    await app.waitFor("text:Last picker result: Photo: Space Needle Sunset");
+
+    await app.press("role:button[ContactPicker]");
+    await app.waitFor("text:Alex Mercer");
+    await app.press("text:Alex Mercer");
+    await app.press("role:button[confirm]");
+    await app.waitFor("text:Last picker result: Contact: Alex Mercer");
+
+    await app.press("role:button[PhoneNumberChooser]");
+    await app.waitFor("text:Mina Sato");
+    await app.press("text:Mina Sato");
+    await app.press("role:button[confirm]");
+    await app.waitFor("text:Last picker result: Phone: Mina Sato (+1 425-555-0199)");
+
+    await app.press("role:button[RingtoneChooser]");
+    await app.waitFor("text:Metro Pulse");
+    await app.press("text:Metro Pulse");
+    await app.press("role:button[confirm]");
+    await app.waitFor("text:Last picker result: Ringtone: pulse");
+
+    // Launch WpOsShell preview & exit
+    await app.press("role:button[Start]");
+    await app.waitFor("role:button[launch WpOsShell]");
+    await app.press("role:button[launch WpOsShell]");
+    await app.waitFor("role:button[exit os preview]");
+    await app.press("role:button[exit os preview]");
+    await app.waitFor("text:StartScreen & AppList");
   });
 });

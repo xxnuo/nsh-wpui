@@ -6,8 +6,11 @@ use nsh_core::{Checked, Size as Viewport, platform::Os, prelude::*};
 use nsh_engine::EngineConfig;
 use nsh_testing::{DragOptions, Headless};
 use nsh_wpui::{
-    self as wp, SelectItem, SliderValue, Theme, ThemeError, ThemeMode, Wp7Accent, WpAccent,
-    contrast_ratio, tokens,
+    self as wp, ActivePickerRequest, AppKernel, IconName, ListViewItem, ListViewReorderEvent,
+    SelectItem, SliderValue, StartScreenEvent, StartTileItem, StartTileSize, Theme, ThemeError,
+    ThemeMode, VfsKind, Wp7Accent, WpAccent, contrast_ratio, provide_app_kernel,
+    resolve_cortana_intent, tokens,
+    vfs::{basename_path, dirname_path, join_path, normalize_path},
 };
 
 fn start<C: Component<Props = ()>>() -> Headless {
@@ -830,4 +833,1121 @@ fn loops_paused_toggle_while_progress_indicators_mounted() {
 
     // Restore clean non-paused state for any subsequent process-local checks
     wp::set_loops_paused(|| false);
+}
+
+// ============================================================================
+// 8. Vfs edge cases (slashes, .. traversal, self move/copy, collisions, usage)
+// ============================================================================
+
+#[test]
+fn vfs_traversal_collisions_self_ops_and_category_usage() {
+    assert_eq!(normalize_path(""), "/");
+    assert_eq!(normalize_path("///"), "/");
+    assert_eq!(normalize_path("//Documents///Readme.txt"), "/Documents/Readme.txt");
+    assert_eq!(normalize_path("/Documents/../../etc/passwd"), "/etc/passwd");
+    assert_eq!(normalize_path("/../../.."), "/");
+    assert_eq!(
+        normalize_path("/Documents/../Pictures/./Camera Roll/../Screenshots"),
+        "/Pictures/Screenshots"
+    );
+    assert_eq!(dirname_path("/"), "/");
+    assert_eq!(dirname_path("/Documents"), "/");
+    assert_eq!(basename_path("/"), "");
+    assert_eq!(join_path("/Documents", "../Pictures/a.jpg"), "/Pictures/a.jpg");
+
+    let kernel = AppKernel::in_memory();
+    let vfs = kernel.vfs();
+
+    // Double-slash + dot-dot lookup resolves identically to canonical path
+    assert!(vfs.exists("//Documents/./../Documents//Readme.txt"));
+    let expected_readme = vfs.read_text("/Documents/Readme.txt").unwrap();
+    assert_eq!(
+        vfs.read_text("//Documents/../Documents///Readme.txt").unwrap(),
+        expected_readme
+    );
+
+    // Move & copy into self must fail cleanly
+    assert!(vfs.move_path("/Documents", "/Documents/Sub").is_err());
+    assert!(vfs.move_path("/Documents", "/Documents/Sub/Deep").is_err());
+    assert!(vfs.copy_path("/Documents", "/Documents/Sub").is_err());
+    assert!(vfs.copy_path("/Documents", "/Documents/Sub/Deep").is_err());
+
+    // Cannot move/copy/remove/rename/write root
+    assert!(vfs.move_path("/", "/Other").is_err());
+    assert!(vfs.move_path("/Documents", "/").is_err());
+    assert!(vfs.copy_path("/", "/Other").is_err());
+    assert!(vfs.copy_path("/Documents", "/").is_err());
+    assert!(vfs.remove("/").is_err());
+    assert!(vfs.rename("/", "root2").is_err());
+    assert!(vfs.write_text("/", Some("text/plain"), "x").is_err());
+
+    // Deleting missing path fails; deleting non-empty dir removes subtree
+    assert!(vfs.remove("/does/not/exist").is_err());
+    assert!(vfs.exists("/Pictures/Camera Roll/WP_20140402_001.jpg"));
+    let before_rm_pics = vfs.usage_by_category();
+    assert!(before_rm_pics.pictures > 0);
+    vfs.remove("/Pictures").unwrap();
+    assert!(!vfs.exists("/Pictures"));
+    assert!(!vfs.exists("/Pictures/Camera Roll"));
+    assert!(!vfs.exists("/Pictures/Camera Roll/WP_20140402_001.jpg"));
+    let after_rm_pics = vfs.usage_by_category();
+    assert_eq!(after_rm_pics.pictures, 0);
+    assert_eq!(
+        after_rm_pics.total,
+        before_rm_pics.total - before_rm_pics.pictures
+    );
+
+    // Rename collision & invalid names
+    assert!(vfs.rename("/Documents/Readme.txt", "Welcome.wdoc").is_err());
+    assert!(vfs.rename("/Documents/Readme.txt", "").is_err());
+    assert!(vfs.rename("/Documents/Readme.txt", "sub/name.txt").is_err());
+    assert!(vfs.rename("/Documents/Readme.txt", ".").is_err());
+    assert!(vfs.rename("/Documents/Readme.txt", "..").is_err());
+    // Self-rename keeps file intact
+    let same = vfs.rename("/Documents/Readme.txt", "Readme.txt").unwrap();
+    assert_eq!(same.path.as_ref(), "/Documents/Readme.txt");
+
+    // Copy file onto existing non-empty directory must NOT orphan directory children
+    let copy_onto_dir = vfs.copy_path("/Documents/Readme.txt", "/Downloads");
+    assert!(
+        copy_onto_dir.is_err(),
+        "copying a file onto an existing directory must fail instead of overwriting the directory and orphaning its children"
+    );
+    assert_eq!(vfs.stat("/Downloads").unwrap().kind, VfsKind::Dir);
+    assert!(vfs.exists("/Downloads/WP81_Quick_Start.txt"));
+
+    // Usage accounting after write -> grow -> shrink -> remove
+    let base = vfs.usage_by_category();
+    vfs.write_text("/Music/Probe.mp3", Some("audio/mpeg"), "1234567890")
+        .unwrap();
+    vfs.write_text("/Other/Blob.bin", Some("application/octet-stream"), "abcde")
+        .unwrap();
+    let after_add = vfs.usage_by_category();
+    assert_eq!(after_add.music, base.music + 10);
+    assert_eq!(after_add.other, base.other + 5);
+    assert_eq!(after_add.total, base.total + 15);
+    assert_eq!(
+        after_add.total,
+        after_add.pictures + after_add.music + after_add.videos + after_add.documents + after_add.other
+    );
+
+    // Overwrite shrinks size accurately
+    vfs.write_text("/Music/Probe.mp3", Some("audio/mpeg"), "12")
+        .unwrap();
+    let after_shrink = vfs.usage_by_category();
+    assert_eq!(after_shrink.music, base.music + 2);
+    assert_eq!(after_shrink.total, base.total + 7);
+
+    // Removing file restores exact baseline usage
+    vfs.remove("/Music/Probe.mp3").unwrap();
+    vfs.remove("/Other/Blob.bin").unwrap();
+    let after_del = vfs.usage_by_category();
+    assert_eq!(after_del, base);
+}
+
+// ============================================================================
+// 9. AppLifecycle system app guards, unknown launch, and go_back unwinding
+// ============================================================================
+
+#[test]
+fn app_lifecycle_system_guards_unknown_launch_and_goback_unwinding() {
+    let kernel = AppKernel::in_memory();
+
+    // Uninstalling core system apps must fail and keep them installed
+    for sys_id in [
+        "settings", "phone", "store", "people", "messaging", "outlook", "calendar", "photos",
+        "camera", "ie", "music", "cortana", "maps", "alarms", "files", "storage", "battery",
+    ] {
+        assert!(
+            kernel.uninstall(sys_id).is_err(),
+            "system app `{sys_id}` must not be uninstallable"
+        );
+        assert!(kernel.lifecycle().is_installed(sys_id));
+    }
+
+    // Launching unknown app or uninstalled app must fail
+    assert!(kernel.launch("totally-unknown-app", None).is_err());
+    assert!(kernel.uninstall("calculator").unwrap());
+    assert!(kernel.launch("calculator", None).is_err());
+
+    // Reinstall -> appears in new_apps -> launch removes from new_apps
+    assert!(kernel.install("calculator").unwrap());
+    assert!(
+        kernel
+            .lifecycle()
+            .new_apps()
+            .iter()
+            .any(|id| id.as_ref() == "calculator")
+    );
+    kernel.launch("calculator", None).unwrap();
+    assert!(
+        !kernel
+            .lifecycle()
+            .new_apps()
+            .iter()
+            .any(|id| id.as_ref() == "calculator")
+    );
+
+    // Build opener backstack: calculator -> phone -> people -> settings
+    kernel.launch("phone", None).unwrap();
+    kernel.launch("people", None).unwrap();
+    kernel.launch("settings", None).unwrap();
+    assert_eq!(
+        kernel.lifecycle().backstack(),
+        vec![
+            SharedString::from("calculator"),
+            SharedString::from("phone"),
+            SharedString::from("people"),
+            SharedString::from("settings"),
+        ]
+    );
+
+    // Open overlays + picker simultaneously -> go_back must unwind them BEFORE foreground app
+    kernel.set_volume_open(true);
+    kernel.set_cortana_open(true);
+    kernel.set_power_curtain_open(true);
+    kernel.set_active_picker(Some(ActivePickerRequest::new("file-open")));
+
+    assert!(kernel.go_back());
+    assert!(kernel.active_picker().is_none());
+    assert_eq!(kernel.lifecycle().foreground_id().as_deref(), Some("settings"));
+
+    assert!(kernel.go_back());
+    assert!(!kernel.power_curtain_open());
+    assert_eq!(kernel.lifecycle().foreground_id().as_deref(), Some("settings"));
+
+    assert!(kernel.go_back());
+    assert!(!kernel.cortana_open());
+    assert_eq!(kernel.lifecycle().foreground_id().as_deref(), Some("settings"));
+
+    assert!(kernel.go_back());
+    assert!(!kernel.volume_open());
+    assert_eq!(kernel.lifecycle().foreground_id().as_deref(), Some("settings"));
+
+    // Now go_back unwinds the opener backstack all the way to Start (None)
+    assert!(kernel.go_back());
+    assert_eq!(kernel.lifecycle().foreground_id().as_deref(), Some("people"));
+    assert!(kernel.go_back());
+    assert_eq!(kernel.lifecycle().foreground_id().as_deref(), Some("phone"));
+    assert!(kernel.go_back());
+    assert_eq!(
+        kernel.lifecycle().foreground_id().as_deref(),
+        Some("calculator")
+    );
+    assert!(kernel.go_back());
+    assert_eq!(kernel.lifecycle().foreground_id(), None);
+    assert!(!kernel.go_back());
+
+    // Stress > MAX_RUNNING_APPS (7): verify eviction leaves consistent state
+    for id in [
+        "phone", "people", "settings", "messaging", "outlook", "calendar", "photos", "alarms",
+        "weather",
+    ] {
+        kernel.launch(id, None).unwrap();
+    }
+    assert!(kernel.lifecycle().running().len() <= 7);
+    assert_eq!(kernel.lifecycle().foreground_id().as_deref(), Some("weather"));
+}
+
+// ============================================================================
+// 10. StartScreen 4-col vs 6-col packing, Live Folders, Edit Mode & Reorder
+// ============================================================================
+
+#[component]
+fn StartScreenPackingAndEditHarness() -> impl IntoElement {
+    wp::init();
+
+    let more_tiles = signal(false);
+    let tiles = signal(vec![
+        StartTileItem::new("wide", "WideTile").size(StartTileSize::Wide),
+        StartTileItem::new("med", "MedTile").size(StartTileSize::Medium),
+        StartTileItem::new("large", "LargeTile").size(StartTileSize::Large),
+        StartTileItem::new("sm1", "Sm1").size(StartTileSize::Small),
+        StartTileItem::new("folder", "MediaFolder")
+            .size(StartTileSize::Medium)
+            .children(vec![
+                StartTileItem::new("music", "Music").icon(IconName::Music),
+                StartTileItem::new("photos", "Photos").icon(IconName::Image),
+            ]),
+    ]);
+    let launched = signal(SharedString::from("none"));
+    let reordered = signal(SharedString::from("none"));
+    let folder_toggles = signal(0_u32);
+
+    view()
+        .size_full()
+        .flex_col()
+        .bg(move || tokens::background())
+        .child(text(move || {
+            let order = tiles.with(|v| {
+                v.iter()
+                    .map(|t| t.id.as_ref())
+                    .collect::<Vec<_>>()
+                    .join(",")
+            });
+            format!(
+                "st:more={}:launch={}:reord={}:ftog={}:ord={order}",
+                more_tiles.get(),
+                launched.get(),
+                reordered.get(),
+                folder_toggles.get(),
+            )
+        }))
+        .child(
+            view()
+                .flex_row()
+                .gap(px(6.0))
+                .child(
+                    wp::button("ToggleCols")
+                        .on_press(move || more_tiles.update(|v| *v = !*v)),
+                )
+                .child(
+                    wp::button("ClearTiles")
+                        .on_press(move || tiles.set(Vec::new())),
+                ),
+        )
+        .child(
+            view().flex_1().child(
+                wp::start_screen()
+                    .more_tiles(move || more_tiles.get())
+                    .tiles(move || tiles.get())
+                    .on_launch(move |id: &SharedString| launched.set(id.clone()))
+                    .on_folder_toggle(move |_: &SharedString| {
+                        folder_toggles.update(|n| *n += 1);
+                    })
+                    .on_unpin(move |id: &SharedString| {
+                        let rm = id.clone();
+                        tiles.update(|list| list.retain(|t| t.id != rm));
+                    })
+                    .on_resize(move |ev: &StartScreenEvent| {
+                        if let StartScreenEvent::Resize(id, sz) = ev {
+                            tiles.update(|list| {
+                                if let Some(t) = list.iter_mut().find(|t| t.id == *id) {
+                                    t.size = *sz;
+                                }
+                            });
+                        }
+                    })
+                    .on_reorder(move |ev: &StartScreenEvent| {
+                        if let StartScreenEvent::Reorder { id, to_index } = ev {
+                            reordered.set(format!("{id}->{to_index}").into());
+                            tiles.update(|list| {
+                                if let Some(from) = list.iter().position(|t| t.id == *id) {
+                                    let target = (*to_index as usize).min(list.len().saturating_sub(1));
+                                    let item = list.remove(from);
+                                    list.insert(target, item);
+                                }
+                            });
+                        }
+                    }),
+            ),
+        )
+}
+
+#[test]
+fn start_screen_4col_vs_6col_packing_live_folder_edit_and_reorder() {
+    let mut app = start::<StartScreenPackingAndEditHarness>();
+
+    // 4-col mode (more_tiles=false): Wide takes full 4 cols (360pt), so MedTile wraps to row 2
+    let wide_4 = app.screen().layout("text:WideTile").unwrap().unwrap().bounds;
+    let med_4 = app.screen().layout("text:MedTile").unwrap().unwrap().bounds;
+    let large_4 = app.screen().layout("text:LargeTile").unwrap().unwrap().bounds;
+    assert!(
+        med_4.origin.y.0 > wide_4.origin.y.0 + 100.0,
+        "in 4-col mode MedTile ({:?}) should wrap below full-width WideTile ({:?})",
+        med_4,
+        wide_4
+    );
+    assert!(
+        large_4.origin.y.0 > med_4.origin.y.0 + 100.0,
+        "in 4-col mode LargeTile ({:?}) should wrap below MedTile ({:?})",
+        large_4,
+        med_4
+    );
+
+    // Toggle to 6-col mode (more_tiles=true): Wide (4 cols) leaves 2 cols on right -> MedTile packs on SAME row!
+    app.press("role:button[ToggleCols]").unwrap();
+    app.wait_for("text:st:more=true:launch=none:reord=none:ftog=0:ord=wide,med,large,sm1,folder")
+        .unwrap();
+    let wide_6 = app.screen().layout("text:WideTile").unwrap().unwrap().bounds;
+    let med_6 = app.screen().layout("text:MedTile").unwrap().unwrap().bounds;
+    let large_6 = app.screen().layout("text:LargeTile").unwrap().unwrap().bounds;
+    assert!(
+        (med_6.origin.y.0 - wide_6.origin.y.0).abs() < 4.0
+            && med_6.origin.x.0 >= wide_6.origin.x.0 + 200.0,
+        "in 6-col mode MedTile ({:?}) should pack beside 4-col WideTile ({:?})",
+        med_6,
+        wide_6
+    );
+    assert!(
+        large_6.origin.y.0 > wide_6.origin.y.0 + 150.0,
+        "in 6-col mode LargeTile ({:?}) should sit below WideTile ({:?})",
+        large_6,
+        wide_6
+    );
+
+    // Live Folder open -> launch child closes folder and emits Launch("music") -> re-open -> Close folder
+    app.press("text:MediaFolder").unwrap();
+    app.wait_for("label:Close folder").unwrap();
+    app.press("text:Music").unwrap();
+    app.wait_for_gone("label:Close folder", Duration::from_millis(500))
+        .unwrap();
+    app.wait_for("text:st:more=true:launch=music:reord=none:ftog=1:ord=wide,med,large,sm1,folder")
+        .unwrap();
+    app.press("text:MediaFolder").unwrap();
+    app.wait_for("label:Close folder").unwrap();
+    app.press("label:Close folder").unwrap();
+    app.wait_for_gone("label:Close folder", Duration::from_millis(500))
+        .unwrap();
+
+    // Edit mode: long-press MedTile enters edit mode and selects MedTile
+    app.long_press("text:MedTile").unwrap();
+    app.wait_for("label:Unpin tile").unwrap();
+    app.wait_for("label:Resize tile").unwrap();
+
+    // Tapping sibling WideTile in edit mode selects WideTile instead of launching it
+    app.press("text:WideTile").unwrap();
+    app.wait_for("text:st:more=true:launch=music:reord=none:ftog=2:ord=wide,med,large,sm1,folder")
+        .unwrap();
+
+    // Drag selected WideTile down onto LargeTile -> emits Reorder within bounds
+    let dy = large_6.origin.y.0 - wide_6.origin.y.0 + 40.0;
+    app.drag(
+        "text:WideTile",
+        Point::new(px(0.0), px(dy)),
+        DragOptions::default(),
+    )
+    .unwrap();
+    app.wait(Duration::from_millis(50)).unwrap();
+    assert!(
+        !app.shows("reord=none"),
+        "dragging selected tile in edit mode should emit Reorder"
+    );
+
+    // Exit edit mode via "done"
+    app.press("text:done").unwrap();
+    app.wait_for_gone("label:Unpin tile", Duration::from_millis(500))
+        .unwrap();
+
+    // Clear all tiles -> entering customize on empty tile list must not panic
+    app.press("role:button[ClearTiles]").unwrap();
+    app.press("text:customize").unwrap();
+    app.press("text:done").unwrap();
+
+    // LiveTileStore::reorder clamps out-of-bounds index safely
+    let kernel = AppKernel::in_memory();
+    let total_tiles = kernel.tiles().tiles().len();
+    assert!(kernel.tiles().reorder("phone", 99_999));
+    assert_eq!(
+        kernel.tiles().tiles()[total_tiles - 1].id.as_ref(),
+        "phone"
+    );
+}
+
+// ============================================================================
+// 11. LockScreen PIN failure/success, Kid's Corner isolation, and re-lock
+// ============================================================================
+
+#[component]
+fn LockScreenProbeHarness() -> impl IntoElement {
+    wp::init();
+
+    let locked = signal(true);
+    let pin_ok = signal(0_u32);
+    let pin_fail = signal(0_u32);
+    let unlocks = signal(0_u32);
+    let kids = signal(SharedString::from("none"));
+
+    view()
+        .size_full()
+        .bg(move || tokens::background())
+        .child(
+            view()
+                .p(px(24.0))
+                .gap(px(12.0))
+                .child(wp::button("MainStartAction").on_press(|| {}))
+                .child(text(move || {
+                    format!(
+                        "ls:lock={}:ok={}:fail={}:unl={}:kids={}",
+                        locked.get(),
+                        pin_ok.get(),
+                        pin_fail.get(),
+                        unlocks.get(),
+                        kids.get()
+                    )
+                }))
+                .child(wp::button("Relock").on_press(move || locked.set(true))),
+        )
+        .child(
+            wp::lock_screen()
+                .locked(move || Some(locked.get()))
+                .pin_required(true)
+                .expected_pin(Some(SharedString::from("2580")))
+                .kids_corner_enabled(true)
+                .kids_apps(vec![
+                    StartTileItem::new("kid-game", "KidGame").icon(IconName::Sparkles),
+                ])
+                .on_locked_change(move |v: &bool| locked.set(*v))
+                .on_pin_success(move || pin_ok.update(|n| *n += 1))
+                .on_pin_failure(move || pin_fail.update(|n| *n += 1))
+                .on_unlock(move || unlocks.update(|n| *n += 1))
+                .on_kids_corner_launch(move |id: &SharedString| {
+                    kids.set(id.clone());
+                    locked.set(false);
+                }),
+        )
+}
+
+#[test]
+fn lock_screen_pin_verification_kids_corner_and_relock_state() {
+    let mut app = start::<LockScreenProbeHarness>();
+
+    // Main Start content behind LockScreen must NOT be pressable while locked
+    assert!(app.press("role:button[MainStartAction]").is_err());
+
+    // Small drag-up (<140pt) must NOT open PIN pad or unlock
+    app.drag(
+        "label:Unlock",
+        Point::new(px(0.0), px(-20.0)),
+        DragOptions::default(),
+    )
+    .unwrap();
+    app.wait(Duration::from_millis(200)).unwrap();
+    assert!(!app.shows("enter PIN"));
+    assert!(app.press("role:button[MainStartAction]").is_err());
+
+    // Open Kid's Corner -> only KidGame is exposed, main Start stays blocked
+    app.press("label:Kid's Corner").unwrap();
+    app.wait_for("text:KID'S CORNER").unwrap();
+    app.wait_for("text:KidGame").unwrap();
+    assert!(app.press("role:button[MainStartAction]").is_err());
+
+    // Launch KidGame -> unlocks via on_kids_corner_launch
+    app.press("text:KidGame").unwrap();
+    app.wait_for("text:ls:lock=false:ok=0:fail=0:unl=0:kids=kid-game")
+        .unwrap();
+
+    // Re-lock: LockScreen must show lock curtain again, NOT stay stuck in Kid's Corner
+    app.press("role:button[Relock]").unwrap();
+    app.wait_for("label:Unlock").unwrap();
+    assert!(
+        !app.shows("KID'S CORNER"),
+        "LockScreen should reset kids_open when re-locked"
+    );
+
+    // Unlock via PIN: wrong PIN -> PinFailure, then right PIN -> PinSuccess + Unlock
+    app.press("label:Unlock").unwrap();
+    app.wait_for("text:enter PIN").unwrap();
+    for d in ["9", "9", "9", "9"] {
+        app.press(&format!("role:button[{d}]")).unwrap();
+    }
+    app.press("role:button[OK]").unwrap();
+    app.wait_for("text:incorrect PIN — try again").unwrap();
+    for _ in 0..4 {
+        app.press("role:button[Backspace]").unwrap();
+    }
+    for d in ["2", "5", "8", "0"] {
+        app.press(&format!("role:button[{d}]")).unwrap();
+    }
+    app.press("role:button[OK]").unwrap();
+    app.wait_for("text:ls:lock=false:ok=1:fail=1:unl=1:kids=kid-game")
+        .unwrap();
+}
+
+// ============================================================================
+// 12. WordFlowKeyboard swipe resolution & PhoneDialerPad T9 / 0 long-press
+// ============================================================================
+
+#[component]
+fn SoftInputBoundaryHarness() -> impl IntoElement {
+    wp::init();
+
+    let wf_val = signal(SharedString::default());
+    let wf_keys = signal(Vec::<String>::new());
+    let dial_val = signal(SharedString::default());
+    let dial_digits = signal(Vec::<String>::new());
+
+    scroll().size_full().child(
+        view()
+            .w_full()
+            .p(px(12.0))
+            .gap(px(12.0))
+            .bg(move || tokens::background())
+            .child(text(move || {
+                format!(
+                    "wf=[{}]:keys={}",
+                    wf_val.get(),
+                    wf_keys.with(|v| v.join("|"))
+                )
+            }))
+            .child(text(move || {
+                format!(
+                    "dial=[{}]:digs={}",
+                    dial_val.get(),
+                    dial_digits.with(|v| v.join("|"))
+                )
+            }))
+            .child(
+                view().test_id("wf-box").w(px(360.0)).child(
+                    wp::word_flow_keyboard()
+                        .value(move || Some(wf_val.get()))
+                        .on_key(move |k: &SharedString| {
+                            wf_keys.update(|v| v.push(k.to_string()));
+                        })
+                        .on_change(move |v: &SharedString| wf_val.set(v.clone())),
+                ),
+            )
+            .child(
+                view().test_id("dial-box").w(px(360.0)).child(
+                    wp::phone_dialer_pad()
+                        .value(move || Some(dial_val.get()))
+                        .on_digit(move |d: &SharedString| {
+                            dial_digits.update(|v| v.push(d.to_string()));
+                        })
+                        .on_change(move |v: &SharedString| dial_val.set(v.clone())),
+                ),
+            ),
+    )
+}
+
+#[test]
+fn word_flow_swipe_resolution_and_post_swipe_tap() {
+    let mut app = start::<SoftInputBoundaryHarness>();
+
+    // 1. Cross-key swipe from 'q' to 'e' resolves "we ", then tapping 'a' MUST NOT be swallowed
+    let q_b = app.screen().layout("id:wf-box >> role:button[q]").unwrap().unwrap().bounds;
+    let e_b = app.screen().layout("id:wf-box >> role:button[e]").unwrap().unwrap().bounds;
+    let qe_dx = (e_b.origin.x.0 + e_b.size.width.0 * 0.5) - (q_b.origin.x.0 + q_b.size.width.0 * 0.5);
+    app.drag(
+        "id:wf-box >> role:button[q]",
+        Point::new(px(qe_dx), px(0.0)),
+        DragOptions::default(),
+    )
+    .unwrap();
+    app.wait_for("text:wf=[we ]:keys=we").unwrap();
+
+    // Immediately tapping 'a' after a cross-key swipe MUST type 'a' (not be swallowed by stale swipe_committed)
+    app.press("id:wf-box >> role:button[a]").unwrap();
+    app.wait_for("text:wf=[we a]:keys=we|a").unwrap();
+}
+
+#[test]
+fn word_flow_swipe_uses_grid_coordinates_from_any_key() {
+    let mut app = start::<SoftInputBoundaryHarness>();
+
+    // WordFlow swipe from 'h' to 'i' -> should resolve "hi ", NOT "we " from child-local ev.position
+    let h_b = app.screen().layout("id:wf-box >> role:button[h]").unwrap().unwrap().bounds;
+    let i_b = app.screen().layout("id:wf-box >> role:button[i]").unwrap().unwrap().bounds;
+    let dx = (i_b.origin.x.0 + i_b.size.width.0 * 0.5) - (h_b.origin.x.0 + h_b.size.width.0 * 0.5);
+    let dy = (i_b.origin.y.0 + i_b.size.height.0 * 0.5) - (h_b.origin.y.0 + h_b.size.height.0 * 0.5);
+    app.drag(
+        "id:wf-box >> role:button[h]",
+        Point::new(px(dx), px(dy)),
+        DragOptions::default(),
+    )
+    .unwrap();
+    app.wait_for("text:wf=[hi ]:keys=hi").unwrap();
+}
+
+#[test]
+fn phone_dialer_pad_t9_zero_tap_vs_long_press_and_backspace() {
+    let mut app = start::<SoftInputBoundaryHarness>();
+
+    // PhoneDialerPad: verify T9 sub-labels exist, tap '0' -> "0", long-press '0' -> "+"
+    for lbl in [
+        "1 oo", "2 ABC", "3 DEF", "4 GHI", "5 JKL", "6 MNO", "7 PQRS", "8 TUV", "9 WXYZ", "*",
+        "0 +", "#",
+    ] {
+        assert!(
+            app.screen().matches(&format!("id:dial-box >> label:{lbl}")).unwrap(),
+            "missing dialer key `{lbl}`"
+        );
+    }
+    app.press("id:dial-box >> label:0 +").unwrap();
+    app.wait_for("text:dial=[0]:digs=0").unwrap();
+    app.long_press("id:dial-box >> label:0 +").unwrap();
+    app.wait_for("text:dial=[0+]:digs=0|+").unwrap();
+
+    // Backspace tap removes 1 char, Backspace long-press clears remaining
+    app.press("id:dial-box >> label:Backspace").unwrap();
+    app.wait_for("text:dial=[0]:digs=0|+").unwrap();
+    app.press("id:dial-box >> label:2 ABC").unwrap();
+    app.long_press("id:dial-box >> label:Backspace").unwrap();
+    app.wait_for("text:dial=[]:digs=0|+|2").unwrap();
+}
+
+// ============================================================================
+// 13. ListView ReorderMode out-of-bounds clamping & Pivot/Panorama boundaries
+// ============================================================================
+
+#[component]
+fn ListViewPivotPanoramaBoundaryHarness() -> impl IntoElement {
+    wp::init();
+
+    let items3 = vec![
+        ListViewItem::new("i0", "Alpha"),
+        ListViewItem::new("i1", "Beta"),
+        ListViewItem::new("i2", "Gamma"),
+    ];
+    let items1 = vec![ListViewItem::new("only", "OnlyItem")];
+    let items0: Vec<ListViewItem> = Vec::new();
+
+    let order3 = signal(SharedString::from("i0,i1,i2"));
+    let reorders3 = signal(0_u32);
+    let piv3 = signal(SharedString::from("p0"));
+    let piv1 = signal(SharedString::from("only"));
+    let pan3 = signal(0_u32);
+    let pan1 = signal(0_u32);
+    let pan_changes_1 = signal(0_u32);
+
+    scroll().size_full().child(
+        view()
+            .w_full()
+            .p(px(12.0))
+            .gap(px(10.0))
+            .bg(move || tokens::background())
+            .child(text(move || {
+                format!(
+                    "b:lv={}({}):piv3={}:piv1={}:pan3={}:pan1={}({})",
+                    order3.get(),
+                    reorders3.get(),
+                    piv3.get(),
+                    piv1.get(),
+                    pan3.get(),
+                    pan1.get(),
+                    pan_changes_1.get()
+                )
+            }))
+            .child(
+                view().test_id("lv3").child(
+                    wp::list_view()
+                        .items(items3)
+                        .reorder_mode(Some(true))
+                        .on_reorder(move |ev: &ListViewReorderEvent| {
+                            reorders3.update(|n| *n += 1);
+                            let joined: Vec<&str> =
+                                ev.items.iter().map(|i| i.id.as_ref()).collect();
+                            order3.set(joined.join(",").into());
+                        }),
+                ),
+            )
+            .child(
+                view().test_id("lv1").child(
+                    wp::list_view().items(items1).reorder_mode(Some(true)),
+                ),
+            )
+            .child(
+                view().test_id("lv0").child(
+                    wp::list_view()
+                        .items(items0)
+                        .reorder_mode(Some(true))
+                        .empty_label(Some(SharedString::from("EmptyList"))),
+                ),
+            )
+            .child(
+                view().h(px(120.0)).child(
+                    wp::pivot()
+                        .active(move || Some(piv3.get()))
+                        .on_change(move |v: &SharedString| piv3.set(v.clone()))
+                        .child(
+                            wp::pivot_item()
+                                .header("p0")
+                                .value("p0")
+                                .child(view().test_id("piv3-0").w_full().h(px(60.0)).child(wp::body("P3-0"))),
+                        )
+                        .child(
+                            wp::pivot_item()
+                                .header("p1")
+                                .value("p1")
+                                .child(view().test_id("piv3-1").w_full().h(px(60.0)).child(wp::body("P3-1"))),
+                        )
+                        .child(
+                            wp::pivot_item()
+                                .header("p2")
+                                .value("p2")
+                                .child(view().test_id("piv3-2").w_full().h(px(60.0)).child(wp::body("P3-2"))),
+                        ),
+                ),
+            )
+            .child(
+                view().h(px(100.0)).child(
+                    wp::pivot()
+                        .active(move || Some(piv1.get()))
+                        .on_change(move |v: &SharedString| piv1.set(v.clone()))
+                        .child(
+                            wp::pivot_item()
+                                .header("only")
+                                .value("only")
+                                .child(view().test_id("piv1-0").w_full().h(px(50.0)).child(wp::body("P1-Only"))),
+                        ),
+                ),
+            )
+            .child(
+                view().h(px(90.0)).child(wp::pivot().title(Some(SharedString::from("EMPTY_PIVOT")))),
+            )
+            .child(
+                view().h(px(180.0)).child(
+                    wp::panorama()
+                        .title("pan3")
+                        .active(move || Some(pan3.get()))
+                        .on_change(move |i: &u32| pan3.set(*i))
+                        .child(wp::panorama_section().header("a").child(wp::body("Pan3-A")))
+                        .child(wp::panorama_section().header("b").child(wp::body("Pan3-B")))
+                        .child(wp::panorama_section().header("c").child(wp::body("Pan3-C"))),
+                ),
+            )
+            .child(
+                view().h(px(180.0)).child(
+                    wp::panorama()
+                        .title("pan1")
+                        .active(move || Some(pan1.get()))
+                        .on_change(move |i: &u32| {
+                            pan1.set(*i);
+                            pan_changes_1.update(|n| *n += 1);
+                        })
+                        .child(wp::panorama_section().header("solo").child(wp::body("Pan1-Solo"))),
+                ),
+            )
+            .child(
+                view().h(px(120.0)).child(wp::panorama().title("pan0")),
+            ),
+    )
+}
+
+#[test]
+fn list_view_reorder_clamping_and_pivot_panorama_boundaries() {
+    let mut config = EngineConfig {
+        viewport: Viewport::new(px(960.0), px(1400.0)),
+        clock: nsh_engine::Clock::manual(std::time::SystemTime::now()),
+        ..EngineConfig::new(nsh_testing::windowed_root::<ListViewPivotPanoramaBoundaryHarness>())
+    };
+    config.environment.os = Os::Linux;
+    let mut app = Headless::start(config).unwrap();
+    app.first_render().unwrap();
+
+    app.wait_for("text:EmptyList").unwrap();
+    app.wait_for("text:EMPTY_PIVOT").unwrap();
+
+    // Drag Alpha far above top (-400px) -> clamps to 0 (no reorder)
+    app.drag(
+        "id:lv3 >> label:Drag Alpha",
+        Point::new(px(0.0), px(-400.0)),
+        DragOptions::default(),
+    )
+    .unwrap();
+    app.wait(Duration::from_millis(30)).unwrap();
+    app.wait_for("text:b:lv=i0,i1,i2(0):piv3=p0:piv1=only:pan3=0:pan1=0(0)")
+        .unwrap();
+
+    // Drag Alpha far below bottom (+600px) -> clamps to len-1 (2): Beta, Gamma, Alpha
+    app.drag(
+        "id:lv3 >> label:Drag Alpha",
+        Point::new(px(0.0), px(600.0)),
+        DragOptions::default(),
+    )
+    .unwrap();
+    app.wait_for("text:b:lv=i1,i2,i0(1):piv3=p0:piv1=only:pan3=0:pan1=0(0)")
+        .unwrap();
+
+    // Single-item ListView drag out-of-bounds does not panic
+    app.drag(
+        "id:lv1 >> label:Drag OnlyItem",
+        Point::new(px(0.0), px(300.0)),
+        DragOptions::default(),
+    )
+    .unwrap();
+
+    // Pivot n=3: swipe right from 0 wraps to n-1 (p2), then swipe left wraps to 0 (p0)
+    app.drag(
+        "id:piv3-0",
+        Point::new(px(140.0), px(0.0)),
+        DragOptions::default(),
+    )
+    .unwrap();
+    app.wait_for("text:P3-2").unwrap();
+    app.wait(Duration::from_millis(320)).unwrap();
+    app.drag(
+        "id:piv3-2",
+        Point::new(px(-140.0), px(0.0)),
+        DragOptions::default(),
+    )
+    .unwrap();
+    app.wait_for("text:P3-0").unwrap();
+
+    // Pivot n=1: swipe left/right is safe no-op
+    app.drag(
+        "id:piv1-0",
+        Point::new(px(-140.0), px(0.0)),
+        DragOptions::default(),
+    )
+    .unwrap();
+    app.drag(
+        "id:piv1-0",
+        Point::new(px(140.0), px(0.0)),
+        DragOptions::default(),
+    )
+    .unwrap();
+
+    // Panorama n=3: swipe right from 0 wraps to 2, swipe left from 2 wraps to 0
+    app.drag(
+        "text:Pan3-A",
+        Point::new(px(120.0), px(0.0)),
+        DragOptions::default(),
+    )
+    .unwrap();
+    app.wait_for("text:b:lv=i1,i2,i0(1):piv3=p0:piv1=only:pan3=2:pan1=0(0)")
+        .unwrap();
+    app.drag(
+        "text:Pan3-C",
+        Point::new(px(-120.0), px(0.0)),
+        DragOptions::default(),
+    )
+    .unwrap();
+    app.wait_for("text:b:lv=i1,i2,i0(1):piv3=p0:piv1=only:pan3=0:pan1=0(0)")
+        .unwrap();
+
+    // Panorama n=1: swipe left/right emits 0 changes
+    app.drag(
+        "text:Pan1-Solo",
+        Point::new(px(-120.0), px(0.0)),
+        DragOptions::default(),
+    )
+    .unwrap();
+    app.wait_for("text:b:lv=i1,i2,i0(1):piv3=p0:piv1=only:pan3=0:pan1=0(0)")
+        .unwrap();
+}
+
+// ============================================================================
+// 14. WpOsShell end-to-end stress: rapid switching, TaskSwitcher, Cortana, 9 pickers
+// ============================================================================
+
+#[component]
+fn OsShellStressHarness() -> impl IntoElement {
+    wp::init();
+    let kernel = provide_app_kernel(AppKernel::in_memory());
+    kernel.set_oobe_open(false);
+    kernel.settings().update(|s| s.first_run = false);
+
+    let k_p1 = kernel.clone();
+    let k_p2 = kernel.clone();
+    let k_p3 = kernel.clone();
+    let k_p4 = kernel.clone();
+    let k_p5 = kernel.clone();
+    let k_p6 = kernel.clone();
+    let k_p7 = kernel.clone();
+    let k_p8 = kernel.clone();
+    let k_p9 = kernel.clone();
+
+    view()
+        .size_full()
+        .flex_col()
+        .child(
+            view()
+                .flex_row()
+                .flex_wrap()
+                .gap(px(2.0))
+                .p(px(2.0))
+                .bg(move || tokens::chrome())
+                .child(wp::button("P-file-open").on_press(move || {
+                    k_p1.set_active_picker(Some(ActivePickerRequest::new("file-open")));
+                }))
+                .child(wp::button("P-file-save").on_press(move || {
+                    k_p2.set_active_picker(Some(ActivePickerRequest::new("file-save")));
+                }))
+                .child(wp::button("P-folder").on_press(move || {
+                    k_p3.set_active_picker(Some(ActivePickerRequest::new("folder")));
+                }))
+                .child(wp::button("P-share").on_press(move || {
+                    k_p4.set_active_picker(Some(ActivePickerRequest::new("share")));
+                }))
+                .child(wp::button("P-open-with").on_press(move || {
+                    k_p5.set_active_picker(Some(ActivePickerRequest::new("open-with")));
+                }))
+                .child(wp::button("P-photo").on_press(move || {
+                    k_p6.set_active_picker(Some(ActivePickerRequest::new("photo")));
+                }))
+                .child(wp::button("P-contact").on_press(move || {
+                    k_p7.set_active_picker(Some(ActivePickerRequest::new("contact")));
+                }))
+                .child(wp::button("P-phone-num").on_press(move || {
+                    k_p8.set_active_picker(Some(ActivePickerRequest::new("phone-number")));
+                }))
+                .child(wp::button("P-ringtone").on_press(move || {
+                    k_p9.set_active_picker(Some(ActivePickerRequest::new("ringtone")));
+                })),
+        )
+        .child(view().flex_1().min_h(px(0.0)).child(wp::wp_os_shell().show_hardware_strip(true)))
+}
+
+#[test]
+fn wp_os_shell_stress_switching_task_switcher_cortana_and_all_pickers() {
+    let mut config = EngineConfig {
+        viewport: Viewport::new(px(440.0), px(820.0)),
+        clock: nsh_engine::Clock::manual(std::time::SystemTime::now()),
+        ..EngineConfig::new(nsh_testing::windowed_root::<OsShellStressHarness>())
+    };
+    config.environment.os = Os::Linux;
+    let mut app = Headless::start(config).unwrap();
+    app.first_render().unwrap();
+    app.wait_for("text:START").unwrap();
+
+    // 1. Rapid app switching via Start tiles + App List + Action Center + Start key
+    for (tile_text, marker) in [
+        ("Phone", "text:PHONE"),
+        ("People", "text:people"),
+        ("Weather", "text:MSN WEATHER"),
+        ("Maps", "text:MAPS"),
+    ] {
+        app.press(&format!("text:{tile_text}")).unwrap();
+        app.wait_for(marker).unwrap();
+        app.press("label:Start").unwrap();
+        app.wait_for("text:START").unwrap();
+    }
+
+    // Open Settings via Action Center -> ALL SETTINGS
+    app.press("label:System status bar").unwrap();
+    app.wait_for("text:ALL SETTINGS").unwrap();
+    app.press("text:ALL SETTINGS").unwrap();
+    app.wait_for("text:SETTINGS").unwrap();
+    app.press("label:Start").unwrap();
+    app.wait_for("text:START").unwrap();
+
+    // Launch Calculator from App List
+    app.press("label:All apps").unwrap();
+    app.wait_for("text:Calculator").unwrap();
+    app.press("text:Calculator").unwrap();
+    app.wait_for("text:CALCULATOR").unwrap();
+
+    // 2. Task Switcher: open via long-press Back, switch to People, then close all tasks until empty
+    app.long_press("label:Back (hold for Task Switcher)").unwrap();
+    app.wait_for("text:RUNNING APPS").unwrap();
+    app.press("role:button[People]").unwrap();
+    app.wait_for("text:people").unwrap();
+
+    app.long_press("label:Back (hold for Task Switcher)").unwrap();
+    app.wait_for("text:RUNNING APPS").unwrap();
+    while app.screen().matches("label:Close app >> nth=0").unwrap_or(false) {
+        app.press("label:Close app >> nth=0").unwrap();
+        app.wait(Duration::from_millis(20)).unwrap();
+    }
+    app.wait_for("text:no running apps").unwrap();
+    app.press("label:Close").unwrap();
+    app.press("label:Start").unwrap();
+    app.wait_for("text:START").unwrap();
+
+    // 3. Cortana intent resolution in UI & unit kernel
+    app.press("label:Search").unwrap();
+    app.wait_for("text:CORTANA").unwrap();
+    app.press("text:42 * 3").unwrap();
+    app.wait_for("text:= 126").unwrap();
+    app.press("label:Close Cortana").unwrap();
+    app.wait_for("text:START").unwrap();
+
+    let unit_k = AppKernel::in_memory();
+    let c_time = resolve_cortana_intent("what time is it", Some(&unit_k));
+    assert_eq!(c_time.category.as_ref(), "TIME");
+    let c_weather = resolve_cortana_intent("weather forecast", Some(&unit_k));
+    assert_eq!(c_weather.category.as_ref(), "WEATHER");
+    let c_math = resolve_cortana_intent("144 / 12", Some(&unit_k));
+    assert_eq!(c_math.title.as_ref(), "= 12");
+    let c_wifi = resolve_cortana_intent("turn wifi off", Some(&unit_k));
+    assert_eq!(c_wifi.title.as_ref(), "Wi-Fi turned off");
+    assert!(!unit_k.settings().with_data(|s| s.wifi));
+    let c_open = resolve_cortana_intent("open settings", Some(&unit_k));
+    assert_eq!(c_open.action_app.as_deref(), Some("settings"));
+    assert_eq!(
+        unit_k.lifecycle().foreground_id().as_deref(),
+        Some("settings")
+    );
+
+    // 4. All 9 contract pickers inside WpOsShell: open -> cancel & open -> go_back & pick
+    for (btn, marker) in [
+        ("P-file-open", "text:open file"),
+        ("P-file-save", "text:save file"),
+        ("P-folder", "text:CHOOSE A FOLDER"),
+        ("P-share", "text:SHARE"),
+        ("P-open-with", "text:choose an app"),
+        ("P-photo", "text:choose photo"),
+        ("P-contact", "text:choose contact"),
+        ("P-phone-num", "text:choose number"),
+        ("P-ringtone", "text:choose ringtone"),
+    ] {
+        app.press(&format!("role:button[{btn}]")).unwrap();
+        app.wait_for(marker).unwrap();
+        app.press("label:cancel").unwrap();
+        app.wait_for_gone(marker, Duration::from_millis(500))
+            .unwrap();
+    }
+
+    // Open ringtone picker -> pick Nokia Tune -> confirm
+    app.press("role:button[P-ringtone]").unwrap();
+    app.wait_for("text:choose ringtone").unwrap();
+    app.press("text:Nokia Tune").unwrap();
+    app.press("label:confirm").unwrap();
+    app.wait_for_gone("text:choose ringtone", Duration::from_millis(500))
+        .unwrap();
+}
+
+#[test]
+fn cortana_blank_open_and_uninstalled_app_intent_edge_cases() {
+    let kernel = AppKernel::in_memory();
+
+    // Edge case 1: "open " / "launch " with empty target must NOT match arbitrary first manifest ("phone")
+    let c_blank_open = resolve_cortana_intent("open ", Some(&kernel));
+    assert!(
+        c_blank_open.id.as_ref() != "intent-launch" || c_blank_open.action_app.is_none(),
+        "empty `open ` should not launch an arbitrary app (`{:?}`)",
+        c_blank_open.action_app
+    );
+    assert_eq!(kernel.lifecycle().foreground_id(), None);
+
+    // Edge case 2: "open calculator" when calculator is uninstalled must not claim "Opening Calculator"
+    assert!(kernel.uninstall("calculator").unwrap());
+    let c_uninstalled = resolve_cortana_intent("open calculator", Some(&kernel));
+    assert!(
+        !c_uninstalled.title.as_ref().starts_with("Opening "),
+        "uninstalled app should not report `Opening Calculator`, got `{}`",
+        c_uninstalled.title
+    );
+}
+
+#[component]
+fn OsShellPinKidsHarness() -> impl IntoElement {
+    wp::init();
+    let kernel = provide_app_kernel(AppKernel::in_memory());
+    kernel.set_oobe_open(false);
+    kernel.settings().update(|s| {
+        s.first_run = false;
+        s.lock_pin = Some("2580".into());
+        s.kids_corner = true;
+    });
+    wp::wp_os_shell().initial_locked(true).show_hardware_strip(true)
+}
+
+#[test]
+fn wp_os_shell_kids_corner_must_not_bypass_pin_for_start_screen() {
+    let mut config = EngineConfig {
+        viewport: Viewport::new(px(440.0), px(780.0)),
+        clock: nsh_engine::Clock::manual(std::time::SystemTime::now()),
+        ..EngineConfig::new(nsh_testing::windowed_root::<OsShellPinKidsHarness>())
+    };
+    config.environment.os = Os::Linux;
+    let mut app = Headless::start(config).unwrap();
+    app.first_render().unwrap();
+
+    // Open Kid's Corner while PIN lock is configured -> launch Xbox Games
+    assert!(!app.shows("START"));
+    app.wait_for("label:Kid's Corner").unwrap();
+    app.press("label:Kid's Corner").unwrap();
+    app.wait_for("text:KID'S CORNER").unwrap();
+    app.press("text:Xbox Games").unwrap();
+    app.wait_for("text:XBOX LIVE").unwrap();
+
+    // Pressing Start from a Kid's Corner session must NOT grant unlocked access to full Start Screen without PIN
+    app.press("label:Start").unwrap();
+    app.wait(Duration::from_millis(100)).unwrap();
+    assert!(
+        !app.shows("START"),
+        "launching an app from Kid's Corner must not unlock the full Start Screen when a PIN is set"
+    );
 }

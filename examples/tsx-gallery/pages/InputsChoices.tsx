@@ -35,6 +35,8 @@ import {
   NumberInput,
   OtpInput,
   PasswordBox,
+  PhoneDialerPad,
+  PinPad,
   Radio,
   RadioGroup,
   Rating,
@@ -45,7 +47,9 @@ import {
   Textarea,
   type ThemeInfo,
   TimePicker,
+  WordFlowKeyboard,
   type WpAccent,
+  WpFeedback,
   WpTheme,
   toast,
 } from "nsh-wpui";
@@ -101,6 +105,9 @@ export function InputsChoicesPage() {
   const timeVal = signal("14:30");
   const themeInfo = signal<ThemeInfo>(WpTheme.current());
   const accentHex = signal(themeInfo().accentHex);
+  const wfText = signal("hello");
+  const dialNumber = signal("425");
+  const pinResult = signal("none");
   WpTheme.onChange((info) => {
     themeInfo.set(info);
     accentHex.set(info.accentHex);
@@ -306,6 +313,45 @@ export function InputsChoicesPage() {
           }}
         />
         <Body text={`Active theme: ${themeInfo().mode} · ${themeInfo().accentName} (${themeInfo().accentHex})`} />
+      </Section>
+
+      <Section
+        title="Soft Keyboards & WpFeedback (WordFlowKeyboard, PhoneDialerPad, PinPad)"
+        description="WP8.1 Word Flow swipe keyboard with word suggestions, T9 PhoneDialerPad, numeric PinPad, and Metro Sound/Haptics."
+      >
+        <Row>
+          <Button label="feedback: tap sound" size="sm" onPress={() => WpFeedback.playSound("tap")} />
+          <Button label="feedback: dtmf 5" size="sm" onPress={() => WpFeedback.playDtmf("5")} />
+          <Button label="feedback: haptic" size="sm" onPress={() => WpFeedback.haptic("selection")} />
+        </Row>
+        <Status text={`WordFlow="${wfText()}" · Dial="${dialNumber()}" · PIN=${pinResult()}`} />
+        <View class="max-w-[520px] gap-4">
+          <WordFlowKeyboard
+            open
+            value={wfText()}
+            onChange={({ value }) => wfText.set(value)}
+            onSubmit={({ value }) => toast(`WordFlow submitted: ${value}`)}
+          />
+          <View class="flex-row flex-wrap gap-4">
+            <View class="w-[280px] border border-border bg-background p-3">
+              <PhoneDialerPad
+                value={dialNumber()}
+                onChange={({ value }) => dialNumber.set(value)}
+                onCall={({ number }) => toast(`Dialing ${number}`)}
+              />
+            </View>
+            <View class="w-[280px] border border-border bg-background p-3">
+              <PinPad
+                title="enter security PIN"
+                showCancel={false}
+                onSubmit={({ pin }) => {
+                  pinResult.set(pin);
+                  toast(`PIN entered: ${pin}`);
+                }}
+              />
+            </View>
+          </View>
+        </View>
       </Section>
     </Demos>
   );

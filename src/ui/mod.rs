@@ -4,15 +4,20 @@ pub mod actions;
 #[cfg(feature = "chart")]
 pub mod charts;
 pub mod choices;
+pub mod contract_pickers;
 pub mod display;
 pub mod feedback;
 pub mod fields;
+pub mod media;
 pub mod menus;
 pub mod navigation;
 pub mod overlays;
 pub mod pickers;
+pub mod shell_hud;
 pub mod shells;
+pub mod soft_input;
 pub mod tiles_data;
+pub mod wp_controls;
 
 use nsh_core::prelude::*;
 
@@ -21,6 +26,9 @@ pub(crate) fn register(registry: &mut Registry) {
     registry
         .register::<crate::foundation::theme_scope::ThemeScope>()
         .module::<crate::foundation::theme_scope::WpTheme>();
+
+    crate::foundation::register(registry);
+    crate::kernel::register(registry);
 
     actions::register(registry);
     display::register(registry);
@@ -35,4 +43,9 @@ pub(crate) fn register(registry: &mut Registry) {
     charts::register(registry);
     overlays::register(registry);
     menus::register(registry);
+    media::register(registry);
+    wp_controls::register(registry);
+    soft_input::register(registry);
+    contract_pickers::register(registry);
+    shell_hud::register(registry);
 }

@@ -1,4 +1,5 @@
-//! Ensures `src/ui/` and `src/foundation/` contain zero hardcoded color literals.
+//! Ensures `src/ui/`, `src/foundation/`, `src/kernel/`, and `src/apps/`
+//! contain zero hardcoded color literals.
 
 use std::{fs, path::Path};
 
@@ -55,11 +56,13 @@ fn scan_dir(dir: &Path, found: &mut Vec<String>) {
 }
 
 #[test]
-fn ui_and_foundation_have_no_color_literals() {
+fn library_modules_have_no_color_literals() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let mut found = Vec::new();
     scan_dir(&root.join("src/ui"), &mut found);
     scan_dir(&root.join("src/foundation"), &mut found);
+    scan_dir(&root.join("src/kernel"), &mut found);
+    scan_dir(&root.join("src/apps"), &mut found);
     assert!(
         found.is_empty(),
         "hardcoded color literals found:\n{}",

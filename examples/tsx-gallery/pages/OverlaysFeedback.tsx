@@ -18,6 +18,7 @@ import {
   Command,
   CommandDialog,
   type CommandOption,
+  ContactPicker,
   ContextMenu,
   ContextMenuCheckboxItem,
   ContextMenuContent,
@@ -50,17 +51,29 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
   ErrorBar,
+  FileOpenPicker,
+  FileSavePicker,
+  FolderPicker,
   HoverCard,
   Menu,
   MenuItem,
   MenuLabel,
   MenuSeparator,
+  OpenWithPicker,
   PerformanceProgressBar,
+  PhoneNumberChooser,
+  PhotoChooser,
+  type PickerContactItem,
+  type PickerFileEntry,
+  type PickerPhotoItem,
+  type PickerRingtoneItem,
   Popover,
   Progress,
   ProgressRing,
+  RingtoneChooser,
   SelectionBar,
   SelectionBarAction,
+  SharePicker,
   Sheet,
   SheetClose,
   SheetContent,
@@ -73,6 +86,7 @@ import {
   Switch,
   Title,
   Tooltip,
+  WpFeedback,
   dismissAllToasts,
   toast,
 } from "nsh-wpui";
@@ -85,11 +99,41 @@ const COMMANDS: CommandOption[] = [
   { id: "tasks", label: "Open Task Switcher", icon: "grid", shortcut: "Alt+Tab", group: "System" },
 ];
 
+const SAMPLE_FILES: PickerFileEntry[] = [
+  { path: "/Documents/wp8-notes.wdoc", name: "wp8-notes.wdoc", mime: "text/plain", sizeLabel: "18 KB", modified: "Today" },
+  { path: "/Documents/budget.wxls", name: "budget.wxls", mime: "application/vnd.ms-excel", sizeLabel: "42 KB", modified: "Yesterday" },
+  { path: "/Pictures/seattle.jpg", name: "seattle.jpg", mime: "image/jpeg", sizeLabel: "2.4 MB", modified: "Dec 14" },
+];
+
+const SAMPLE_PHOTOS: PickerPhotoItem[] = [
+  { id: "p1", title: "Space Needle Sunset", album: "Camera Roll", date: "Dec 16", accent: "cyan" },
+  { id: "p2", title: "Puget Sound Ferry", album: "Camera Roll", date: "Dec 14", accent: "cobalt" },
+  { id: "p3", title: "Lumia Macro Study", album: "Saved Pictures", date: "Dec 10", accent: "magenta" },
+];
+
+const SAMPLE_CONTACTS: PickerContactItem[] = [
+  { id: "c1", name: "Alex Mercer", phone: "+1 206-555-0142", email: "alex@contoso.com", company: "Contoso", accent: "cyan" },
+  { id: "c2", name: "Mina Sato", phone: "+1 425-555-0199", email: "mina@fabrikam.com", company: "Fabrikam", accent: "emerald" },
+  { id: "c3", name: "Liam Chen", phone: "+1 206-555-0175", email: "liam@northwind.com", company: "Northwind", accent: "amber" },
+];
+
+const SAMPLE_RINGTONES: PickerRingtoneItem[] = [
+  { id: "lumia", name: "Lumia Chimes", category: "Windows Phone", durationLabel: "0:12" },
+  { id: "nokia", name: "Nokia Tune", category: "Classic", durationLabel: "0:08" },
+  { id: "pulse", name: "Metro Pulse", category: "Minimal", durationLabel: "0:10" },
+];
+
 export function OverlaysFeedbackPage(props: {
   onOpenActionCenter: () => void;
   onOpenTaskSwitcher: () => void;
   onLock: () => void;
   onToggleErrorBar: () => void;
+  onOpenVolume: () => void;
+  onOpenOobe: () => void;
+  onOpenPowerOff: () => void;
+  onOpenCortana: () => void;
+  onOpenIncomingCall: () => void;
+  onOpenPhoneCall: () => void;
 }) {
   const progressVal = signal(64);
   const msgBoxOpen = signal(false);
@@ -102,6 +146,8 @@ export function OverlaysFeedbackPage(props: {
   const sortOrder = signal("name");
   const lastAction = signal("none");
   const dnd = signal(false);
+  const activePicker = signal<string | null>(null);
+  const pickerResult = signal("none");
 
   return (
     <Demos>
@@ -348,6 +394,129 @@ export function OverlaysFeedbackPage(props: {
           <SelectionBarAction label="pin" icon="pin" onPress={() => toast("Pinned selected")} />
           <SelectionBarAction label="delete" icon="delete" destructive onPress={() => selCount.set(0)} />
         </SelectionBar>
+      </Section>
+
+      <Section
+        title="Global System HUD & Overlays (R2)"
+        description="Universal Volume Control, OOBE first-boot wizard, Slide-down PowerOffCurtain, Cortana search orb, IncomingCallBanner, and PhoneCallScreen."
+      >
+        <Row>
+          <Button label="open VolumeOverlay" variant="primary" onPress={props.onOpenVolume} />
+          <Button label="open CortanaOverlay" onPress={props.onOpenCortana} />
+          <Button label="open OobeWizard" onPress={props.onOpenOobe} />
+          <Button label="open PowerOffCurtain" onPress={props.onOpenPowerOff} />
+          <Button label="open IncomingCallBanner" onPress={props.onOpenIncomingCall} />
+          <Button label="open PhoneCallScreen" onPress={props.onOpenPhoneCall} />
+          <Button label="WpFeedback sound" size="sm" onPress={() => WpFeedback.playSound("notify")} />
+          <Button label="WpFeedback haptic" size="sm" onPress={() => WpFeedback.haptic("success")} />
+        </Row>
+      </Section>
+
+      <Section
+        title="System Contract Pickers (All 9 WP8.1 Pickers)"
+        description="Full-screen Turnstile contract pickers: FileOpen, FileSave, Folder, Share, OpenWith, Photo, Contact, PhoneNumber, and Ringtone."
+      >
+        <Row>
+          <Button label="FileOpenPicker" size="sm" onPress={() => activePicker.set("fileOpen")} />
+          <Button label="FileSavePicker" size="sm" onPress={() => activePicker.set("fileSave")} />
+          <Button label="FolderPicker" size="sm" onPress={() => activePicker.set("folder")} />
+          <Button label="SharePicker" size="sm" onPress={() => activePicker.set("share")} />
+          <Button label="OpenWithPicker" size="sm" onPress={() => activePicker.set("openWith")} />
+          <Button label="PhotoChooser" size="sm" onPress={() => activePicker.set("photo")} />
+          <Button label="ContactPicker" size="sm" onPress={() => activePicker.set("contact")} />
+          <Button label="PhoneNumberChooser" size="sm" onPress={() => activePicker.set("phone")} />
+          <Button label="RingtoneChooser" size="sm" onPress={() => activePicker.set("ringtone")} />
+        </Row>
+        <Status text={`Last picker result: ${pickerResult()}`} />
+
+        <FileOpenPicker
+          open={activePicker() === "fileOpen"}
+          entries={SAMPLE_FILES}
+          onOpenChange={({ open }) => { if (!open) activePicker.set(null); }}
+          onPick={({ files }) => {
+            pickerResult.set(`FileOpen: ${files.map((f) => f.name).join(", ")}`);
+            activePicker.set(null);
+          }}
+        />
+        <FileSavePicker
+          open={activePicker() === "fileSave"}
+          defaultName="report.wdoc"
+          entries={SAMPLE_FILES}
+          onOpenChange={({ open }) => { if (!open) activePicker.set(null); }}
+          onSave={({ path }) => {
+            pickerResult.set(`FileSave: ${path}`);
+            activePicker.set(null);
+          }}
+        />
+        <FolderPicker
+          open={activePicker() === "folder"}
+          allowCreate
+          onOpenChange={({ open }) => { if (!open) activePicker.set(null); }}
+          onPick={({ path }) => {
+            pickerResult.set(`Folder: ${path}`);
+            activePicker.set(null);
+          }}
+        />
+        <SharePicker
+          open={activePicker() === "share"}
+          payload={{ title: "WP8.1 Gallery", text: "Check out nsh-wpui!", url: "https://wpui.dev" }}
+          onOpenChange={({ open }) => { if (!open) activePicker.set(null); }}
+          onShareApp={({ appId }) => {
+            pickerResult.set(`Share -> ${appId}`);
+            activePicker.set(null);
+          }}
+          onCopyText={() => {
+            pickerResult.set("Share -> copied text");
+            activePicker.set(null);
+          }}
+        />
+        <OpenWithPicker
+          open={activePicker() === "openWith"}
+          filePath="/Documents/wp8-notes.wdoc"
+          mime="text/plain"
+          onOpenChange={({ open }) => { if (!open) activePicker.set(null); }}
+          onSelectApp={({ appId }) => {
+            pickerResult.set(`OpenWith -> ${appId}`);
+            activePicker.set(null);
+          }}
+        />
+        <PhotoChooser
+          open={activePicker() === "photo"}
+          photos={SAMPLE_PHOTOS}
+          onOpenChange={({ open }) => { if (!open) activePicker.set(null); }}
+          onPick={({ photos }) => {
+            pickerResult.set(`Photo: ${photos.map((p) => p.title).join(", ")}`);
+            activePicker.set(null);
+          }}
+        />
+        <ContactPicker
+          open={activePicker() === "contact"}
+          contacts={SAMPLE_CONTACTS}
+          onOpenChange={({ open }) => { if (!open) activePicker.set(null); }}
+          onPick={({ contacts }) => {
+            pickerResult.set(`Contact: ${contacts.map((c) => c.name).join(", ")}`);
+            activePicker.set(null);
+          }}
+        />
+        <PhoneNumberChooser
+          open={activePicker() === "phone"}
+          contacts={SAMPLE_CONTACTS}
+          onOpenChange={({ open }) => { if (!open) activePicker.set(null); }}
+          onPick={({ choice }) => {
+            pickerResult.set(`Phone: ${choice.name} (${choice.phone})`);
+            activePicker.set(null);
+          }}
+        />
+        <RingtoneChooser
+          open={activePicker() === "ringtone"}
+          selected="lumia"
+          ringtones={SAMPLE_RINGTONES}
+          onOpenChange={({ open }) => { if (!open) activePicker.set(null); }}
+          onPick={({ id }) => {
+            pickerResult.set(`Ringtone: ${id}`);
+            activePicker.set(null);
+          }}
+        />
       </Section>
     </Demos>
   );

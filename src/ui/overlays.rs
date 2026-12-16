@@ -19,8 +19,11 @@ use nsh_base::{
     toast_stack as base_toast_stack, toolbar as base_toolbar,
 };
 use nsh_core::{
-    Checked, KeyEvent, MouseButton, MouseEvent, TouchEvent, TouchPhase,
-    element::{Arg, ElementTarget, JsHost, JsIn, JsKind, JsOwned, JsValue, PropError, TsTypes},
+    Checked, KeyEvent, MouseButton, MouseEvent, PressEvent, TouchEvent, TouchPhase,
+    element::{
+        Arg, ElementTarget, ImageSrc, JsHost, JsIn, JsKind, JsOwned, JsValue, Painter, PropError,
+        TsTypes, canvas,
+    },
     keymap::When,
     prelude::*,
     time::now,
@@ -28,16 +31,18 @@ use nsh_core::{
 
 use crate::{
     foundation::{
+        feedback::{WpHaptic, WpSound, play_sound, trigger_haptic},
         icons::{IconName, icon},
         motion::{
             SlideDirection, duration_fast, play_motion, press_tilt, slide_in, swivel_in,
-            transition_all, transition_colors,
+            timing_normal, transition_all, transition_colors,
         },
         shorthand::ButtonVariant,
         typography::{FONT_DISPLAY, body, caption, kicker, reset_inherited, subtitle, title},
     },
-    theme::{WpAccent, WpThemeHandle},
+    theme::{ThemeMode, WpAccent, WpThemeHandle},
     tokens,
+    ui::{shells::StartTileItem, soft_input::pin_pad},
 };
 
 // ===========================================================================
@@ -3693,7 +3698,9 @@ fn local_clock_pair() -> (SharedString, SharedString) {
 #[component]
 pub fn ActionCenter(props: ActionCenterProps, cx: Scope<ActionCenterEvent>) -> impl IntoElement {
     let t = crate::theme::scoped_theme();
-    let shell_ext = crate::ui::shells::use_wp_shell().map(|sh| {
+    let shell_ctx = crate::ui::shells::use_wp_shell();
+    let in_wp_shell = shell_ctx.is_some();
+    let shell_ext = shell_ctx.map(|sh| {
         let g = sh.clone();
         let s = sh;
         (
@@ -3725,7 +3732,7 @@ pub fn ActionCenter(props: ActionCenterProps, cx: Scope<ActionCenterEvent>) -> i
                 .border_b(px(tokens::BORDER))
                 .border_color(move || t.border())
                 .px(px(tokens::SPACE_6))
-                .pt(px(tokens::SPACE_4))
+                .pt(move || px(tokens::SPACE_4 + safe_area().top.0))
                 .pb(px(tokens::SPACE_3))
                 .gap(px(tokens::SPACE_4))
         })
@@ -4019,6 +4026,19 @@ impl LockBadge {
     }
 }
 
+/// Background presentation mode of [`LockScreen`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, PropEnum)]
+#[non_exhaustive]
+pub enum LockWallpaperMode {
+    /// Solid or accent-tinted Metro backdrop (default).
+    #[default]
+    Accent,
+    /// Procedural atmospheric Bing Daily geometric wallpaper with optional caption.
+    BingDaily,
+    /// Custom user photo wallpaper from `wallpaper_src`.
+    Photo,
+}
+
 /// Props of [`LockScreen`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct LockScreenProps {
@@ -4046,6 +4066,30 @@ pub struct LockScreenProps {
     /// Uses an accent-tinted backdrop instead of pure `background` (default `false`).
     #[prop(default)]
     pub wallpaper_accent: Prop<bool>,
+    /// Lock screen wallpaper mode (`"accent"`, `"bing-daily"`, `"photo"`).
+    #[prop(default)]
+    pub wallpaper_mode: Prop<LockWallpaperMode>,
+    /// Optional photo URI/path used when `wallpaper_mode` is `"photo"`.
+    pub wallpaper_src: Prop<Option<SharedString>>,
+    /// Optional Bing Daily / photo attribution caption shown at top-right.
+    pub wallpaper_caption: Prop<Option<SharedString>>,
+    /// Detailed upcoming appointment title shown above `detail`.
+    pub calendar_title: Prop<Option<SharedString>>,
+    /// Detailed upcoming appointment time range.
+    pub calendar_time: Prop<Option<SharedString>>,
+    /// Detailed upcoming appointment location.
+    pub calendar_location: Prop<Option<SharedString>>,
+    /// Requires numeric PIN verification via [`PinPad`](crate::PinPad) before unlocking.
+    #[prop(default)]
+    pub pin_required: Prop<bool>,
+    /// Optional expected PIN string verified locally before emitting `Unlock`.
+    pub expected_pin: Prop<Option<SharedString>>,
+    /// Enables swiping left (or tapping pill) into Kid's Corner.
+    #[prop(default)]
+    pub kids_corner_enabled: Prop<bool>,
+    /// Restricted app tiles accessible inside Kid's Corner.
+    #[prop(default)]
+    pub kids_apps: Prop<Vec<StartTileItem>>,
     /// Optional extra content inside the lock screen canvas.
     #[prop(lazy)]
     pub children: Prop<Children>,
@@ -4057,8 +4101,18 @@ pub enum LockScreenEvent {
     /// Emitted when the locked state changes.
     #[args(locked)]
     LockedChange(bool),
-    /// Emitted when the user swipes up or taps to unlock.
+    /// Emitted when the user swipes up or taps to unlock (after PIN if required).
     Unlock,
+    /// Emitted when the user submits a PIN on the integrated PIN keypad.
+    #[args(pin)]
+    PinVerify(SharedString),
+    /// Emitted when PIN verification succeeds.
+    PinSuccess,
+    /// Emitted when PIN verification fails against `expected_pin`.
+    PinFailure,
+    /// Emitted when an app tile is launched from Kid's Corner.
+    #[args(id)]
+    KidsCornerLaunch(SharedString),
     /// Emitted when play/pause is pressed on the media controls.
     MediaToggle,
     /// Emitted when next track is pressed on the media controls.
@@ -4067,12 +4121,26 @@ pub enum LockScreenEvent {
     MediaPrev,
 }
 
+type LockCanvasColor = nsh_core::color::Hsla;
+
+fn lock_canvas_color(t: WpThemeHandle, ac: AdaptiveColor) -> LockCanvasColor {
+    if t.mode() == ThemeMode::Dark {
+        ac.dark
+    } else {
+        ac.light
+    }
+}
+
 /// Windows Phone 8.1 full-canvas Lock Screen with `72pt` Light clock, formatted date,
-/// notification counter badges, optional now-playing controls, and swipe-up/tap unlock.
+/// detailed calendar slot, Bing/photo wallpaper, notification counter badges,
+/// now-playing controls, finger-tracking drag-up curtain, integrated [`PinPad`](crate::PinPad),
+/// and swipe-left Kid's Corner sub-pane.
 #[component]
 pub fn LockScreen(props: LockScreenProps, cx: Scope<LockScreenEvent>) -> impl IntoElement {
     let t = crate::theme::scoped_theme();
-    let shell_ext = crate::ui::shells::use_wp_shell().map(|sh| {
+    let shell_ctx = crate::ui::shells::use_wp_shell();
+    let in_wp_shell = shell_ctx.is_some();
+    let shell_ext = shell_ctx.map(|sh| {
         let g = sh.clone();
         let s = sh;
         (
@@ -4086,18 +4154,72 @@ pub fn LockScreen(props: LockScreenProps, cx: Scope<LockScreenEvent>) -> impl In
     let shown = state.clone();
     let is_locked = move || shown.get();
     let drag_y = signal(0.0_f32);
-    let swipe_start_y = stored(None::<f32>);
+    let drag_x = signal(0.0_f32);
+    let mouse_swipe_start = stored(None::<(f32, f32)>);
+    let touch_swipe_start = stored(None::<(f32, f32)>);
+    let pin_stage = signal(false);
+    let pin_error = signal(None::<SharedString>);
+    let kids_open = signal(false);
+
+    let prev_locked = stored(
+        props
+            .locked
+            .get_untracked()
+            .unwrap_or_else(|| props.default_locked.get_untracked()),
+    );
+    let shown_reset = state.clone();
+    effect(move || {
+        let now_locked = shown_reset.get();
+        let was_locked = prev_locked.get();
+        if now_locked != was_locked {
+            prev_locked.replace(now_locked);
+            if now_locked {
+                drag_y.set(0.0);
+                drag_x.set(0.0);
+                pin_stage.set(false);
+                pin_error.set(None);
+                kids_open.set(false);
+            }
+        }
+    });
 
     let unlock_now: Rc<dyn Fn()> = Rc::new(move || {
         drag_y.set(0.0);
+        drag_x.set(0.0);
+        pin_stage.set(false);
+        pin_error.set(None);
+        kids_open.set(false);
+        play_sound(WpSound::Unlock);
+        trigger_haptic(WpHaptic::Success);
         state.set(false);
         cx.emit(LockScreenEvent::Unlock);
     });
 
+    let request_unlock: Rc<dyn Fn()> = {
+        let unlock_now = unlock_now.clone();
+        Rc::new(move || {
+            drag_y.set(0.0);
+            if props.pin_required.get_untracked() {
+                pin_error.set(None);
+                pin_stage.set(true);
+            } else {
+                unlock_now();
+            }
+        })
+    };
+
+    let trigger_bounce = move || {
+        drag_y.set(-48.0);
+        set_timeout(Duration::from_millis(160), move || {
+            let _ = drag_y.try_set(0.0);
+        });
+    };
+
     when(is_locked, move || {
         let (def_time, def_date) = local_clock_pair();
-        let unlock_swipe = unlock_now.clone();
-        let unlock_btn = unlock_now.clone();
+        let req_unlock_swipe = request_unlock.clone();
+        let req_unlock_btn = request_unlock.clone();
+        let unlock_pin_ok = unlock_now.clone();
         let anim = wp_slide_top_motion(48.0);
         let bg = move || {
             if props.wallpaper_accent.get() {
@@ -4114,177 +4236,519 @@ pub fn LockScreen(props: LockScreenProps, cx: Scope<LockScreenEvent>) -> impl In
             }
         };
 
+        let wallpaper_layer = dynamic(move || {
+            let mode = props.wallpaper_mode.get();
+            match mode {
+                LockWallpaperMode::Photo => {
+                    if let Some(src) = props.wallpaper_src.get() {
+                        return Some(
+                            view()
+                                .absolute()
+                                .inset_0()
+                                .pointer_events(PointerEvents::None)
+                                .child(
+                                    image(ImageSrc::from(src))
+                                        .size_full()
+                                        .object_fit(ResizeMode::Cover),
+                                )
+                                .child(
+                                    view()
+                                        .absolute()
+                                        .inset_0()
+                                        .bg(move || t.scrim().opacity(0.35)),
+                                )
+                                .into_element(),
+                        );
+                    }
+                    None
+                }
+                LockWallpaperMode::BingDaily => {
+                    let wp_size = signal((360.0_f32, 640.0_f32));
+                    Some(
+                        view()
+                            .absolute()
+                            .inset_0()
+                            .pointer_events(PointerEvents::None)
+                            .on_layout(move |b: &Bounds<Points>| {
+                                wp_size.set((b.size.width.0.max(1.0), b.size.height.0.max(1.0)));
+                            })
+                            .child(
+                                canvas(move || {
+                                    let (w, h) = wp_size.get();
+                                    let c1 = lock_canvas_color(t, t.accent_dark());
+                                    let c2 = lock_canvas_color(t, t.accent());
+                                    let c3 = lock_canvas_color(t, t.accent_light());
+                                    Painter::new()
+                                        .fill_color(c1.opacity(0.35))
+                                        .fill_rect(px(0.0), px(0.0), px(w), px(h))
+                                        .fill_color(c2.opacity(0.24))
+                                        .fill_rect(
+                                            px(w * 0.15),
+                                            px(h * 0.12),
+                                            px(w * 0.72),
+                                            px(h * 0.42),
+                                        )
+                                        .fill_color(c3.opacity(0.18))
+                                        .fill_rect(
+                                            px(0.0),
+                                            px(h * 0.52),
+                                            px(w),
+                                            px(h * 0.48),
+                                        )
+                                })
+                                .size_full(),
+                            )
+                            .into_element(),
+                    )
+                }
+                LockWallpaperMode::Accent => None,
+            }
+        });
+
+        let finish_drag = {
+            let req = req_unlock_swipe.clone();
+            Rc::new(move || {
+                let dy = drag_y.get_untracked();
+                let dx = drag_x.get_untracked();
+                drag_x.set(0.0);
+                if props.kids_corner_enabled.get_untracked() && dx < -80.0 && dy > -60.0 {
+                    drag_y.set(0.0);
+                    kids_open.set(true);
+                } else if dy < -140.0 {
+                    req();
+                } else if dy < -4.0 && dy > -32.0 {
+                    trigger_bounce();
+                } else {
+                    drag_y.set(0.0);
+                }
+            })
+        };
+        let finish_touch = finish_drag.clone();
+        let finish_mouse = finish_drag;
+
+        let curtain = timing_normal(
+            view()
+                .relative()
+                .size_full()
+                .bg(bg)
+                .text_color(fg)
+                .translate_y(move || px(drag_y.get()))
+                .translate_x(move || px(drag_x.get()))
+                .transition_transform()
+                .flex_col()
+                .justify_between()
+                .p(px(tokens::SPACE_6))
+                .pt(move || {
+                    px(tokens::SPACE_6 + if in_wp_shell { 0.0 } else { safe_area().top.0 })
+                })
+                .pb(move || {
+                    px(tokens::SPACE_6 + if in_wp_shell { 0.0 } else { safe_area().bottom.0 })
+                }),
+        )
+        .on_press_down(move |ev: &PressEvent| {
+            mouse_swipe_start.replace(Some((ev.page_position.x.0, ev.page_position.y.0)));
+        })
+        .on_mouse_move(move |ev: &MouseEvent| {
+            if let Some((sx, sy)) = mouse_swipe_start.get() {
+                let dx = ev.page_position.x.0 - sx;
+                let dy = ev.page_position.y.0 - sy;
+                if dy.abs() >= dx.abs() {
+                    drag_y.set(dy.min(0.0));
+                } else if props.kids_corner_enabled.get_untracked() {
+                    drag_x.set(dx.min(0.0));
+                }
+            }
+        })
+        .on_press_up(move |_: &PressEvent| {
+            if mouse_swipe_start.replace(None).is_some() {
+                finish_mouse();
+            }
+        })
+        .on_touch(move |e: &TouchEvent| {
+            let Some(pt) = e.points.first() else {
+                return;
+            };
+            match e.phase {
+                TouchPhase::Start => {
+                    touch_swipe_start.replace(Some((f32::from(pt.page.x), f32::from(pt.page.y))));
+                }
+                TouchPhase::Move => {
+                    if let Some((sx, sy)) = touch_swipe_start.get() {
+                        let dx = f32::from(pt.page.x) - sx;
+                        let dy = f32::from(pt.page.y) - sy;
+                        if dy.abs() >= dx.abs() {
+                            drag_y.set(dy.min(0.0));
+                        } else if props.kids_corner_enabled.get_untracked() {
+                            drag_x.set(dx.min(0.0));
+                        }
+                    }
+                }
+                TouchPhase::End | TouchPhase::Cancel => {
+                    if touch_swipe_start.replace(None).is_some() {
+                        finish_touch();
+                    }
+                }
+            }
+        })
+        .child(wallpaper_layer)
+        // Top row: now-playing bar + wallpaper caption + Kid's Corner pill
+        .child(
+            view()
+                .relative()
+                .w_full()
+                .flex_col()
+                .gap(px(tokens::SPACE_2))
+                .child(dynamic(move || {
+                    props.media_title.get().map(|track| {
+                        view()
+                            .w_full()
+                            .p(px(tokens::SPACE_3))
+                            .bg(move || t.chrome().opacity(0.85))
+                            .text_color(move || t.foreground())
+                            .border_l(px(tokens::ACCENT_BAR))
+                            .border_color(move || t.accent())
+                            .flex_row()
+                            .items_center()
+                            .justify_between()
+                            .gap(px(tokens::SPACE_3))
+                            .child(
+                                view()
+                                    .flex_1()
+                                    .flex_col()
+                                    .child(body(text(track)).font_weight(FontWeight::SEMIBOLD))
+                                    .child(dynamic(move || {
+                                        props
+                                            .media_artist
+                                            .get()
+                                            .map(|a| caption(text(a)).text_color(move || t.subtle()))
+                                    })),
+                            )
+                            .child(
+                                view()
+                                    .flex_row()
+                                    .items_center()
+                                    .gap(px(tokens::SPACE_2))
+                                    .child(
+                                        view()
+                                            .role(AccessibilityRole::Button)
+                                            .label("Previous track")
+                                            .cursor_pointer()
+                                            .p(px(tokens::SPACE_2))
+                                            .on_press(move || cx.emit(LockScreenEvent::MediaPrev))
+                                            .child(icon(IconName::SkipPrev).size(px(18.0))),
+                                    )
+                                    .child(
+                                        view()
+                                            .role(AccessibilityRole::Button)
+                                            .label("Play or pause")
+                                            .cursor_pointer()
+                                            .p(px(tokens::SPACE_2))
+                                            .on_press(move || cx.emit(LockScreenEvent::MediaToggle))
+                                            .child(dynamic(move || {
+                                                icon(if props.media_playing.get() {
+                                                    IconName::Pause
+                                                } else {
+                                                    IconName::Play
+                                                })
+                                                .size(px(18.0))
+                                            })),
+                                    )
+                                    .child(
+                                        view()
+                                            .role(AccessibilityRole::Button)
+                                            .label("Next track")
+                                            .cursor_pointer()
+                                            .p(px(tokens::SPACE_2))
+                                            .on_press(move || cx.emit(LockScreenEvent::MediaNext))
+                                            .child(icon(IconName::SkipNext).size(px(18.0))),
+                                    ),
+                            )
+                            .into_element()
+                    })
+                }))
+                .child(
+                    view()
+                        .w_full()
+                        .flex_row()
+                        .items_center()
+                        .justify_between()
+                        .child(dynamic(move || {
+                            props.wallpaper_caption.get().map(|cap| {
+                                caption(text(cap))
+                                    .opacity(0.75)
+                                    .into_element()
+                            })
+                        }))
+                        .child(when(
+                            move || props.kids_corner_enabled.get(),
+                            move || {
+                                view()
+                                    .role(AccessibilityRole::Button)
+                                    .label("Kid's Corner")
+                                    .cursor_pointer()
+                                    .px(px(tokens::SPACE_3))
+                                    .py(px(tokens::SPACE_1))
+                                    .border_1()
+                                    .border_color(move || fg().opacity(0.35))
+                                    .flex_row()
+                                    .items_center()
+                                    .gap(px(tokens::SPACE_1))
+                                    .on_press(move || kids_open.set(true))
+                                    .child(caption(text("kid's corner")))
+                                    .child(icon(IconName::ChevronRight).size(px(12.0)))
+                            },
+                        )),
+                ),
+        )
+        // Flexible spacer pushing clock to bottom-left
+        .child(view().flex_1())
+        // Middle / lower-left WP clock, date, calendar, detail & badges
+        .child(
+            view()
+                .relative()
+                .flex_col()
+                .gap(px(tokens::SPACE_2))
+                .pb(px(tokens::SPACE_6))
+                .child(
+                    text(move || props.time.get().unwrap_or_else(|| def_time.clone()))
+                        .font_family(FONT_DISPLAY)
+                        .font_weight(FontWeight::LIGHT)
+                        .text_size(px(tokens::TYPE_PANORAMA))
+                        .line_height(px(78.0))
+                        .tabular_nums(),
+                )
+                .child(title(text(move || {
+                    props.date.get().unwrap_or_else(|| def_date.clone())
+                })))
+                .child(dynamic(move || {
+                    props.calendar_title.get().map(|ct| {
+                        view()
+                            .mt(px(tokens::SPACE_1))
+                            .pl(px(tokens::SPACE_2))
+                            .border_l(px(tokens::ACCENT_BAR))
+                            .border_color(move || t.accent())
+                            .flex_col()
+                            .child(body(text(ct)).font_weight(FontWeight::SEMIBOLD))
+                            .child(dynamic(move || {
+                                props
+                                    .calendar_time
+                                    .get()
+                                    .map(|tm| caption(text(tm)).opacity(0.85))
+                            }))
+                            .child(dynamic(move || {
+                                props
+                                    .calendar_location
+                                    .get()
+                                    .map(|loc| caption(text(loc)).opacity(0.75))
+                            }))
+                            .into_element()
+                    })
+                }))
+                .child(dynamic(move || {
+                    props
+                        .detail
+                        .get()
+                        .map(|d| body(text(d)).opacity(0.85))
+                }))
+                .child(dynamic(move || {
+                    let list = props.badges.get();
+                    (!list.is_empty()).then(|| {
+                        view()
+                            .pt(px(tokens::SPACE_2))
+                            .flex_row()
+                            .flex_wrap()
+                            .items_center()
+                            .gap(px(tokens::SPACE_4))
+                            .children(list.into_iter().map(|b| {
+                                view()
+                                    .flex_row()
+                                    .items_center()
+                                    .gap(px(tokens::SPACE_1))
+                                    .child(icon(b.icon).size(px(20.0)))
+                                    .child(
+                                        subtitle(text(b.count.to_string())).tabular_nums(),
+                                    )
+                            }))
+                    })
+                }))
+                .child(props.children),
+        )
+        // Bottom swipe-up / tap unlock bar
+        .child(
+            view()
+                .relative()
+                .role(AccessibilityRole::Button)
+                .label("Unlock")
+                .cursor_pointer()
+                .w_full()
+                .py(px(tokens::SPACE_3))
+                .border_t(px(tokens::HAIRLINE))
+                .border_color(move || fg().opacity(0.25))
+                .flex_row()
+                .items_center()
+                .justify_center()
+                .gap(px(tokens::SPACE_2))
+                .on_press(move || req_unlock_btn())
+                .child(icon(IconName::ChevronUp).size(px(16.0)))
+                .child(caption(text("slide up or tap to unlock"))),
+        );
+
+        let pin_overlay = when(
+            move || pin_stage.get(),
+            move || {
+                let unlock_ok = unlock_pin_ok.clone();
+                view()
+                    .absolute()
+                    .inset_0()
+                    .z_index(45)
+                    .bg(move || t.background())
+                    .flex_col()
+                    .items_center()
+                    .justify_center()
+                    .p(px(tokens::SPACE_6))
+                    .pt(move || {
+                        px(tokens::SPACE_6 + if in_wp_shell { 0.0 } else { safe_area().top.0 })
+                    })
+                    .pb(move || {
+                        px(tokens::SPACE_6 + if in_wp_shell { 0.0 } else { safe_area().bottom.0 })
+                    })
+                    .child(
+                        pin_pad()
+                            .title("enter PIN")
+                            .error(move || pin_error.get())
+                            .on_submit(move |entered: &SharedString| {
+                                cx.emit(LockScreenEvent::PinVerify(entered.clone()));
+                                match props.expected_pin.get_untracked() {
+                                    Some(expected) if expected != *entered => {
+                                        play_sound(WpSound::Error);
+                                        trigger_haptic(WpHaptic::Error);
+                                        pin_error.set(Some("incorrect PIN — try again".into()));
+                                        cx.emit(LockScreenEvent::PinFailure);
+                                    }
+                                    _ => {
+                                        pin_error.set(None);
+                                        cx.emit(LockScreenEvent::PinSuccess);
+                                        unlock_ok();
+                                    }
+                                }
+                            })
+                            .on_cancel(move || {
+                                pin_error.set(None);
+                                pin_stage.set(false);
+                            }),
+                    )
+            },
+        );
+
+        let kids_overlay = when(
+            move || kids_open.get() && props.kids_corner_enabled.get(),
+            move || {
+                let apps = props.kids_apps.get();
+                view()
+                    .absolute()
+                    .inset_0()
+                    .z_index(44)
+                    .bg(move || t.background())
+                    .text_color(move || t.foreground())
+                    .flex_col()
+                    .p(px(tokens::SPACE_6))
+                    .pt(move || {
+                        px(tokens::SPACE_6 + if in_wp_shell { 0.0 } else { safe_area().top.0 })
+                    })
+                    .pb(move || {
+                        px(tokens::SPACE_6 + if in_wp_shell { 0.0 } else { safe_area().bottom.0 })
+                    })
+                    .gap(px(tokens::SPACE_4))
+                    .child(
+                        view()
+                            .flex_row()
+                            .items_center()
+                            .justify_between()
+                            .child(
+                                view()
+                                    .flex_col()
+                                    .child(kicker(text("KID'S CORNER")).text_color(move || t.accent()))
+                                    .child(title(text("play space")).text_color(move || t.foreground())),
+                            )
+                            .child(
+                                view()
+                                    .role(AccessibilityRole::Button)
+                                    .label("Exit Kid's Corner")
+                                    .cursor_pointer()
+                                    .px(px(tokens::SPACE_3))
+                                    .py(px(tokens::SPACE_2))
+                                    .border(px(tokens::BORDER))
+                                    .border_color(move || t.control_border())
+                                    .on_press(move || kids_open.set(false))
+                                    .child(caption(text("back to lock screen"))),
+                            ),
+                    )
+                    .child(
+                        scroll()
+                            .flex_1()
+                            .child(
+                                view()
+                                    .grid()
+                                    .grid_cols(2)
+                                    .gap(px(tokens::SPACE_3))
+                                    .children(apps.into_iter().map(move |app_tile| {
+                                        let aid = app_tile.id.clone();
+                                        let tile_accent = app_tile.accent;
+                                        let tbg = move || match tile_accent {
+                                            Some(a) => {
+                                                let c = crate::theme::Theme::dark(a).accent;
+                                                AdaptiveColor::new(c, c)
+                                            }
+                                            None => t.accent(),
+                                        };
+                                        let tfg = move || match tile_accent {
+                                            Some(a) => {
+                                                let c = crate::theme::Theme::dark(a).on_accent;
+                                                AdaptiveColor::new(c, c)
+                                            }
+                                            None => t.on_accent(),
+                                        };
+                                        view()
+                                            .role(AccessibilityRole::Button)
+                                            .focusable(true)
+                                            .cursor_pointer()
+                                            .h(px(116.0))
+                                            .p(px(tokens::SPACE_3))
+                                            .bg(tbg)
+                                            .text_color(tfg)
+                                            .flex_col()
+                                            .justify_between()
+                                            .on_press(move || {
+                                                cx.emit(LockScreenEvent::KidsCornerLaunch(
+                                                    aid.clone(),
+                                                ));
+                                            })
+                                            .child(
+                                                icon(app_tile.icon.unwrap_or(IconName::Grid))
+                                                    .size(px(32.0))
+                                                    .text_color(tfg),
+                                            )
+                                            .child(
+                                                body(text(app_tile.title))
+                                                    .font_weight(FontWeight::SEMIBOLD)
+                                                    .text_color(tfg)
+                                                    .number_of_lines(1),
+                                            )
+                                    })),
+                            ),
+                    )
+            },
+        );
+
         view()
             .absolute()
             .inset_0()
             .z_index(40)
             .bind_motion(&anim)
-            .bg(bg)
-            .text_color(fg)
-            .translate_y(move || px(drag_y.get()))
-            .flex_col()
-            .justify_between()
-            .p(px(tokens::SPACE_6))
-            .on_touch(move |e: &TouchEvent| {
-                let Some(pt) = e.points.first() else {
-                    return;
-                };
-                match e.phase {
-                    TouchPhase::Start => {
-                        swipe_start_y.replace(Some(f32::from(pt.page.y)));
-                    }
-                    TouchPhase::Move => {
-                        if let Some(start) = swipe_start_y.get() {
-                            let dy = (f32::from(pt.page.y) - start).min(0.0);
-                            drag_y.set(dy);
-                        }
-                    }
-                    TouchPhase::End | TouchPhase::Cancel => {
-                        let dy = drag_y.get_untracked();
-                        swipe_start_y.replace(None);
-                        if dy < -60.0 {
-                            unlock_swipe();
-                        } else {
-                            drag_y.set(0.0);
-                        }
-                    }
-                }
-            })
-            // Top now-playing bar (when media_title is present)
-            .child(dynamic(move || {
-                props.media_title.get().map(|track| {
-                    view()
-                        .w_full()
-                        .p(px(tokens::SPACE_3))
-                        .bg(move || t.chrome().opacity(0.85))
-                        .text_color(move || t.foreground())
-                        .border_l(px(tokens::ACCENT_BAR))
-                        .border_color(move || t.accent())
-                        .flex_row()
-                        .items_center()
-                        .justify_between()
-                        .gap(px(tokens::SPACE_3))
-                        .child(
-                            view()
-                                .flex_1()
-                                .flex_col()
-                                .child(body(text(track)).font_weight(FontWeight::SEMIBOLD))
-                                .child(dynamic(move || {
-                                    props
-                                        .media_artist
-                                        .get()
-                                        .map(|a| caption(text(a)).text_color(move || t.subtle()))
-                                })),
-                        )
-                        .child(
-                            view()
-                                .flex_row()
-                                .items_center()
-                                .gap(px(tokens::SPACE_2))
-                                .child(
-                                    view()
-                                        .role(AccessibilityRole::Button)
-                                        .label("Previous track")
-                                        .cursor_pointer()
-                                        .p(px(tokens::SPACE_2))
-                                        .on_press(move || cx.emit(LockScreenEvent::MediaPrev))
-                                        .child(icon(IconName::SkipPrev).size(px(18.0))),
-                                )
-                                .child(
-                                    view()
-                                        .role(AccessibilityRole::Button)
-                                        .label("Play or pause")
-                                        .cursor_pointer()
-                                        .p(px(tokens::SPACE_2))
-                                        .on_press(move || cx.emit(LockScreenEvent::MediaToggle))
-                                        .child(dynamic(move || {
-                                            icon(if props.media_playing.get() {
-                                                IconName::Pause
-                                            } else {
-                                                IconName::Play
-                                            })
-                                            .size(px(18.0))
-                                        })),
-                                )
-                                .child(
-                                    view()
-                                        .role(AccessibilityRole::Button)
-                                        .label("Next track")
-                                        .cursor_pointer()
-                                        .p(px(tokens::SPACE_2))
-                                        .on_press(move || cx.emit(LockScreenEvent::MediaNext))
-                                        .child(icon(IconName::SkipNext).size(px(18.0))),
-                                ),
-                        )
-                        .into_element()
-                })
-            }))
-            // Flexible spacer pushing clock to bottom-left
-            .child(view().flex_1())
-            // Middle / lower-left WP clock, date, detail & badges
-            .child(
-                view()
-                    .flex_col()
-                    .gap(px(tokens::SPACE_2))
-                    .pb(px(tokens::SPACE_6))
-                    .child(
-                        text(move || props.time.get().unwrap_or_else(|| def_time.clone()))
-                            .font_family(FONT_DISPLAY)
-                            .font_weight(FontWeight::LIGHT)
-                            .text_size(px(tokens::TYPE_PANORAMA))
-                            .line_height(px(78.0))
-                            .tabular_nums(),
-                    )
-                    .child(title(text(move || {
-                        props.date.get().unwrap_or_else(|| def_date.clone())
-                    })))
-                    .child(dynamic(move || {
-                        props
-                            .detail
-                            .get()
-                            .map(|d| body(text(d)).opacity(0.85))
-                    }))
-                    .child(dynamic(move || {
-                        let list = props.badges.get();
-                        (!list.is_empty()).then(|| {
-                            view()
-                                .pt(px(tokens::SPACE_2))
-                                .flex_row()
-                                .flex_wrap()
-                                .items_center()
-                                .gap(px(tokens::SPACE_4))
-                                .children(list.into_iter().map(|b| {
-                                    view()
-                                        .flex_row()
-                                        .items_center()
-                                        .gap(px(tokens::SPACE_1))
-                                        .child(icon(b.icon).size(px(20.0)))
-                                        .child(
-                                            subtitle(text(b.count.to_string())).tabular_nums(),
-                                        )
-                                }))
-                        })
-                    }))
-                    .child(props.children),
-            )
-            // Bottom swipe-up / tap unlock bar
-            .child(
-                view()
-                    .role(AccessibilityRole::Button)
-                    .label("Unlock")
-                    .cursor_pointer()
-                    .w_full()
-                    .py(px(tokens::SPACE_3))
-                    .border_t(px(tokens::HAIRLINE))
-                    .border_color(move || fg().opacity(0.25))
-                    .flex_row()
-                    .items_center()
-                    .justify_center()
-                    .gap(px(tokens::SPACE_2))
-                    .on_press(move || unlock_btn())
-                    .child(icon(IconName::ChevronUp).size(px(16.0)))
-                    .child(caption(text("slide up or tap to unlock"))),
-            )
+            .overflow_hidden()
+            .child(curtain)
+            .child(kids_overlay)
+            .child(pin_overlay)
     })
 }
 
@@ -4382,7 +4846,9 @@ pub enum TaskSwitcherEvent {
 #[component]
 pub fn TaskSwitcher(props: TaskSwitcherProps, cx: Scope<TaskSwitcherEvent>) -> impl IntoElement {
     let t = crate::theme::scoped_theme();
-    let shell_ext = crate::ui::shells::use_wp_shell().map(|sh| {
+    let shell_ctx = crate::ui::shells::use_wp_shell();
+    let in_wp_shell = shell_ctx.is_some();
+    let shell_ext = shell_ctx.map(|sh| {
         let g = sh.clone();
         let s = sh;
         (

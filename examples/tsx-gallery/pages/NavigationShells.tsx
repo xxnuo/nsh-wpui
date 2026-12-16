@@ -27,6 +27,7 @@ import {
   NavigationMenuItem,
   NavigationMenuLink,
   NavigationMenuList,
+  type NetworkType,
   Page,
   PageHeader,
   Pagination,
@@ -55,11 +56,19 @@ import {
   TabsTrigger,
   Title,
   TitleBar,
+  WindowsLogo,
   toast,
 } from "nsh-wpui";
 import { Demos, Row, Section, Status } from "./Section";
 
-export function NavigationShellsPage() {
+const NETWORK_TYPES: NetworkType[] = ["lte", "h+", "hspa", "3g", "edge", "none"];
+
+export function NavigationShellsPage(props: {
+  gridHelper: boolean;
+  onToggleGridHelper: () => void;
+  oneHanded: boolean;
+  onToggleOneHanded: () => void;
+}) {
   const tab = signal("overview");
   const segTab = signal("all");
   const sideVal = signal("general");
@@ -73,22 +82,79 @@ export function NavigationShellsPage() {
   const wrapLines = signal(true);
   const trayBusy = signal(false);
 
+  // Full StatusBar glyph toggles
+  const netIdx = signal(0);
+  const airplane = signal(false);
+  const roaming = signal(false);
+  const bluetooth = signal(true);
+  const batterySaver = signal(false);
+  const vibrate = signal(true);
+  const silent = signal(false);
+  const quietHours = signal(false);
+  const drivingMode = signal(false);
+  const locationActive = signal(true);
+  const mediaPlaying = signal(true);
+
+  const networkType = () => NETWORK_TYPES[netIdx() % NETWORK_TYPES.length];
+
   return (
     <Demos>
       <Section
         title="StatusBar, Page & PageHeader (TitlePanel)"
-        description="Top SystemTray with signal/wifi/battery/clock & indeterminate progress strip, plus uppercase kicker + 46pt Light title."
+        description="Full WP8.1 SystemTray glyphs (network type, airplane, roaming, BT, battery saver, vibrate, quiet hours, driving, GPS, music) + MetroGridHelper & One-Handed mode."
       >
         <Row>
           <Button
             label={trayBusy() ? "stop tray progress" : "run tray progress"}
+            size="sm"
             onPress={() => trayBusy.update((v) => !v)}
           />
+          <Button
+            label={`net: ${networkType().toUpperCase()}`}
+            size="sm"
+            onPress={() => netIdx.update((i) => (i + 1) % NETWORK_TYPES.length)}
+          />
+          <Button label={`airplane: ${airplane()}`} size="sm" onPress={() => airplane.update((v) => !v)} />
+          <Button label={`roaming: ${roaming()}`} size="sm" onPress={() => roaming.update((v) => !v)} />
+          <Button label={`bt: ${bluetooth()}`} size="sm" onPress={() => bluetooth.update((v) => !v)} />
+          <Button label={`saver: ${batterySaver()}`} size="sm" onPress={() => batterySaver.update((v) => !v)} />
+          <Button label={`vibrate: ${vibrate()}`} size="sm" onPress={() => vibrate.update((v) => !v)} />
+          <Button label={`silent: ${silent()}`} size="sm" onPress={() => silent.update((v) => !v)} />
+          <Button label={`quiet: ${quietHours()}`} size="sm" onPress={() => quietHours.update((v) => !v)} />
+          <Button label={`driving: ${drivingMode()}`} size="sm" onPress={() => drivingMode.update((v) => !v)} />
+          <Button label={`gps: ${locationActive()}`} size="sm" onPress={() => locationActive.update((v) => !v)} />
+          <Button label={`media: ${mediaPlaying()}`} size="sm" onPress={() => mediaPlaying.update((v) => !v)} />
+        </Row>
+        <Row>
+          <Button
+            label={props.gridHelper ? "MetroGridHelper: ON" : "MetroGridHelper: OFF"}
+            variant={props.gridHelper ? "primary" : "default"}
+            size="sm"
+            onPress={props.onToggleGridHelper}
+          />
+          <Button
+            label={props.oneHanded ? "One-Handed: ON" : "One-Handed: OFF"}
+            variant={props.oneHanded ? "primary" : "default"}
+            size="sm"
+            onPress={props.onToggleOneHanded}
+          />
+          <WindowsLogo size={20} />
         </Row>
         <View class="border border-border bg-background">
           <StatusBar
+            networkType={networkType()}
             signal={4}
             wifi
+            airplane={airplane()}
+            roaming={roaming()}
+            bluetooth={bluetooth()}
+            batterySaver={batterySaver()}
+            vibrate={vibrate()}
+            silent={silent()}
+            quietHours={quietHours()}
+            drivingMode={drivingMode()}
+            locationActive={locationActive()}
+            mediaPlaying={mediaPlaying()}
             battery={92}
             charging
             indeterminateProgress={trayBusy()}
