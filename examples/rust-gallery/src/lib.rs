@@ -239,3 +239,8 @@ pub fn Gallery() -> impl IntoElement {
                 ),
         )
 }
+
+#[native_module("wpui-gallery/native")]
+fn native(registry: &mut Registry) {
+    registry.register::<Gallery>();
+}
