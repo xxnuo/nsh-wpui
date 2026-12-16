@@ -20,13 +20,14 @@ use nsh_base::{
 };
 use nsh_core::{
     Checked, KeyEvent, MouseButton, MouseEvent, PressEvent, TouchEvent, TouchPhase,
+    TransformKind,
     element::{
         Arg, ElementTarget, ImageSrc, JsHost, JsIn, JsKind, JsOwned, JsValue, Painter, PropError,
         TsTypes, canvas,
     },
     keymap::When,
     prelude::*,
-    time::now,
+    time::{now, unix_ms},
 };
 
 use crate::{
@@ -34,8 +35,8 @@ use crate::{
         feedback::{WpHaptic, WpSound, play_sound, trigger_haptic},
         icons::{IconName, icon},
         motion::{
-            SlideDirection, duration_fast, play_motion, press_tilt, slide_in, swivel_in,
-            timing_normal, transition_all, transition_colors,
+            VelocityTracker, WpPresence, duration_fast, press_tilt, transition_all,
+            transition_colors, wp_perspective_stage, wp_spring_gesture, wp_spring_snappy,
         },
         shorthand::ButtonVariant,
         typography::{FONT_DISPLAY, body, caption, kicker, reset_inherited, subtitle, title},
@@ -280,18 +281,6 @@ fn wp_close_icon_button(t: WpThemeHandle, on_press: impl Fn() + 'static) -> View
         .child(icon(IconName::Close).size(px(16.0)))
 }
 
-fn wp_swivel_motion() -> Motion {
-    let m = motion();
-    play_motion(&m, swivel_in());
-    m
-}
-
-fn wp_slide_top_motion(distance: f32) -> Motion {
-    let m = motion();
-    play_motion(&m, slide_in(SlideDirection::Top, distance));
-    m
-}
-
 fn wp_overlay_surface<E: Styled>(el: E, t: WpThemeHandle) -> E {
     reset_inherited(el)
         .bg(move || t.chrome())
@@ -394,22 +383,26 @@ pub fn AlertDialogContent(props: AlertDialogContentProps) -> impl IntoElement {
     let t = crate::theme::scoped_theme();
     let state = OpenContext::of("AlertDialogContent");
     let shown = state.clone();
+    let presence = WpPresence::with_default(move || shown.get());
+    let rotate_x = presence.progress.interpolate(&[0.0, 1.0], &[-45.0, 0.0]);
     when(
-        move || shown.get(),
+        move || presence.mounted.get(),
         move || {
             let title_sig = state.title;
             let desc_sig = state.description;
             let cancel_state = state.clone();
             let scrim_state = state.clone();
-            let anim = wp_swivel_motion();
             base_modal()
                 .role(AccessibilityRole::AlertDialog)
-                .animation(ModalAnimation::Fade)
+                .animation(ModalAnimation::None)
+                .pointer_events(move || presence.pointer_events())
                 .label(move || title_sig.get().unwrap_or_default())
                 .accessibility_description(move || desc_sig.get().unwrap_or_default())
                 .close_on_escape(false)
                 .on_cancel(move || {
-                    if props.close_on_escape.get_untracked() {
+                    if !presence.closing.get_untracked()
+                        && props.close_on_escape.get_untracked()
+                    {
                         cancel_state.set(false);
                     }
                 })
@@ -419,35 +412,50 @@ pub fn AlertDialogContent(props: AlertDialogContentProps) -> impl IntoElement {
                         .absolute()
                         .inset_0()
                         .bg(move || t.scrim())
+                        .bind_opacity(&presence.progress)
+                        .pointer_events(move || presence.pointer_events())
                         .focusable(false)
                         .on_press(move || {
-                            if props.close_on_backdrop_press.get_untracked() {
+                            if !presence.closing.get_untracked()
+                                && props.close_on_backdrop_press.get_untracked()
+                            {
                                 scrim_state.set(false);
                             }
                         }),
                 )
                 .child(
-                    view()
-                        .absolute()
-                        .inset_0()
-                        .flex_col()
-                        .items_stretch()
-                        .justify_start()
-                        .pointer_events(PointerEvents::BoxNone)
-                        .child(
-                            reset_inherited(view())
-                                .bind_motion(&anim)
-                                .w_full()
-                                .bg(move || t.chrome())
-                                .text_color(move || t.foreground())
-                                .border_b(px(tokens::BORDER))
-                                .border_color(move || t.border())
-                                .px(px(tokens::SPACE_6))
-                                .py(px(tokens::SPACE_6))
-                                .gap(px(tokens::SPACE_4))
-                                .app_class(props.class)
-                                .child(props.children),
-                        ),
+                    wp_perspective_stage(
+                        view()
+                            .absolute()
+                            .inset_0()
+                            .flex_col()
+                            .items_stretch()
+                            .justify_start()
+                            .pointer_events(move || {
+                                if presence.closing.get() {
+                                    PointerEvents::None
+                                } else {
+                                    PointerEvents::BoxNone
+                                }
+                            }),
+                    )
+                    .child(
+                        reset_inherited(view())
+                            .origin_top()
+                            .bind_opacity(&presence.progress)
+                            .bind_transform(TransformKind::RotateX, &rotate_x)
+                            .pointer_events(move || presence.pointer_events())
+                            .w_full()
+                            .bg(move || t.chrome())
+                            .text_color(move || t.foreground())
+                            .border_b(px(tokens::BORDER))
+                            .border_color(move || t.border())
+                            .px(px(tokens::SPACE_6))
+                            .py(px(tokens::SPACE_6))
+                            .gap(px(tokens::SPACE_4))
+                            .app_class(props.class)
+                            .child(props.children),
+                    ),
                 )
         },
     )
@@ -700,24 +708,28 @@ pub fn DialogContent(props: DialogContentProps) -> impl IntoElement {
     let t = crate::theme::scoped_theme();
     let state = OpenContext::of("DialogContent");
     let shown = state.clone();
+    let presence = WpPresence::with_default(move || shown.get());
+    let rotate_x = presence.progress.interpolate(&[0.0, 1.0], &[-45.0, 0.0]);
     when(
-        move || shown.get(),
+        move || presence.mounted.get(),
         move || {
             let title_sig = state.title;
             let desc_sig = state.description;
             let cancel_state = state.clone();
             let scrim_state = state.clone();
             let close_state = state.clone();
-            let anim = wp_swivel_motion();
             let is_center = move || props.placement.get() == DialogPlacement::Center;
             base_modal()
                 .role(AccessibilityRole::Dialog)
-                .animation(ModalAnimation::Fade)
+                .animation(ModalAnimation::None)
+                .pointer_events(move || presence.pointer_events())
                 .label(move || title_sig.get().unwrap_or_default())
                 .accessibility_description(move || desc_sig.get().unwrap_or_default())
                 .close_on_escape(false)
                 .on_cancel(move || {
-                    if props.close_on_escape.get_untracked() {
+                    if !presence.closing.get_untracked()
+                        && props.close_on_escape.get_untracked()
+                    {
                         cancel_state.set(false);
                     }
                 })
@@ -727,54 +739,79 @@ pub fn DialogContent(props: DialogContentProps) -> impl IntoElement {
                         .absolute()
                         .inset_0()
                         .bg(move || t.scrim())
+                        .bind_opacity(&presence.progress)
+                        .pointer_events(move || presence.pointer_events())
                         .focusable(false)
                         .on_press(move || {
-                            if props.close_on_backdrop_press.get_untracked() {
+                            if !presence.closing.get_untracked()
+                                && props.close_on_backdrop_press.get_untracked()
+                            {
                                 scrim_state.set(false);
                             }
                         }),
                 )
                 .child(
-                    view()
-                        .absolute()
-                        .inset_0()
-                        .flex_col()
-                        .style_when(is_center, |s| s.items_center().justify_center().p(px(tokens::SPACE_4)))
-                        .style_when(move || !is_center(), |s| s.items_stretch().justify_start())
-                        .pointer_events(PointerEvents::BoxNone)
-                        .child(
-                            reset_inherited(view())
-                                .bind_motion(&anim)
-                                .relative()
-                                .w_full()
-                                .style_when(is_center, |s| {
-                                    s.max_w(px(480.0))
-                                        .border(px(tokens::BORDER))
-                                        .border_color(move || t.control_border())
-                                })
-                                .style_when(move || !is_center(), |s| {
-                                    s.border_b(px(tokens::BORDER))
-                                        .border_color(move || t.border())
-                                })
-                                .bg(move || t.chrome())
-                                .text_color(move || t.foreground())
-                                .rounded(px(tokens::RADIUS))
-                                .p(px(tokens::SPACE_6))
-                                .gap(px(tokens::SPACE_4))
-                                .app_class(props.class)
-                                .child(props.children)
-                                .child(when(
-                                    move || props.show_close_button.get(),
-                                    move || {
-                                        let close_state = close_state.clone();
-                                        view()
-                                            .absolute()
-                                            .top(px(tokens::SPACE_4))
-                                            .right(px(tokens::SPACE_4))
-                                            .child(wp_close_icon_button(t, move || close_state.set(false)))
-                                    },
-                                )),
-                        ),
+                    wp_perspective_stage(
+                        view()
+                            .absolute()
+                            .inset_0()
+                            .flex_col()
+                            .style_when(is_center, |s| {
+                                s.items_center().justify_center().p(px(tokens::SPACE_4))
+                            })
+                            .style_when(move || !is_center(), |s| {
+                                s.items_stretch().justify_start()
+                            })
+                            .pointer_events(move || {
+                                if presence.closing.get() {
+                                    PointerEvents::None
+                                } else {
+                                    PointerEvents::BoxNone
+                                }
+                            }),
+                    )
+                    .child(
+                        reset_inherited(view())
+                            .origin_top()
+                            .bind_opacity(&presence.progress)
+                            .bind_transform(TransformKind::RotateX, &rotate_x)
+                            .pointer_events(move || presence.pointer_events())
+                            .relative()
+                            .w_full()
+                            .max_w(relative(1.0))
+                            .style_when(
+                                move || is_center() && window().width >= px(600.0),
+                                |s| s.max_w(px(480.0)),
+                            )
+                            .style_when(is_center, |s| {
+                                s.border(px(tokens::BORDER))
+                                    .border_color(move || t.control_border())
+                            })
+                            .style_when(move || !is_center(), |s| {
+                                s.border_b(px(tokens::BORDER))
+                                    .border_color(move || t.border())
+                            })
+                            .bg(move || t.chrome())
+                            .text_color(move || t.foreground())
+                            .rounded(px(tokens::RADIUS))
+                            .p(px(tokens::SPACE_6))
+                            .gap(px(tokens::SPACE_4))
+                            .app_class(props.class)
+                            .child(props.children)
+                            .child(when(
+                                move || props.show_close_button.get(),
+                                move || {
+                                    let close_state = close_state.clone();
+                                    view()
+                                        .absolute()
+                                        .top(px(tokens::SPACE_4))
+                                        .right(px(tokens::SPACE_4))
+                                        .child(wp_close_icon_button(t, move || {
+                                            close_state.set(false)
+                                        }))
+                                },
+                            )),
+                    ),
                 )
         },
     )
@@ -1716,6 +1753,7 @@ pub fn HoverCard(props: HoverCardProps, cx: Scope<HoverCardEvent>) -> impl IntoE
             .popup_style(move |s| {
                 wp_overlay_surface(s, t)
                     .w(px(260.0))
+                    .max_w(relative(1.0))
                     .p(px(tokens::SPACE_4))
             })
             .on_open_change(move |e: &nsh_base::HoverCardEvent| {
@@ -1792,6 +1830,7 @@ pub fn HoverCardContent(props: HoverCardContentProps) -> impl IntoElement {
                 .popup_style(move |s| {
                     wp_overlay_surface(s, t)
                         .w(px(260.0))
+                        .max_w(relative(1.0))
                         .p(px(tokens::SPACE_4))
                 })
                 .on_open_change(move |e: &nsh_base::PopoverEvent| {
@@ -1852,7 +1891,7 @@ fn tooltip_bubble(
         .flex_row()
         .items_center()
         .gap(px(tokens::SPACE_2))
-        .max_w(px(320.0))
+        .max_w(relative(1.0))
         .px(px(tokens::SPACE_3))
         .py(px(tokens::SPACE_1))
         .rounded(px(tokens::RADIUS))
@@ -2297,58 +2336,85 @@ pub fn CommandDialog(props: CommandDialogProps, cx: Scope<CommandDialogEvent>) -
     })
     .provide();
     let shown = state.clone();
+    let presence = WpPresence::with_default(move || shown.get());
+    let rotate_x = presence.progress.interpolate(&[0.0, 1.0], &[-45.0, 0.0]);
     when(
-        move || shown.get(),
+        move || presence.mounted.get(),
         move || {
             let cancel_state = state.clone();
             let scrim_state = state.clone();
             let cancel_cmd = state.clone();
             let select_cmd = state.clone();
-            let anim = wp_swivel_motion();
             base_modal()
                 .role(AccessibilityRole::Dialog)
-                .animation(ModalAnimation::Fade)
+                .animation(ModalAnimation::None)
+                .pointer_events(move || presence.pointer_events())
                 .label(move || props.title.get().unwrap_or_else(|| "Command Palette".into()))
                 .close_on_escape(false)
-                .on_cancel(move || cancel_state.set(false))
+                .on_cancel(move || {
+                    if !presence.closing.get_untracked() {
+                        cancel_state.set(false);
+                    }
+                })
                 .flex_1()
                 .child(
                     view()
                         .absolute()
                         .inset_0()
                         .bg(move || t.scrim())
+                        .bind_opacity(&presence.progress)
+                        .pointer_events(move || presence.pointer_events())
                         .focusable(false)
-                        .on_press(move || scrim_state.set(false)),
+                        .on_press(move || {
+                            if !presence.closing.get_untracked() {
+                                scrim_state.set(false);
+                            }
+                        }),
                 )
                 .child(
-                    view()
-                        .absolute()
-                        .inset_0()
-                        .flex_col()
-                        .items_center()
-                        .justify_start()
-                        .pt(px(56.0))
-                        .px(px(tokens::SPACE_4))
-                        .pointer_events(PointerEvents::BoxNone)
-                        .child(
-                            view()
-                                .bind_motion(&anim)
-                                .w_full()
-                                .max_w(px(540.0))
-                                .child(
-                                    command()
-                                        .items(props.items)
-                                        .placeholder(props.placeholder)
-                                        .empty(props.empty)
-                                        .auto_focus(true)
-                                        .on_select(move |id: &SharedString| {
-                                            cx.emit(CommandDialogEvent::Select(id.clone()));
-                                            select_cmd.set(false);
-                                        })
-                                        .on_cancel(move || cancel_cmd.set(false))
-                                        .child(props.children),
-                                ),
-                        ),
+                    wp_perspective_stage(
+                        view()
+                            .absolute()
+                            .inset_0()
+                            .flex_col()
+                            .items_center()
+                            .justify_start()
+                            .pt(px(56.0))
+                            .px(px(tokens::SPACE_4))
+                            .pointer_events(move || {
+                                if presence.closing.get() {
+                                    PointerEvents::None
+                                } else {
+                                    PointerEvents::BoxNone
+                                }
+                            }),
+                    )
+                    .child(
+                        view()
+                            .origin_top()
+                            .bind_opacity(&presence.progress)
+                            .bind_transform(TransformKind::RotateX, &rotate_x)
+                            .pointer_events(move || presence.pointer_events())
+                            .w_full()
+                            .max_w(relative(1.0))
+                            .style_when(
+                                move || window().width >= px(600.0),
+                                |s| s.max_w(px(480.0)),
+                            )
+                            .child(
+                                command()
+                                    .items(props.items)
+                                    .placeholder(props.placeholder)
+                                    .empty(props.empty)
+                                    .auto_focus(true)
+                                    .on_select(move |id: &SharedString| {
+                                        cx.emit(CommandDialogEvent::Select(id.clone()));
+                                        select_cmd.set(false);
+                                    })
+                                    .on_cancel(move || cancel_cmd.set(false))
+                                    .child(props.children),
+                            ),
+                    ),
                 )
         },
     )
@@ -2687,10 +2753,13 @@ pub enum SelectionBarEvent {
 pub fn SelectionBar(props: SelectionBarProps, cx: Scope<SelectionBarEvent>) -> impl IntoElement {
     let t = crate::theme::scoped_theme();
     let is_open = move || props.open.get().unwrap_or_else(|| props.count.get() > 0);
+    let presence = WpPresence::with_default(is_open);
+    let slide_top = presence.progress.interpolate(&[0.0, 1.0], &[-24.0, 0.0]);
+    let slide_bottom = presence.progress.interpolate(&[0.0, 1.0], &[24.0, 0.0]);
     provide_context(SelectionBarContext {
         clear: Rc::new(move || cx.emit(SelectionBarEvent::Clear)),
     });
-    when(is_open, move || {
+    when(move || presence.mounted.get(), move || {
         let count_text = move || {
             props
                 .label
@@ -2698,10 +2767,16 @@ pub fn SelectionBar(props: SelectionBarProps, cx: Scope<SelectionBarEvent>) -> i
                 .unwrap_or_else(|| format!("{} selected", props.count.get()).into())
         };
         let is_top = move || props.edge.get() == SelectionBarEdge::Top;
-        let anim = wp_slide_top_motion(24.0);
-        view()
+        let v = view()
             .w_full()
-            .bind_motion(&anim)
+            .pointer_events(move || presence.pointer_events())
+            .bind_opacity(&presence.progress);
+        let v = if props.edge.get_untracked() == SelectionBarEdge::Top {
+            v.bind_translate_y(&slide_top)
+        } else {
+            v.bind_translate_y(&slide_bottom)
+        };
+        v
             .on_key_down(move |e: &KeyEvent| {
                 if e.key == "Escape" {
                     cx.emit(SelectionBarEvent::Clear);
@@ -3571,8 +3646,8 @@ pub fn ActionCenterToggle(
             }),
             ..AccessibilityState::default()
         })
-        .flex_1()
-        .min_w(px(72.0))
+        .w_full()
+        .min_w(px(0.0))
         .min_h(px(64.0))
         .p(px(tokens::SPACE_2))
         .rounded(px(tokens::RADIUS))
@@ -3699,7 +3774,6 @@ fn local_clock_pair() -> (SharedString, SharedString) {
 pub fn ActionCenter(props: ActionCenterProps, cx: Scope<ActionCenterEvent>) -> impl IntoElement {
     let t = crate::theme::scoped_theme();
     let shell_ctx = crate::ui::shells::use_wp_shell();
-    let in_wp_shell = shell_ctx.is_some();
     let shell_ext = shell_ctx.map(|sh| {
         let g = sh.clone();
         let s = sh;
@@ -3806,10 +3880,10 @@ pub fn ActionCenter(props: ActionCenterProps, cx: Scope<ActionCenterEvent>) -> i
                 // Quick-action toggle strip (4-5 WP8.1 tiles)
                 .child(
                     view()
+                        .grid()
+                        .grid_cols(actions.len().clamp(4, 5) as u16)
                         .w_full()
-                        .flex_row()
-                        .flex_wrap()
-                        .gap(px(tokens::SPACE_2))
+                        .gap(px(tokens::SPACE_1))
                         .children(actions.into_iter().map(move |qa| {
                             let id = qa.id.clone();
                             let id_click = qa.id.clone();
@@ -4153,8 +4227,16 @@ pub fn LockScreen(props: LockScreenProps, cx: Scope<LockScreenEvent>) -> impl In
     });
     let shown = state.clone();
     let is_locked = move || shown.get();
-    let drag_y = signal(0.0_f32);
-    let drag_x = signal(0.0_f32);
+    let presence = WpPresence::with_default(is_locked);
+    let curtain_y = animated_value(0.0);
+    let curtain_x = animated_value(0.0);
+    let drag_y_val = stored(0.0_f32);
+    let drag_x_val = stored(0.0_f32);
+    let viewport_w = signal(360.0_f32);
+    let viewport_h = signal(640.0_f32);
+    let tracker = VelocityTracker::new();
+    let unlocking = stored(false);
+    let unlock_gen = stored(0_u64);
     let mouse_swipe_start = stored(None::<(f32, f32)>);
     let touch_swipe_start = stored(None::<(f32, f32)>);
     let pin_stage = signal(false);
@@ -4168,14 +4250,20 @@ pub fn LockScreen(props: LockScreenProps, cx: Scope<LockScreenEvent>) -> impl In
             .unwrap_or_else(|| props.default_locked.get_untracked()),
     );
     let shown_reset = state.clone();
+    let relock_tracker = tracker.clone();
     effect(move || {
         let now_locked = shown_reset.get();
         let was_locked = prev_locked.get();
         if now_locked != was_locked {
             prev_locked.replace(now_locked);
             if now_locked {
-                drag_y.set(0.0);
-                drag_x.set(0.0);
+                unlocking.replace(false);
+                unlock_gen.replace(unlock_gen.get().wrapping_add(1));
+                drag_y_val.replace(0.0);
+                drag_x_val.replace(0.0);
+                curtain_y.set(0.0);
+                curtain_x.set(0.0);
+                relock_tracker.reset();
                 pin_stage.set(false);
                 pin_error.set(None);
                 kids_open.set(false);
@@ -4183,9 +4271,21 @@ pub fn LockScreen(props: LockScreenProps, cx: Scope<LockScreenEvent>) -> impl In
         }
     });
 
+    let unmount_tracker = tracker.clone();
+    effect(move || {
+        if !presence.mounted.get() {
+            unlocking.replace(false);
+            drag_y_val.replace(0.0);
+            drag_x_val.replace(0.0);
+            curtain_y.set(0.0);
+            curtain_x.set(0.0);
+            unmount_tracker.reset();
+        }
+    });
+
     let unlock_now: Rc<dyn Fn()> = Rc::new(move || {
-        drag_y.set(0.0);
-        drag_x.set(0.0);
+        drag_y_val.replace(0.0);
+        drag_x_val.replace(0.0);
         pin_stage.set(false);
         pin_error.set(None);
         kids_open.set(false);
@@ -4198,29 +4298,25 @@ pub fn LockScreen(props: LockScreenProps, cx: Scope<LockScreenEvent>) -> impl In
     let request_unlock: Rc<dyn Fn()> = {
         let unlock_now = unlock_now.clone();
         Rc::new(move || {
-            drag_y.set(0.0);
+            drag_y_val.replace(0.0);
+            drag_x_val.replace(0.0);
             if props.pin_required.get_untracked() {
                 pin_error.set(None);
                 pin_stage.set(true);
             } else {
+                if !reduce_motion() {
+                    let _ = curtain_y.spring(-48.0, wp_spring_snappy());
+                }
                 unlock_now();
             }
         })
     };
 
-    let trigger_bounce = move || {
-        drag_y.set(-48.0);
-        set_timeout(Duration::from_millis(160), move || {
-            let _ = drag_y.try_set(0.0);
-        });
-    };
-
-    when(is_locked, move || {
+    when(move || presence.mounted.get(), move || {
         let (def_time, def_date) = local_clock_pair();
-        let req_unlock_swipe = request_unlock.clone();
         let req_unlock_btn = request_unlock.clone();
+        let unlock_swipe = unlock_now.clone();
         let unlock_pin_ok = unlock_now.clone();
-        let anim = wp_slide_top_motion(48.0);
         let bg = move || {
             if props.wallpaper_accent.get() {
                 t.accent_dark()
@@ -4305,58 +4401,131 @@ pub fn LockScreen(props: LockScreenProps, cx: Scope<LockScreenEvent>) -> impl In
             }
         });
 
+        let finish_tracker = tracker.clone();
         let finish_drag = {
-            let req = req_unlock_swipe.clone();
+            let unlock_swipe = unlock_swipe.clone();
             Rc::new(move || {
-                let dy = drag_y.get_untracked();
-                let dx = drag_x.get_untracked();
-                drag_x.set(0.0);
-                if props.kids_corner_enabled.get_untracked() && dx < -80.0 && dy > -60.0 {
-                    drag_y.set(0.0);
+                let dy = drag_y_val.get();
+                let dx = drag_x_val.get();
+                let (vx, vy) = finish_tracker.velocity();
+                if props.kids_corner_enabled.get_untracked()
+                    && (dx < -80.0 || (dx < -36.0 && vx < -420.0))
+                    && dy > -60.0
+                {
+                    drag_x_val.replace(0.0);
+                    drag_y_val.replace(0.0);
+                    if reduce_motion() {
+                        curtain_x.set(0.0);
+                        curtain_y.set(0.0);
+                    } else {
+                        let _ = curtain_x.spring(0.0, wp_spring_gesture(vx));
+                        let _ = curtain_y.spring(0.0, wp_spring_snappy());
+                    }
                     kids_open.set(true);
-                } else if dy < -140.0 {
-                    req();
-                } else if dy < -4.0 && dy > -32.0 {
-                    trigger_bounce();
+                } else if dy < -120.0 || (dy < -36.0 && vy < -420.0) {
+                    if props.pin_required.get_untracked() {
+                        drag_y_val.replace(0.0);
+                        drag_x_val.replace(0.0);
+                        if reduce_motion() {
+                            curtain_y.set(0.0);
+                            curtain_x.set(0.0);
+                        } else {
+                            let _ = curtain_y.spring(0.0, wp_spring_gesture(vy));
+                            let _ = curtain_x.spring(0.0, wp_spring_snappy());
+                        }
+                        pin_error.set(None);
+                        pin_stage.set(true);
+                    } else if !unlocking.get() {
+                        unlocking.replace(true);
+                        let generation = unlock_gen.get().wrapping_add(1);
+                        unlock_gen.replace(generation);
+                        if reduce_motion() {
+                            curtain_y.set(0.0);
+                            curtain_x.set(0.0);
+                            unlock_swipe();
+                        } else {
+                            let vh = viewport_h.get_untracked().max(480.0);
+                            let end = curtain_y.spring(-vh, wp_spring_gesture(vy));
+                            let done = Rc::new(Cell::new(false));
+                            let done_spawn = done.clone();
+                            let finish_spawn = unlock_swipe.clone();
+                            let finish_timer = unlock_swipe.clone();
+                            spawn(async move {
+                                if end.await
+                                    && !done_spawn.replace(true)
+                                    && unlock_gen.get() == generation
+                                {
+                                    finish_spawn();
+                                }
+                            });
+                            set_timeout(Duration::from_millis(260), move || {
+                                if !done.replace(true) && unlock_gen.get() == generation {
+                                    finish_timer();
+                                }
+                            });
+                        }
+                    }
                 } else {
-                    drag_y.set(0.0);
+                    drag_y_val.replace(0.0);
+                    drag_x_val.replace(0.0);
+                    if reduce_motion() {
+                        curtain_y.set(0.0);
+                        curtain_x.set(0.0);
+                    } else {
+                        let _ = curtain_y.spring(0.0, wp_spring_gesture(vy));
+                        let _ = curtain_x.spring(0.0, wp_spring_gesture(vx));
+                    }
                 }
             })
         };
         let finish_touch = finish_drag.clone();
         let finish_mouse = finish_drag;
+        let t_down = tracker.clone();
+        let t_move = tracker.clone();
+        let t_touch = tracker.clone();
 
-        let curtain = timing_normal(
-            view()
-                .relative()
-                .size_full()
-                .bg(bg)
-                .text_color(fg)
-                .translate_y(move || px(drag_y.get()))
-                .translate_x(move || px(drag_x.get()))
-                .transition_transform()
-                .flex_col()
-                .justify_between()
-                .p(px(tokens::SPACE_6))
-                .pt(move || {
-                    px(tokens::SPACE_6 + if in_wp_shell { 0.0 } else { safe_area().top.0 })
-                })
-                .pb(move || {
-                    px(tokens::SPACE_6 + if in_wp_shell { 0.0 } else { safe_area().bottom.0 })
-                }),
-        )
+        let curtain = view()
+            .relative()
+            .size_full()
+            .bg(bg)
+            .text_color(fg)
+            .bind_translate_y(&curtain_y)
+            .bind_translate_x(&curtain_x)
+            .flex_col()
+            .justify_between()
+            .p(px(tokens::SPACE_6))
+            .pt(move || {
+                px(tokens::SPACE_6 + if in_wp_shell { 0.0 } else { safe_area().top.0 })
+            })
+            .pb(move || {
+                px(tokens::SPACE_6 + if in_wp_shell { 0.0 } else { safe_area().bottom.0 })
+            })
         .on_press_down(move |ev: &PressEvent| {
-            mouse_swipe_start.replace(Some((ev.page_position.x.0, ev.page_position.y.0)));
+            if presence.closing.get_untracked() || unlocking.get() {
+                return;
+            }
+            let x = ev.page_position.x.0;
+            let y = ev.page_position.y.0;
+            mouse_swipe_start.replace(Some((x, y)));
+            t_down.reset();
+            t_down.push(x, y, unix_ms());
         })
         .on_mouse_move(move |ev: &MouseEvent| {
             if let Some((sx, sy)) = mouse_swipe_start.get() {
-                let dx = ev.page_position.x.0 - sx;
-                let dy = ev.page_position.y.0 - sy;
+                let x = ev.page_position.x.0;
+                let y = ev.page_position.y.0;
+                let dx = x - sx;
+                let dy = y - sy;
                 if dy.abs() >= dx.abs() {
-                    drag_y.set(dy.min(0.0));
+                    let clamped = dy.clamp(-viewport_h.get_untracked().max(480.0), 0.0);
+                    drag_y_val.replace(clamped);
+                    curtain_y.set(clamped);
                 } else if props.kids_corner_enabled.get_untracked() {
-                    drag_x.set(dx.min(0.0));
+                    let clamped = dx.clamp(-viewport_w.get_untracked().max(320.0), 0.0);
+                    drag_x_val.replace(clamped);
+                    curtain_x.set(clamped);
                 }
+                t_move.push(x, y, unix_ms());
             }
         })
         .on_press_up(move |_: &PressEvent| {
@@ -4368,19 +4537,31 @@ pub fn LockScreen(props: LockScreenProps, cx: Scope<LockScreenEvent>) -> impl In
             let Some(pt) = e.points.first() else {
                 return;
             };
+            let x = f32::from(pt.page.x);
+            let y = f32::from(pt.page.y);
             match e.phase {
                 TouchPhase::Start => {
-                    touch_swipe_start.replace(Some((f32::from(pt.page.x), f32::from(pt.page.y))));
+                    if presence.closing.get_untracked() || unlocking.get() {
+                        return;
+                    }
+                    touch_swipe_start.replace(Some((x, y)));
+                    t_touch.reset();
+                    t_touch.push(x, y, e.timestamp);
                 }
                 TouchPhase::Move => {
                     if let Some((sx, sy)) = touch_swipe_start.get() {
-                        let dx = f32::from(pt.page.x) - sx;
-                        let dy = f32::from(pt.page.y) - sy;
+                        let dx = x - sx;
+                        let dy = y - sy;
                         if dy.abs() >= dx.abs() {
-                            drag_y.set(dy.min(0.0));
+                            let clamped = dy.clamp(-viewport_h.get_untracked().max(480.0), 0.0);
+                            drag_y_val.replace(clamped);
+                            curtain_y.set(clamped);
                         } else if props.kids_corner_enabled.get_untracked() {
-                            drag_x.set(dx.min(0.0));
+                            let clamped = dx.clamp(-viewport_w.get_untracked().max(320.0), 0.0);
+                            drag_x_val.replace(clamped);
+                            curtain_x.set(clamped);
                         }
+                        t_touch.push(x, y, e.timestamp);
                     }
                 }
                 TouchPhase::End | TouchPhase::Cancel => {
@@ -4744,7 +4925,12 @@ pub fn LockScreen(props: LockScreenProps, cx: Scope<LockScreenEvent>) -> impl In
             .absolute()
             .inset_0()
             .z_index(40)
-            .bind_motion(&anim)
+            .pointer_events(move || presence.pointer_events())
+            .bind_opacity(&presence.progress)
+            .on_layout(move |b: &Bounds<Points>| {
+                viewport_w.set(b.size.width.0.max(1.0));
+                viewport_h.set(b.size.height.0.max(1.0));
+            })
             .overflow_hidden()
             .child(curtain)
             .child(kids_overlay)
@@ -4847,7 +5033,6 @@ pub enum TaskSwitcherEvent {
 pub fn TaskSwitcher(props: TaskSwitcherProps, cx: Scope<TaskSwitcherEvent>) -> impl IntoElement {
     let t = crate::theme::scoped_theme();
     let shell_ctx = crate::ui::shells::use_wp_shell();
-    let in_wp_shell = shell_ctx.is_some();
     let shell_ext = shell_ctx.map(|sh| {
         let g = sh.clone();
         let s = sh;
@@ -4860,41 +5045,62 @@ pub fn TaskSwitcher(props: TaskSwitcherProps, cx: Scope<TaskSwitcherEvent>) -> i
         cx.emit(TaskSwitcherEvent::OpenChange(open));
     });
     let shown = state.clone();
+    let presence = WpPresence::with_default(move || shown.get());
+    let scale = presence.progress.interpolate(&[0.0, 1.0], &[0.92, 1.0]);
+    let translate_y = presence.progress.interpolate(&[0.0, 1.0], &[16.0, 0.0]);
 
     when(
-        move || shown.get(),
+        move || presence.mounted.get(),
         move || {
             let cancel_state = state.clone();
             let scrim_state = state.clone();
             let close_top = state.clone();
             let pick_close = state.clone();
-            let anim = wp_swivel_motion();
 
             base_modal()
                 .role(AccessibilityRole::Dialog)
-                .animation(ModalAnimation::Fade)
+                .animation(ModalAnimation::None)
+                .pointer_events(move || presence.pointer_events())
                 .label("Task Switcher")
                 .close_on_escape(false)
-                .on_cancel(move || cancel_state.set(false))
+                .on_cancel(move || {
+                    if !presence.closing.get_untracked() {
+                        cancel_state.set(false);
+                    }
+                })
                 .flex_1()
                 .child(
                     view()
                         .absolute()
                         .inset_0()
                         .bg(move || t.scrim())
+                        .bind_opacity(&presence.progress)
+                        .pointer_events(move || presence.pointer_events())
                         .focusable(false)
-                        .on_press(move || scrim_state.set(false)),
+                        .on_press(move || {
+                            if !presence.closing.get_untracked() {
+                                scrim_state.set(false);
+                            }
+                        }),
                 )
                 .child(
                     view()
                         .absolute()
                         .inset_0()
-                        .bind_motion(&anim)
+                        .bind_opacity(&presence.progress)
+                        .bind_scale(&scale)
+                        .bind_translate_y(&translate_y)
                         .flex_col()
                         .justify_center()
                         .gap(px(tokens::SPACE_4))
                         .p(px(tokens::SPACE_6))
-                        .pointer_events(PointerEvents::BoxNone)
+                        .pointer_events(move || {
+                            if presence.closing.get() {
+                                PointerEvents::None
+                            } else {
+                                PointerEvents::BoxNone
+                            }
+                        })
                         .child(
                             view()
                                 .w_full()
@@ -5166,4 +5372,103 @@ pub(crate) fn register(registry: &mut Registry) {
         .register::<LockScreen>()
         .register::<TaskSwitcher>()
         .module::<Toasts>();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use nsh_core::Size as Viewport;
+    use nsh_engine::EngineConfig;
+    use nsh_testing::{DragOptions, Headless};
+
+    #[component]
+    fn OverlaysMotionHarness() -> impl IntoElement {
+        crate::init();
+        let dlg_open = signal(false);
+        let ac_open = signal(true);
+        let lock_open = signal(true);
+        let unlocked_count = signal(0_u32);
+
+        view()
+            .size_full()
+            .child(text(move || format!("unlocked={}", unlocked_count.get())))
+            .child(crate::button("OpenDlg").on_press(move || dlg_open.set(true)))
+            .child(
+                dialog()
+                    .open(move || Some(dlg_open.get()))
+                    .on_open_change(move |v: &bool| dlg_open.set(*v))
+                    .child(
+                        dialog_content()
+                            .child(dialog_header().child(dialog_title().text("Swivel Dialog")))
+                            .child(dialog_footer().show_close_button(true)),
+                    ),
+            )
+            .child(
+                action_center()
+                    .open(move || Some(ac_open.get()))
+                    .on_open_change(move |v: &bool| ac_open.set(*v)),
+            )
+            .child(
+                lock_screen()
+                    .locked(move || Some(lock_open.get()))
+                    .on_locked_change(move |v: &bool| lock_open.set(*v))
+                    .on_unlock(move || unlocked_count.update(|n| *n += 1)),
+            )
+    }
+
+    fn start_overlays_app() -> Headless {
+        let mut config = EngineConfig {
+            viewport: Viewport::new(px(360.0), px(720.0)),
+            clock: nsh_engine::Clock::manual(std::time::SystemTime::now()),
+            ..EngineConfig::new(nsh_testing::windowed_root::<OverlaysMotionHarness>())
+        };
+        config.environment.os = nsh_core::platform::Os::Linux;
+        let mut app = Headless::start(config).unwrap();
+        app.first_render().unwrap();
+        app.pause_clock().unwrap();
+        app
+    }
+
+    #[test]
+    fn overlays_presence_exit_action_center_row_and_lockscreen_drag() {
+        let mut app = start_overlays_app();
+
+        // ActionCenter 5 quick-action toggles stay on a single row at 360pt width
+        app.wait_for("text:wi-fi").unwrap();
+        app.wait_for("text:theme").unwrap();
+        app.press("label:Close Action Center").unwrap();
+        app.run_for(Duration::from_millis(250)).unwrap();
+
+        // Short LockScreen drag (<36pt) springs back without unlocking
+        app.drag(
+            "label:Unlock",
+            Point::new(px(0.0), px(-20.0)),
+            DragOptions::default(),
+        )
+        .unwrap();
+        app.run_for(Duration::from_millis(250)).unwrap();
+        assert!(app.shows("slide up or tap to unlock"));
+        assert!(app.shows("unlocked=0"));
+
+        // Full swipe up flies curtain off-screen and unlocks after spring
+        app.drag(
+            "label:Unlock",
+            Point::new(px(0.0), px(-200.0)),
+            DragOptions::default(),
+        )
+        .unwrap();
+        app.run_for(Duration::from_millis(500)).unwrap();
+        app.wait_for("text:unlocked=1").unwrap();
+        app.wait_for_gone("label:Unlock", Duration::from_millis(500))
+            .unwrap();
+
+        // Dialog opens and plays smooth Swivel exit before unmounting
+        app.press("role:button[OpenDlg]").unwrap();
+        app.wait_for("text:Swivel Dialog").unwrap();
+        app.press("role:button[close]").unwrap();
+        assert!(app.shows("Swivel Dialog"));
+        app.run_for(Duration::from_millis(220)).unwrap();
+        app.wait_for_gone("text:Swivel Dialog", Duration::from_millis(500))
+            .unwrap();
+    }
 }

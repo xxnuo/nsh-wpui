@@ -1899,7 +1899,8 @@ mod components {
             .flex_col()
             .items_center()
             .gap(px(tokens::SPACE_2))
-            .max_w(px(420.0))
+            .w_full()
+            .max_w(relative(1.0))
             .child(props.children)
     }
 

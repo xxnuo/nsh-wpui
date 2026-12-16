@@ -208,8 +208,8 @@ export function ActionsDisplayPage() {
         title="Card, Panel, Surface, ImageCard, AspectRatio, Marquee, Separator & Empty"
         description="Flat borderless 0px surfaces with 3px accent stripes, media cards, tickers, and empty states."
       >
-        <View class="flex-row flex-wrap gap-3">
-          <Card class="w-[260px]" accentBar>
+        <View class="w-full flex-row flex-wrap gap-3">
+          <Card class="flex-1 min-w-[220px]" accentBar>
             <CardHeader>
               <CardTitle title="people hub" />
               <CardDescription description="Connected accounts" />
@@ -225,14 +225,14 @@ export function ActionsDisplayPage() {
             </CardFooter>
           </Card>
 
-          <Panel variant="outline" title="metro panel" accentBar class="w-[240px]">
+          <Panel variant="outline" title="metro panel" accentBar class="flex-1 min-w-[220px]">
             <Surface level="inset" class="p-3">
               <Body text="Nested Surface inset inside Panel." />
             </Surface>
           </Panel>
 
           <ImageCard
-            class="w-[220px]"
+            class="flex-1 min-w-[220px]"
             caption="Seattle Skyline"
             subtitle="Camera Roll · 16:9"
             accentBar

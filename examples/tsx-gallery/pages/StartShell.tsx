@@ -158,7 +158,7 @@ export function StartShellPage(props: {
             }}
           />
         </Row>
-        <View class="h-[520px] w-full border-2 border-control-border bg-background">
+        <View class="h-[520px] w-full bg-background overflow-hidden">
           <StartScreen
             view={startView()}
             tiles={tiles()}
@@ -266,7 +266,7 @@ export function StartShellPage(props: {
             />
           ))}
         </Row>
-        <View class="h-[180px] border-2 border-border bg-background p-4">
+        <View class="h-[180px] w-full border-2 border-border bg-background p-4">
           <NavigationFrame
             route={navRoute()}
             transition={navTransition()}
@@ -400,7 +400,7 @@ export function StartShellPage(props: {
       </Section>
 
       <Section title="Standalone AppList Preview" description="Searchable A-Z grouped launcher.">
-        <View class="h-[260px] border border-border">
+        <View class="h-[260px] w-full border border-border">
           <AppList apps={apps().slice(0, 6)} onLaunch={({ id }) => launch(id)} />
         </View>
       </Section>

@@ -679,7 +679,7 @@ pub fn ContextMenuContent(props: ContextMenuContentProps) -> impl IntoElement {
                                 reset_inherited(view())
                                     .bind_motion(&anim)
                                     .w_full()
-                                    .max_w(px(320.0))
+                                    .max_w(relative(1.0))
                                     .bg(move || t.contrast_bg())
                                     .text_color(move || t.contrast_fg())
                                     .rounded(px(tokens::RADIUS))

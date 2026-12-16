@@ -10,13 +10,13 @@
 
 use std::rc::Rc;
 
-use nsh_core::{element::overlay, prelude::*};
+use nsh_core::{TransformKind, element::overlay, prelude::*};
 
 use crate::{
     foundation::{
         feedback::{WpHaptic, WpSound, play_sound, trigger_haptic},
         icons::{IconName, icon},
-        motion::{play_motion, press_tilt, transition_colors, turnstile_in},
+        motion::{WpPresence, press_tilt, transition_colors, wp_perspective_stage},
         typography,
     },
     theme::{Theme, WpAccent, WpThemeHandle, scoped_theme},
@@ -71,14 +71,38 @@ impl PickerOpenState {
     }
 }
 
-fn wp_turnstile_motion(is_open: impl Fn() -> bool + 'static) -> Motion {
-    let m = motion();
-    effect(move || {
-        if is_open() {
-            play_motion(&m, turnstile_in());
-        }
-    });
-    m
+#[derive(Clone, Copy)]
+struct PickerMotion {
+    presence: WpPresence,
+    rotate_y: AnimatedNode,
+    translate_x: AnimatedNode,
+}
+
+fn wp_picker_motion(is_open: impl Fn() -> bool + 'static) -> PickerMotion {
+    let presence = WpPresence::new(is_open, 320.0, 180.0);
+    let rotate_y = presence.progress.interpolate(&[0.0, 1.0], &[-28.0, 0.0]);
+    let translate_x = presence.progress.interpolate(&[0.0, 1.0], &[24.0, 0.0]);
+    PickerMotion {
+        presence,
+        rotate_y,
+        translate_x,
+    }
+}
+
+fn wp_picker_stage(anim: PickerMotion, content: View) -> View {
+    wp_perspective_stage(
+        view()
+            .w_full()
+            .h_full()
+            .pointer_events(move || anim.presence.pointer_events()),
+    )
+    .child(
+        content
+            .origin_left()
+            .bind_opacity(&anim.presence.progress)
+            .bind_transform(TransformKind::RotateY, &anim.rotate_y)
+            .bind_translate_x(&anim.translate_x),
+    )
 }
 
 fn accent_bg(t: WpThemeHandle, accent: Option<WpAccent>) -> AdaptiveColor {
@@ -698,9 +722,7 @@ pub fn FileOpenPicker(
     let selected_paths = signal(Vec::<SharedString>::new());
 
     let shown_anim = open_state.clone();
-    let anim = wp_turnstile_motion(move || shown_anim.get());
-    let shown = open_state.clone();
-    let is_open = move || shown.get();
+    let anim = wp_picker_motion(move || shown_anim.get());
 
     let effective_entries = move || {
         let provided = props.entries.get();
@@ -711,7 +733,7 @@ pub fn FileOpenPicker(
         }
     };
 
-    when(is_open, move || {
+    when(move || anim.presence.mounted.get(), move || {
         clear_field_context();
         let cancel_overlay = open_state.clone();
         let cancel_btn = open_state.clone();
@@ -720,11 +742,16 @@ pub fn FileOpenPicker(
         overlay()
             .absolute()
             .inset_0()
+            .pointer_events(move || anim.presence.pointer_events())
             .on_cancel(move || {
+                if anim.presence.closing.get_untracked() {
+                    return;
+                }
                 cancel_overlay.set(false);
                 cx.emit(FileOpenPickerEvent::Cancel);
             })
-            .child(
+            .child(wp_picker_stage(
+                anim,
                 view()
                     .w_full()
                     .h_full()
@@ -733,7 +760,6 @@ pub fn FileOpenPicker(
                     .text_color(move || t.foreground())
                     .pt(move || px(safe_area().top.0))
                     .pb(move || px(safe_area().bottom.0))
-                    .bind_motion(&anim)
                     .child(picker_header(t, "CHOOSE A FILE", SharedString::from("open file")))
                     .child(picker_breadcrumb(
                         t,
@@ -773,6 +799,7 @@ pub fn FileOpenPicker(
 
                                 if visible.is_empty() {
                                     return view()
+                                        .w_full()
                                         .py(px(tokens::SPACE_6))
                                         .child(
                                             typography::body(text("this folder is empty"))
@@ -782,6 +809,7 @@ pub fn FileOpenPicker(
                                 }
 
                                 view()
+                                    .w_full()
                                     .flex_col()
                                     .gap(px(tokens::SPACE_1))
                                     .pb(px(tokens::SPACE_4))
@@ -924,8 +952,8 @@ pub fn FileOpenPicker(
                                         cx.emit(FileOpenPickerEvent::Cancel);
                                     }),
                             ),
-                    ),
-            )
+                ),
+            ))
             .into_element()
     })
 }
@@ -988,9 +1016,7 @@ pub fn FileSavePicker(
     );
 
     let shown_anim = open_state.clone();
-    let anim = wp_turnstile_motion(move || shown_anim.get());
-    let shown = open_state.clone();
-    let is_open = move || shown.get();
+    let anim = wp_picker_motion(move || shown_anim.get());
 
     let effective_entries = move || {
         let provided = props.entries.get();
@@ -1001,7 +1027,7 @@ pub fn FileSavePicker(
         }
     };
 
-    when(is_open, move || {
+    when(move || anim.presence.mounted.get(), move || {
         clear_field_context();
         let cancel_overlay = open_state.clone();
         let cancel_btn = open_state.clone();
@@ -1010,11 +1036,16 @@ pub fn FileSavePicker(
         overlay()
             .absolute()
             .inset_0()
+            .pointer_events(move || anim.presence.pointer_events())
             .on_cancel(move || {
+                if anim.presence.closing.get_untracked() {
+                    return;
+                }
                 cancel_overlay.set(false);
                 cx.emit(FileSavePickerEvent::Cancel);
             })
-            .child(
+            .child(wp_picker_stage(
+                anim,
                 view()
                     .w_full()
                     .h_full()
@@ -1023,7 +1054,6 @@ pub fn FileSavePicker(
                     .text_color(move || t.foreground())
                     .pt(move || px(safe_area().top.0))
                     .pb(move || px(safe_area().bottom.0))
-                    .bind_motion(&anim)
                     .child(picker_header(t, "SAVE AS", SharedString::from("save file")))
                     .child(picker_breadcrumb(
                         t,
@@ -1072,6 +1102,7 @@ pub fn FileSavePicker(
                                 let dir = current_dir.get();
                                 let visible = entries_in_dir(&all, &dir, false);
                                 view()
+                                    .w_full()
                                     .flex_col()
                                     .gap(px(tokens::SPACE_1))
                                     .pb(px(tokens::SPACE_4))
@@ -1158,8 +1189,8 @@ pub fn FileSavePicker(
                                         cx.emit(FileSavePickerEvent::Cancel);
                                     }),
                             ),
-                    ),
-            )
+                ),
+            ))
             .into_element()
     })
 }
@@ -1223,9 +1254,7 @@ pub fn FolderPicker(
     let new_folder_name = signal(SharedString::default());
 
     let shown_anim = open_state.clone();
-    let anim = wp_turnstile_motion(move || shown_anim.get());
-    let shown = open_state.clone();
-    let is_open = move || shown.get();
+    let anim = wp_picker_motion(move || shown_anim.get());
 
     let effective_entries = move || {
         let mut list = props.entries.get();
@@ -1236,7 +1265,7 @@ pub fn FolderPicker(
         list
     };
 
-    when(is_open, move || {
+    when(move || anim.presence.mounted.get(), move || {
         clear_field_context();
         let cancel_overlay = open_state.clone();
         let cancel_btn = open_state.clone();
@@ -1245,11 +1274,16 @@ pub fn FolderPicker(
         overlay()
             .absolute()
             .inset_0()
+            .pointer_events(move || anim.presence.pointer_events())
             .on_cancel(move || {
+                if anim.presence.closing.get_untracked() {
+                    return;
+                }
                 cancel_overlay.set(false);
                 cx.emit(FolderPickerEvent::Cancel);
             })
-            .child(
+            .child(wp_picker_stage(
+                anim,
                 view()
                     .w_full()
                     .h_full()
@@ -1258,7 +1292,6 @@ pub fn FolderPicker(
                     .text_color(move || t.foreground())
                     .pt(move || px(safe_area().top.0))
                     .pb(move || px(safe_area().bottom.0))
-                    .bind_motion(&anim)
                     .child(picker_header(
                         t,
                         "CHOOSE A FOLDER",
@@ -1331,6 +1364,7 @@ pub fn FolderPicker(
                                 let folders = entries_in_dir(&all, &dir, true);
                                 if folders.is_empty() {
                                     return view()
+                                        .w_full()
                                         .py(px(tokens::SPACE_6))
                                         .child(
                                             typography::body(text("no subfolders here"))
@@ -1339,6 +1373,7 @@ pub fn FolderPicker(
                                         .into_element();
                                 }
                                 view()
+                                    .w_full()
                                     .flex_col()
                                     .gap(px(tokens::SPACE_1))
                                     .pb(px(tokens::SPACE_4))
@@ -1426,8 +1461,8 @@ pub fn FolderPicker(
                                         cx.emit(FolderPickerEvent::Cancel);
                                     }),
                             ),
-                    ),
-            )
+                ),
+            ))
             .into_element()
     })
 }
@@ -1516,9 +1551,7 @@ pub fn SharePicker(props: SharePickerProps, cx: Scope<SharePickerEvent>) -> impl
     let selected_id = signal(None::<SharedString>);
 
     let shown_anim = open_state.clone();
-    let anim = wp_turnstile_motion(move || shown_anim.get());
-    let shown = open_state.clone();
-    let is_open = move || shown.get();
+    let anim = wp_picker_motion(move || shown_anim.get());
 
     let effective_targets = move || {
         let provided = props.targets.get();
@@ -1529,7 +1562,7 @@ pub fn SharePicker(props: SharePickerProps, cx: Scope<SharePickerEvent>) -> impl
         }
     };
 
-    when(is_open, move || {
+    when(move || anim.presence.mounted.get(), move || {
         clear_field_context();
         let cancel_overlay = open_state.clone();
         let cancel_btn = open_state.clone();
@@ -1541,11 +1574,16 @@ pub fn SharePicker(props: SharePickerProps, cx: Scope<SharePickerEvent>) -> impl
         overlay()
             .absolute()
             .inset_0()
+            .pointer_events(move || anim.presence.pointer_events())
             .on_cancel(move || {
+                if anim.presence.closing.get_untracked() {
+                    return;
+                }
                 cancel_overlay.set(false);
                 cx.emit(SharePickerEvent::Cancel);
             })
-            .child(
+            .child(wp_picker_stage(
+                anim,
                 view()
                     .w_full()
                     .h_full()
@@ -1554,7 +1592,6 @@ pub fn SharePicker(props: SharePickerProps, cx: Scope<SharePickerEvent>) -> impl
                     .text_color(move || t.foreground())
                     .pt(move || px(safe_area().top.0))
                     .pb(move || px(safe_area().bottom.0))
-                    .bind_motion(&anim)
                     .child(picker_header(t, "SHARE", SharedString::from("share")))
                     .child(
                         view()
@@ -1612,6 +1649,7 @@ pub fn SharePicker(props: SharePickerProps, cx: Scope<SharePickerEvent>) -> impl
                                 let cur_sel = selected_id.get();
                                 let tap_open = list_open.clone();
                                 view()
+                                    .w_full()
                                     .flex_col()
                                     .gap(px(tokens::SPACE_2))
                                     .pb(px(tokens::SPACE_4))
@@ -1742,8 +1780,8 @@ pub fn SharePicker(props: SharePickerProps, cx: Scope<SharePickerEvent>) -> impl
                                         cx.emit(SharePickerEvent::Cancel);
                                     }),
                             ),
-                    ),
-            )
+                ),
+            ))
             .into_element()
     })
 }
@@ -1817,9 +1855,7 @@ pub fn OpenWithPicker(
     let selected_id = signal(None::<SharedString>);
 
     let shown_anim = open_state.clone();
-    let anim = wp_turnstile_motion(move || shown_anim.get());
-    let shown = open_state.clone();
-    let is_open = move || shown.get();
+    let anim = wp_picker_motion(move || shown_anim.get());
 
     let effective_apps = move || {
         let provided = props.apps.get();
@@ -1830,7 +1866,7 @@ pub fn OpenWithPicker(
         }
     };
 
-    when(is_open, move || {
+    when(move || anim.presence.mounted.get(), move || {
         clear_field_context();
         let cancel_overlay = open_state.clone();
         let cancel_btn = open_state.clone();
@@ -1840,11 +1876,16 @@ pub fn OpenWithPicker(
         overlay()
             .absolute()
             .inset_0()
+            .pointer_events(move || anim.presence.pointer_events())
             .on_cancel(move || {
+                if anim.presence.closing.get_untracked() {
+                    return;
+                }
                 cancel_overlay.set(false);
                 cx.emit(OpenWithPickerEvent::Cancel);
             })
-            .child(
+            .child(wp_picker_stage(
+                anim,
                 view()
                     .w_full()
                     .h_full()
@@ -1853,7 +1894,6 @@ pub fn OpenWithPicker(
                     .text_color(move || t.foreground())
                     .pt(move || px(safe_area().top.0))
                     .pb(move || px(safe_area().bottom.0))
-                    .bind_motion(&anim)
                     .child(picker_header(
                         t,
                         "OPEN WITH",
@@ -1906,6 +1946,7 @@ pub fn OpenWithPicker(
                                     .get()
                                     .or_else(|| apps.first().map(|a| a.id.clone()));
                                 view()
+                                    .w_full()
                                     .flex_col()
                                     .gap(px(tokens::SPACE_2))
                                     .pb(px(tokens::SPACE_4))
@@ -2026,8 +2067,8 @@ pub fn OpenWithPicker(
                                         cx.emit(OpenWithPickerEvent::Cancel);
                                     }),
                             ),
-                    ),
-            )
+                ),
+            ))
             .into_element()
     })
 }
@@ -2102,9 +2143,7 @@ pub fn PhotoChooser(
     let selected_ids = signal(Vec::<SharedString>::new());
 
     let shown_anim = open_state.clone();
-    let anim = wp_turnstile_motion(move || shown_anim.get());
-    let shown = open_state.clone();
-    let is_open = move || shown.get();
+    let anim = wp_picker_motion(move || shown_anim.get());
 
     let effective_photos = move || {
         let provided = props.photos.get();
@@ -2115,7 +2154,7 @@ pub fn PhotoChooser(
         }
     };
 
-    when(is_open, move || {
+    when(move || anim.presence.mounted.get(), move || {
         clear_field_context();
         let cancel_overlay = open_state.clone();
         let cancel_btn = open_state.clone();
@@ -2125,11 +2164,16 @@ pub fn PhotoChooser(
         overlay()
             .absolute()
             .inset_0()
+            .pointer_events(move || anim.presence.pointer_events())
             .on_cancel(move || {
+                if anim.presence.closing.get_untracked() {
+                    return;
+                }
                 cancel_overlay.set(false);
                 cx.emit(PhotoChooserEvent::Cancel);
             })
-            .child(
+            .child(wp_picker_stage(
+                anim,
                 view()
                     .w_full()
                     .h_full()
@@ -2138,7 +2182,6 @@ pub fn PhotoChooser(
                     .text_color(move || t.foreground())
                     .pt(move || px(safe_area().top.0))
                     .pb(move || px(safe_area().bottom.0))
-                    .bind_motion(&anim)
                     .child(picker_header(
                         t,
                         "PICTURES",
@@ -2158,9 +2201,9 @@ pub fn PhotoChooser(
                                 let photos = effective_photos();
                                 let sel = selected_ids.get();
                                 view()
+                                    .grid()
+                                    .grid_cols(2)
                                     .w_full()
-                                    .flex_row()
-                                    .flex_wrap()
                                     .gap(px(tokens::SPACE_2))
                                     .pb(px(tokens::SPACE_4))
                                     .children(photos.into_iter().map(move |photo| {
@@ -2191,7 +2234,7 @@ pub fn PhotoChooser(
                                                 .role(AccessibilityRole::Button)
                                                 .label(photo.title.clone())
                                                 .relative()
-                                                .w(px(148.0))
+                                                .w_full()
                                                 .h(px(148.0))
                                                 .border(px(tokens::BORDER))
                                                 .border_color(move || {
@@ -2302,8 +2345,8 @@ pub fn PhotoChooser(
                                         cx.emit(PhotoChooserEvent::Cancel);
                                     }),
                             ),
-                    ),
-            )
+                ),
+            ))
             .into_element()
     })
 }
@@ -2390,9 +2433,7 @@ pub fn ContactPicker(
     let selected_ids = signal(Vec::<SharedString>::new());
 
     let shown_anim = open_state.clone();
-    let anim = wp_turnstile_motion(move || shown_anim.get());
-    let shown = open_state.clone();
-    let is_open = move || shown.get();
+    let anim = wp_picker_motion(move || shown_anim.get());
 
     let effective_contacts = move || {
         let provided = props.contacts.get();
@@ -2403,7 +2444,7 @@ pub fn ContactPicker(
         }
     };
 
-    when(is_open, move || {
+    when(move || anim.presence.mounted.get(), move || {
         clear_field_context();
         let cancel_overlay = open_state.clone();
         let cancel_btn = open_state.clone();
@@ -2412,11 +2453,16 @@ pub fn ContactPicker(
         overlay()
             .absolute()
             .inset_0()
+            .pointer_events(move || anim.presence.pointer_events())
             .on_cancel(move || {
+                if anim.presence.closing.get_untracked() {
+                    return;
+                }
                 cancel_overlay.set(false);
                 cx.emit(ContactPickerEvent::Cancel);
             })
-            .child(
+            .child(wp_picker_stage(
+                anim,
                 view()
                     .w_full()
                     .h_full()
@@ -2425,7 +2471,6 @@ pub fn ContactPicker(
                     .text_color(move || t.foreground())
                     .pt(move || px(safe_area().top.0))
                     .pb(move || px(safe_area().bottom.0))
-                    .bind_motion(&anim)
                     .child(picker_header(
                         t,
                         "PEOPLE",
@@ -2474,6 +2519,7 @@ pub fn ContactPicker(
 
                                 if list.is_empty() {
                                     return view()
+                                        .w_full()
                                         .py(px(tokens::SPACE_6))
                                         .child(
                                             typography::body(text("no matching contacts"))
@@ -2483,6 +2529,7 @@ pub fn ContactPicker(
                                 }
 
                                 view()
+                                    .w_full()
                                     .flex_col()
                                     .gap(px(tokens::SPACE_1))
                                     .pb(px(tokens::SPACE_4))
@@ -2614,8 +2661,8 @@ pub fn ContactPicker(
                                         cx.emit(ContactPickerEvent::Cancel);
                                     }),
                             ),
-                    ),
-            )
+                ),
+            ))
             .into_element()
     })
 }
@@ -2676,9 +2723,7 @@ pub fn PhoneNumberChooser(
     let selected_id = signal(None::<SharedString>);
 
     let shown_anim = open_state.clone();
-    let anim = wp_turnstile_motion(move || shown_anim.get());
-    let shown = open_state.clone();
-    let is_open = move || shown.get();
+    let anim = wp_picker_motion(move || shown_anim.get());
 
     let effective_contacts = move || {
         let provided = props.contacts.get();
@@ -2692,7 +2737,7 @@ pub fn PhoneNumberChooser(
             .collect::<Vec<_>>()
     };
 
-    when(is_open, move || {
+    when(move || anim.presence.mounted.get(), move || {
         clear_field_context();
         let cancel_overlay = open_state.clone();
         let cancel_btn = open_state.clone();
@@ -2701,11 +2746,16 @@ pub fn PhoneNumberChooser(
         overlay()
             .absolute()
             .inset_0()
+            .pointer_events(move || anim.presence.pointer_events())
             .on_cancel(move || {
+                if anim.presence.closing.get_untracked() {
+                    return;
+                }
                 cancel_overlay.set(false);
                 cx.emit(PhoneNumberChooserEvent::Cancel);
             })
-            .child(
+            .child(wp_picker_stage(
+                anim,
                 view()
                     .w_full()
                     .h_full()
@@ -2714,7 +2764,6 @@ pub fn PhoneNumberChooser(
                     .text_color(move || t.foreground())
                     .pt(move || px(safe_area().top.0))
                     .pb(move || px(safe_area().bottom.0))
-                    .bind_motion(&anim)
                     .child(picker_header(
                         t,
                         "PEOPLE",
@@ -2754,6 +2803,7 @@ pub fn PhoneNumberChooser(
                                     .collect();
                                 if list.is_empty() {
                                     return view()
+                                        .w_full()
                                         .py(px(tokens::SPACE_6))
                                         .child(
                                             typography::body(text("no phone numbers found"))
@@ -2762,6 +2812,7 @@ pub fn PhoneNumberChooser(
                                         .into_element();
                                 }
                                 view()
+                                    .w_full()
                                     .flex_col()
                                     .gap(px(tokens::SPACE_1))
                                     .pb(px(tokens::SPACE_4))
@@ -2882,8 +2933,8 @@ pub fn PhoneNumberChooser(
                                         cx.emit(PhoneNumberChooserEvent::Cancel);
                                     }),
                             ),
-                    ),
-            )
+                ),
+            ))
             .into_element()
     })
 }
@@ -2953,9 +3004,7 @@ pub fn RingtoneChooser(
     let previewing_id = signal(None::<SharedString>);
 
     let shown_anim = open_state.clone();
-    let anim = wp_turnstile_motion(move || shown_anim.get());
-    let shown = open_state.clone();
-    let is_open = move || shown.get();
+    let anim = wp_picker_motion(move || shown_anim.get());
 
     let effective_ringtones = move || {
         let provided = props.ringtones.get();
@@ -2973,7 +3022,7 @@ pub fn RingtoneChooser(
             .or_else(|| effective_ringtones().first().map(|r| r.id.clone()))
     };
 
-    when(is_open, move || {
+    when(move || anim.presence.mounted.get(), move || {
         clear_field_context();
         let cancel_overlay = open_state.clone();
         let cancel_btn = open_state.clone();
@@ -2982,12 +3031,17 @@ pub fn RingtoneChooser(
         overlay()
             .absolute()
             .inset_0()
+            .pointer_events(move || anim.presence.pointer_events())
             .on_cancel(move || {
+                if anim.presence.closing.get_untracked() {
+                    return;
+                }
                 previewing_id.set(None);
                 cancel_overlay.set(false);
                 cx.emit(RingtoneChooserEvent::Cancel);
             })
-            .child(
+            .child(wp_picker_stage(
+                anim,
                 view()
                     .w_full()
                     .h_full()
@@ -2996,7 +3050,6 @@ pub fn RingtoneChooser(
                     .text_color(move || t.foreground())
                     .pt(move || px(safe_area().top.0))
                     .pb(move || px(safe_area().bottom.0))
-                    .bind_motion(&anim)
                     .child(picker_header(
                         t,
                         "RINGTONES + SOUNDS",
@@ -3013,6 +3066,7 @@ pub fn RingtoneChooser(
                                 let sel = current_selected();
                                 let prev = previewing_id.get();
                                 view()
+                                    .w_full()
                                     .flex_col()
                                     .gap(px(tokens::SPACE_1))
                                     .pb(px(tokens::SPACE_4))
@@ -3155,8 +3209,8 @@ pub fn RingtoneChooser(
                                         cx.emit(RingtoneChooserEvent::Cancel);
                                     }),
                             ),
-                    ),
-            )
+                ),
+            ))
             .into_element()
     })
 }
@@ -3178,4 +3232,50 @@ pub(crate) fn register(registry: &mut Registry) {
         .register::<ContactPicker>()
         .register::<PhoneNumberChooser>()
         .register::<RingtoneChooser>();
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use super::*;
+    use nsh_core::Size as Viewport;
+    use nsh_engine::EngineConfig;
+    use nsh_testing::Headless;
+
+    #[component]
+    fn PickersPresenceHarness() -> impl IntoElement {
+        crate::init();
+        let open = signal(false);
+        view()
+            .size_full()
+            .child(crate::button("OpenPicker").on_press(move || open.set(true)))
+            .child(
+                file_open_picker()
+                    .open(move || Some(open.get()))
+                    .on_open_change(move |v: &bool| open.set(*v)),
+            )
+    }
+
+    #[test]
+    fn picker_presence_plays_exit_animation_before_unmount() {
+        let mut config = EngineConfig {
+            viewport: Viewport::new(px(360.0), px(720.0)),
+            clock: nsh_engine::Clock::manual(std::time::SystemTime::now()),
+            ..EngineConfig::new(nsh_testing::windowed_root::<PickersPresenceHarness>())
+        };
+        config.environment.os = nsh_core::platform::Os::Linux;
+        let mut app = Headless::start(config).unwrap();
+        app.first_render().unwrap();
+        app.pause_clock().unwrap();
+
+        app.press("role:button[OpenPicker]").unwrap();
+        app.wait_for("text:open file").unwrap();
+
+        app.press("label:cancel").unwrap();
+        assert!(app.shows("open file"));
+        app.run_for(Duration::from_millis(240)).unwrap();
+        app.wait_for_gone("text:open file", Duration::from_millis(500))
+            .unwrap();
+    }
 }

@@ -6,7 +6,7 @@
 //! (collapsing durations to `0ms` and skipping tilt/displacement), while
 //! explicit wait indicators can use [`spin_loop`] and [`loops_paused`].
 
-use std::rc::Rc;
+use std::{cell::RefCell, collections::VecDeque, rc::Rc, time::Duration};
 
 use nsh_core::{
     element::StyleRefinement,
@@ -280,4 +280,517 @@ pub fn spin_loop<E: Element>(el: E, active: impl Fn() -> bool + 'static, period_
         }
     });
     el.bind_motion(&turn)
+}
+
+// ---- Spring & Layout Primitives -------------------------------------------
+
+/// Snappy critically damped Metro spring (`220ms` response) for interactive UI
+/// state changes (switches, indicators, quick snap-backs).
+pub fn wp_spring_snappy() -> Spring {
+    Spring::new(220.0)
+}
+
+/// Gesture-release Metro spring (`235ms` response) inheriting pointer release
+/// `velocity` (`pt/s`, clamped to `±3600 pt/s`).
+pub fn wp_spring_gesture(velocity: f32) -> Spring {
+    let clamped = if velocity.is_finite() {
+        velocity.clamp(-3600.0, 3600.0)
+    } else {
+        0.0
+    };
+    Spring {
+        velocity: Some(clamped),
+        ..Spring::new(235.0)
+    }
+}
+
+/// Layout transition spring (`260ms` response, `0.88` damping ratio) for tile
+/// resize/reorder/folder expansion and Pivot header rotation.
+pub fn wp_layout_spring() -> Spring {
+    Spring::new(260.0).damping_ratio(0.88)
+}
+
+/// Configures the next commit's layout changes to animate with [`wp_layout_spring`],
+/// skipping when `reduce_motion()` is active.
+pub fn trigger_wp_layout_spring() {
+    if !reduce_motion() {
+        nsh_core::element::animate_layout(nsh_core::element::LayoutAnimation::all(
+            nsh_core::element::LayoutTransition::spring(wp_layout_spring()),
+        ));
+    }
+}
+
+// ---- Velocity Tracking -----------------------------------------------------
+
+const VELOCITY_MAX_SAMPLES: usize = 5;
+const VELOCITY_RESET_GAP_MS: f64 = 80.0;
+const VELOCITY_MIN_SPAN_MS: f64 = 4.0;
+
+#[derive(Clone, Copy, Debug)]
+struct VelocitySample {
+    x: f32,
+    y: f32,
+    timestamp_ms: f64,
+}
+
+#[derive(Debug, Default)]
+struct VelocityTrackerState {
+    samples: VecDeque<VelocitySample>,
+}
+
+/// Rolling pointer velocity tracker (`pt/s`) for gesture release springs.
+///
+/// Retains up to 5 recent samples, automatically resetting if the pointer pauses
+/// for more than `80ms` between samples. Internally reference-counted so clones
+/// can be shared across press/move/end closures.
+#[derive(Clone, Debug, Default)]
+pub struct VelocityTracker {
+    inner: Rc<RefCell<VelocityTrackerState>>,
+}
+
+impl VelocityTracker {
+    /// Creates an empty [`VelocityTracker`].
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Clears all recorded pointer samples.
+    pub fn reset(&self) {
+        self.inner.borrow_mut().samples.clear();
+    }
+
+    /// Records a pointer position `(x, y)` in `pt` at `timestamp_ms`.
+    ///
+    /// - Non-finite inputs are ignored.
+    /// - Gaps `> 80ms` since the previous sample reset prior history.
+    /// - Duplicate timestamps (`dt == 0.0`) update the latest sample's coordinates;
+    ///   out-of-order timestamps (`dt < 0.0`) are ignored.
+    pub fn push(&self, x: f32, y: f32, timestamp_ms: f64) {
+        if !x.is_finite() || !y.is_finite() || !timestamp_ms.is_finite() {
+            return;
+        }
+        let mut state = self.inner.borrow_mut();
+        if let Some(last) = state.samples.back_mut() {
+            let dt = timestamp_ms - last.timestamp_ms;
+            if dt > VELOCITY_RESET_GAP_MS {
+                state.samples.clear();
+            } else if dt < 0.0 {
+                return;
+            } else if dt == 0.0 {
+                last.x = x;
+                last.y = y;
+                return;
+            }
+        }
+        if state.samples.len() >= VELOCITY_MAX_SAMPLES {
+            state.samples.pop_front();
+        }
+        state.samples.push_back(VelocitySample { x, y, timestamp_ms });
+    }
+
+    /// Returns the estimated pointer velocity `(vx, vy)` in `pt/s`, or `(0.0, 0.0)`
+    /// if fewer than 2 samples exist or the recorded span is `< 4.0ms`.
+    pub fn velocity(&self) -> (f32, f32) {
+        let state = self.inner.borrow();
+        let (Some(first), Some(last)) = (state.samples.front(), state.samples.back()) else {
+            return (0.0, 0.0);
+        };
+        if state.samples.len() < 2 {
+            return (0.0, 0.0);
+        }
+        let dt_ms = last.timestamp_ms - first.timestamp_ms;
+        if !dt_ms.is_finite() || dt_ms < VELOCITY_MIN_SPAN_MS {
+            return (0.0, 0.0);
+        }
+        let dt_s = (dt_ms / 1000.0) as f32;
+        if !dt_s.is_finite() || dt_s <= 0.0 {
+            return (0.0, 0.0);
+        }
+        let vx = (last.x - first.x) / dt_s;
+        let vy = (last.y - first.y) / dt_s;
+        (
+            if vx.is_finite() { vx } else { 0.0 },
+            if vy.is_finite() { vy } else { 0.0 },
+        )
+    }
+}
+
+// ---- Overlay / Sheet Presence Lifecycle ------------------------------------
+
+/// Mount/exit presence driver for Metro overlays, dialogs, sheets, and pickers.
+///
+/// Keeps the subtree [`mounted`](Self::mounted) during both its open state and
+/// exit transition (`progress` animating `0 -> 1` with [`wp_ease_out`] on enter
+/// and `1 -> 0` with [`wp_ease_in`] on exit), while marking [`closing`](Self::closing)
+/// so [`pointer_events`](Self::pointer_events) yields [`PointerEvents::None`]
+/// while dismissing. Re-opening mid-exit smoothly reverses from the current
+/// [`progress`](Self::progress).
+#[derive(Clone, Copy)]
+pub struct WpPresence {
+    /// Whether the animated layer should currently be mounted in the tree.
+    pub mounted: Signal<bool>,
+    /// Whether the layer is currently playing its exit transition (non-interactive).
+    pub closing: Signal<bool>,
+    /// Normalized visibility progress (`0.0` hidden .. `1.0` visible).
+    pub progress: AnimatedValue,
+    generation: Stored<u64>,
+    enter_ms: f32,
+    exit_ms: f32,
+}
+
+impl WpPresence {
+    /// Creates a [`WpPresence`] following `open` with custom `enter_ms` and `exit_ms`
+    /// durations. Honors `reduce_motion()`.
+    pub fn new(open: impl Fn() -> bool + 'static, enter_ms: f32, exit_ms: f32) -> Self {
+        let presence = Self {
+            mounted: signal(false),
+            closing: signal(false),
+            progress: animated_value(0.0),
+            generation: stored(0),
+            enter_ms: enter_ms.max(0.0),
+            exit_ms: exit_ms.max(0.0),
+        };
+        let open = computed(open);
+        effect(move || {
+            let open = open.get();
+            untracked(|| presence.follow(open));
+        });
+        presence
+    }
+
+    /// Creates a [`WpPresence`] with standard Metro overlay timings
+    /// ([`DURATION_NORMAL`](tokens::DURATION_NORMAL) enter,
+    /// [`DURATION_FAST`](tokens::DURATION_FAST) exit).
+    pub fn with_default(open: impl Fn() -> bool + 'static) -> Self {
+        Self::new(open, tokens::DURATION_NORMAL, tokens::DURATION_FAST)
+    }
+
+    /// Returns [`PointerEvents::None`] while exiting so dismissing overlays never
+    /// intercept taps, and [`PointerEvents::Auto`] otherwise.
+    pub fn pointer_events(self) -> PointerEvents {
+        if self.closing.get() {
+            PointerEvents::None
+        } else {
+            PointerEvents::Auto
+        }
+    }
+
+    fn follow(self, open: bool) {
+        let reduce = reduce_motion();
+        if open {
+            let mounted = self.mounted.get_untracked();
+            let closing = self.closing.get_untracked();
+            if mounted && !closing {
+                return;
+            }
+            self.next_change();
+            let animate = !reduce && self.enter_ms > 0.0;
+            if closing {
+                self.closing.set(false);
+            } else {
+                self.progress.set(if animate { 0.0 } else { 1.0 });
+                self.mounted.set(true);
+            }
+            if animate {
+                let _ = self.progress.timing(1.0, self.enter_ms, wp_ease_out());
+            } else {
+                self.progress.set(1.0);
+            }
+        } else if self.mounted.get_untracked() && !self.closing.get_untracked() {
+            let generation = self.next_change();
+            let animate = !reduce && self.exit_ms > 0.0;
+            if !animate {
+                self.progress.set(0.0);
+                self.mounted.set(false);
+                return;
+            }
+            self.closing.set(true);
+            let finish = move || {
+                if self.generation.get() == generation && self.closing.get_untracked() {
+                    self.closing.set(false);
+                    self.mounted.set(false);
+                }
+            };
+            let end = self.progress.timing(0.0, self.exit_ms, wp_ease_in());
+            spawn(async move {
+                if end.await {
+                    finish();
+                }
+            });
+            set_timeout(
+                Duration::from_millis((self.exit_ms.max(0.0) as u64).saturating_add(24)),
+                finish,
+            );
+        }
+    }
+
+    fn next_change(self) -> u64 {
+        let next = self.generation.get().wrapping_add(1);
+        self.generation.replace(next);
+        next
+    }
+}
+
+// ---- 3D Perspective & Bidirectional Turnstile ------------------------------
+
+/// Applies a `1000pt` 3D perspective stage to `el` for `Turnstile` and `Swivel`
+/// children.
+pub fn wp_perspective_stage<E: Styled>(el: E) -> E {
+    el.perspective(px(1000.0))
+}
+
+/// Forward `Turnstile` entrance (`Opacity` `0 -> 1`, `RotateY` `-28° -> 0°`,
+/// `TranslateX` `24 -> 0`, `320ms` [`wp_ease_out`]).
+pub fn turnstile_forward_in() -> MotionSpec {
+    MotionSpec::new(KeyframeTiming::new(320.0).easing(wp_ease_out()))
+        .values(MotionChannel::Opacity, [0.0, 1.0])
+        .values(MotionChannel::RotateY, [-28.0, 0.0])
+        .values(MotionChannel::TranslateX, [24.0, 0.0])
+}
+
+/// Forward `Turnstile` exit (`Opacity` `1 -> 0`, `RotateY` `0° -> 24°`,
+/// `TranslateX` `0 -> -24`, `180ms` [`wp_ease_in`]).
+pub fn turnstile_forward_out() -> MotionSpec {
+    MotionSpec::new(KeyframeTiming::new(180.0).easing(wp_ease_in()))
+        .values(MotionChannel::Opacity, [1.0, 0.0])
+        .values(MotionChannel::RotateY, [0.0, 24.0])
+        .values(MotionChannel::TranslateX, [0.0, -24.0])
+}
+
+/// Back `Turnstile` entrance (`Opacity` `0 -> 1`, `RotateY` `24° -> 0°`,
+/// `TranslateX` `-24 -> 0`, `280ms` [`wp_ease_out`]).
+pub fn turnstile_back_in() -> MotionSpec {
+    MotionSpec::new(KeyframeTiming::new(280.0).easing(wp_ease_out()))
+        .values(MotionChannel::Opacity, [0.0, 1.0])
+        .values(MotionChannel::RotateY, [24.0, 0.0])
+        .values(MotionChannel::TranslateX, [-24.0, 0.0])
+}
+
+/// Back `Turnstile` exit (`Opacity` `1 -> 0`, `RotateY` `0° -> -28°`,
+/// `TranslateX` `0 -> 24`, `180ms` [`wp_ease_in`]).
+pub fn turnstile_back_out() -> MotionSpec {
+    MotionSpec::new(KeyframeTiming::new(180.0).easing(wp_ease_in()))
+        .values(MotionChannel::Opacity, [1.0, 0.0])
+        .values(MotionChannel::RotateY, [0.0, -28.0])
+        .values(MotionChannel::TranslateX, [0.0, 24.0])
+}
+
+// ---- Tile Pointer Geometry -------------------------------------------------
+
+/// Converts local pointer coordinates `(x, y)` inside a box of size `(w, h)` into
+/// normalized center-relative coordinates in `(-1.0..=1.0, -1.0..=1.0)` for
+/// [`tile_tilt`]. Returns `(0.0, 0.0)` when dimensions are non-positive or any
+/// input is non-finite.
+pub fn norm_from_point(x: f32, y: f32, w: f32, h: f32) -> (f32, f32) {
+    if !w.is_finite() || !h.is_finite() || w <= 0.0 || h <= 0.0 || !x.is_finite() || !y.is_finite() {
+        return (0.0, 0.0);
+    }
+    let half_w = w * 0.5;
+    let half_h = h * 0.5;
+    (
+        ((x - half_w) / half_w).clamp(-1.0, 1.0),
+        ((y - half_h) / half_h).clamp(-1.0, 1.0),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use nsh_core::Size as Viewport;
+    use nsh_engine::EngineConfig;
+    use nsh_testing::Headless;
+
+    #[test]
+    fn spring_primitives_match_metro_physics() {
+        let snappy = wp_spring_snappy();
+        assert_eq!(snappy, Spring::new(220.0));
+        assert!(snappy.velocity.is_none());
+
+        let layout = wp_layout_spring();
+        assert_eq!(layout, Spring::new(260.0).damping_ratio(0.88));
+
+        let g_pos = wp_spring_gesture(5000.0);
+        assert_eq!(g_pos.velocity, Some(3600.0));
+        let g_neg = wp_spring_gesture(-5000.0);
+        assert_eq!(g_neg.velocity, Some(-3600.0));
+        let g_mid = wp_spring_gesture(-420.5);
+        assert_eq!(g_mid.velocity, Some(-420.5));
+        let g_nan = wp_spring_gesture(f32::NAN);
+        assert_eq!(g_nan.velocity, Some(0.0));
+    }
+
+    #[test]
+    fn velocity_tracker_computes_pt_per_sec_and_handles_edge_cases() {
+        let tracker = VelocityTracker::new();
+        assert_eq!(tracker.velocity(), (0.0, 0.0));
+
+        // Single sample -> zero velocity
+        tracker.push(10.0, 20.0, 100.0);
+        assert_eq!(tracker.velocity(), (0.0, 0.0));
+
+        // Span < 4ms -> zero velocity
+        tracker.push(20.0, 30.0, 103.5);
+        assert_eq!(tracker.velocity(), (0.0, 0.0));
+
+        // Span >= 4ms -> exact pt/s from oldest to newest
+        tracker.reset();
+        tracker.push(0.0, 10.0, 0.0);
+        tracker.push(25.0, -5.0, 25.0);
+        tracker.push(50.0, -20.0, 50.0);
+        let (vx, vy) = tracker.velocity();
+        assert!((vx - 1000.0).abs() < 1e-3, "vx={vx}");
+        assert!((vy - (-600.0)).abs() < 1e-3, "vy={vy}");
+
+        // Retains at most 5 samples
+        tracker.reset();
+        for i in 0..8 {
+            tracker.push(i as f32 * 10.0, 0.0, i as f64 * 10.0);
+        }
+        // Last 5 samples: t=30..70 (40ms), x=30..70 (40pt) -> 1000 pt/s
+        let (vx, vy) = tracker.velocity();
+        assert!((vx - 1000.0).abs() < 1e-3, "vx={vx}");
+        assert!((vy - 0.0).abs() < 1e-3, "vy={vy}");
+
+        // Pause > 80ms resets history
+        tracker.push(100.0, 0.0, 200.0);
+        assert_eq!(tracker.velocity(), (0.0, 0.0));
+
+        // Duplicate timestamp updates last sample; decreasing timestamp is ignored
+        tracker.push(120.0, 40.0, 200.0);
+        tracker.push(999.0, 999.0, 190.0);
+        tracker.push(140.0, 80.0, 220.0);
+        let (vx, vy) = tracker.velocity();
+        assert!((vx - 1000.0).abs() < 1e-3, "vx={vx}");
+        assert!((vy - 2000.0).abs() < 1e-3, "vy={vy}");
+
+        // Clone shares state
+        let cloned = tracker.clone();
+        cloned.reset();
+        assert_eq!(tracker.velocity(), (0.0, 0.0));
+    }
+
+    #[test]
+    fn norm_from_point_normalizes_and_clamps() {
+        assert_eq!(norm_from_point(50.0, 50.0, 100.0, 100.0), (0.0, 0.0));
+        assert_eq!(norm_from_point(0.0, 0.0, 100.0, 100.0), (-1.0, -1.0));
+        assert_eq!(norm_from_point(100.0, 100.0, 100.0, 100.0), (1.0, 1.0));
+        assert_eq!(norm_from_point(200.0, -40.0, 100.0, 80.0), (1.0, -1.0));
+        assert_eq!(norm_from_point(10.0, 10.0, 0.0, 100.0), (0.0, 0.0));
+        assert_eq!(norm_from_point(10.0, 10.0, 100.0, -5.0), (0.0, 0.0));
+        assert_eq!(norm_from_point(f32::NAN, 10.0, 100.0, 100.0), (0.0, 0.0));
+        assert_eq!(norm_from_point(10.0, f32::INFINITY, 100.0, 100.0), (0.0, 0.0));
+    }
+
+    #[test]
+    fn bidirectional_turnstile_specs_have_expected_channels_and_durations() {
+        let f_in = turnstile_forward_in();
+        let f_out = turnstile_forward_out();
+        let b_in = turnstile_back_in();
+        let b_out = turnstile_back_out();
+
+        assert_eq!(f_in.timing.duration_ms, 320.0);
+        assert_eq!(f_out.timing.duration_ms, 180.0);
+        assert_eq!(b_in.timing.duration_ms, 280.0);
+        assert_eq!(b_out.timing.duration_ms, 180.0);
+
+        // Ensure perspective stage compiles and applies cleanly to elements.
+        let _staged = wp_perspective_stage(view());
+    }
+
+    #[component]
+    fn PresenceHarness() -> impl IntoElement {
+        crate::init();
+        let open = signal(false);
+        let presence = WpPresence::new(move || open.get(), 160.0, 120.0);
+        let default_presence = WpPresence::with_default(move || open.get());
+        view()
+            .size_full()
+            .child(
+                view().child(text(move || {
+                    format!(
+                        "mounted={} closing={} pe={:?} def_mounted={}",
+                        presence.mounted.get(),
+                        presence.closing.get(),
+                        presence.pointer_events(),
+                        default_presence.mounted.get(),
+                    )
+                })),
+            )
+            .child(crate::button("OpenPresence").on_press(move || {
+                trigger_wp_layout_spring();
+                open.set(true);
+            }))
+            .child(crate::button("ClosePresence").on_press(move || {
+                trigger_wp_layout_spring();
+                open.set(false);
+            }))
+    }
+
+    fn start_presence_app(reduce: bool) -> Headless {
+        let mut config = EngineConfig {
+            viewport: Viewport::new(px(400.0), px(300.0)),
+            clock: nsh_engine::Clock::manual(std::time::SystemTime::now()),
+            ..EngineConfig::new(nsh_testing::windowed_root::<PresenceHarness>())
+        };
+        config.environment.os = nsh_core::platform::Os::Linux;
+        config.environment.reduce_motion = reduce;
+        let mut app = Headless::start(config).unwrap();
+        app.first_render().unwrap();
+        app.pause_clock().unwrap();
+        app
+    }
+
+    #[test]
+    fn wp_presence_lifecycle_enter_exit_and_reopen_interrupt() {
+        let mut app = start_presence_app(false);
+        app.wait_for("text:mounted=false closing=false pe=Auto def_mounted=false")
+            .unwrap();
+
+        // Open: mounts immediately, closing stays false, animates to 1.0 over 160ms.
+        app.press("role:button[OpenPresence]").unwrap();
+        app.wait_for("text:mounted=true closing=false pe=Auto def_mounted=true")
+            .unwrap();
+        app.run_for(Duration::from_millis(200)).unwrap();
+        app.wait_for("text:mounted=true closing=false pe=Auto def_mounted=true")
+            .unwrap();
+
+        // Close: enters closing state (pointer_events = None), remains mounted during exit.
+        app.press("role:button[ClosePresence]").unwrap();
+        app.wait_for("text:mounted=true closing=true pe=None def_mounted=true")
+            .unwrap();
+
+        // Interrupt mid-exit (after 40ms of 120ms): re-opens cleanly without unmounting.
+        app.run_for(Duration::from_millis(40)).unwrap();
+        app.press("role:button[OpenPresence]").unwrap();
+        app.wait_for("text:mounted=true closing=false pe=Auto def_mounted=true")
+            .unwrap();
+
+        // Wait past original exit timeout to prove stale generation timer does not unmount.
+        app.run_for(Duration::from_millis(200)).unwrap();
+        app.wait_for("text:mounted=true closing=false pe=Auto def_mounted=true")
+            .unwrap();
+
+        // Now close to completion -> unmounts after exit_ms (default 140ms exits first, then 120ms).
+        app.press("role:button[ClosePresence]").unwrap();
+        app.wait_for("text:mounted=true closing=true pe=None def_mounted=true")
+            .unwrap();
+        app.run_for(Duration::from_millis(200)).unwrap();
+        app.wait_for("text:mounted=false closing=false pe=Auto def_mounted=false")
+            .unwrap();
+    }
+
+    #[test]
+    fn wp_presence_reduce_motion_toggles_immediately() {
+        let mut app = start_presence_app(true);
+        app.wait_for("text:mounted=false closing=false pe=Auto def_mounted=false")
+            .unwrap();
+
+        app.press("role:button[OpenPresence]").unwrap();
+        app.wait_for("text:mounted=true closing=false pe=Auto def_mounted=true")
+            .unwrap();
+
+        app.press("role:button[ClosePresence]").unwrap();
+        app.wait_for("text:mounted=false closing=false pe=Auto def_mounted=false")
+            .unwrap();
+    }
 }

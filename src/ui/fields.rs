@@ -2778,6 +2778,7 @@ pub fn NumberInput(props: NumberInputProps, cx: Scope<NumberInputEvent>) -> impl
         .flex_row()
         .items_center()
         .w(px(184.0))
+        .max_w(relative(1.0))
         .h(move || px(input_height(size.get())));
 
     root = wp_textbox_frame(
@@ -3272,7 +3273,7 @@ pub fn Combobox(props: ComboboxProps, cx: Scope<ComboboxEvent>) -> impl IntoElem
     wp_textbox_frame(
         view()
             .w_full()
-            .min_w(px(200.0))
+            .min_w(px(0.0))
             .h(move || px(input_height(size.get()))),
         t,
         move || is_open.get(),

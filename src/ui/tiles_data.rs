@@ -38,8 +38,9 @@ use crate::{
     foundation::{
         icons::{IconName, icon},
         motion::{
-            SlideDirection, loops_paused, play_motion, press_tilt, slide_in, tile_tilt,
-            timing_fast, transition_colors,
+            SlideDirection, WpPresence, loops_paused, norm_from_point, play_motion, press_tilt,
+            slide_in, slide_out, tile_tilt, timing_fast, transition_colors,
+            trigger_wp_layout_spring, wp_ease_out, wp_spring_snappy,
         },
         typography,
     },
@@ -140,27 +141,62 @@ pub enum TileEvent {
     FlipChange(bool),
 }
 
+#[derive(Clone, Copy)]
+struct TileGridContext {
+    cols: Memo<u32>,
+    gap: Prop<f32>,
+    cell: Memo<f32>,
+}
+
+fn tile_stagger_ms(title: Option<&str>, subtitle: Option<&str>, back: Option<&str>) -> u64 {
+    let mut h: u64 = 2166136261;
+    for s in [title, subtitle, back].into_iter().flatten() {
+        for &b in s.as_bytes() {
+            h ^= b as u64;
+            h = h.wrapping_mul(16777619);
+        }
+    }
+    2800 + (h % 1600)
+}
+
 /// Windows Phone Live Tile supporting `Small` (1x1), `Medium` (2x2), and `Wide` (4x2)
 /// sizes, `Flip`/`Peek`/`Cycle`/`Iconic` modes, `tabular_nums` count badge,
 /// accent override, and pointer-aware 2.5D [`tile_tilt`] feedback.
 #[component]
 pub fn Tile(props: TileProps, cx: Scope<TileEvent>) -> impl IntoElement {
     let t = scoped_theme();
+    let grid_ctx = use_context::<TileGridContext>();
     let own_flipped = signal(props.default_flipped.get_untracked());
     let is_flipped = computed(move || props.flipped.get().unwrap_or_else(|| own_flipped.get()));
     let norm = signal((0.0_f32, 0.0_f32));
+    let measured_size = signal((0.0_f32, 0.0_f32));
 
     let tick_gen = signal(0u64);
     effect(move || {
+        let _ = own_flipped.get();
+        let has_live_text = props.subtitle.with(|s| s.is_some())
+            || props.back_content.with(|s| s.is_some())
+            || props.back_title.with(|s| s.is_some());
         let should_cycle = props.auto_cycle.get()
+            && props.flipped.get().is_none()
+            && has_live_text
             && matches!(props.mode.get(), TileMode::Flip | TileMode::Peek | TileMode::Cycle)
             && !loops_paused()
             && !reduce_motion();
+        let generation = tick_gen.with_untracked(|g| g.wrapping_add(1));
+        tick_gen.set(generation);
         if should_cycle {
-            let generation = tick_gen.with_untracked(|g| g.wrapping_add(1));
-            tick_gen.set(generation);
-            set_timeout(Duration::from_millis(3200), move || {
-                if tick_gen.try_get() == Some(generation) && props.flipped.get_untracked().is_none() {
+            let delay = tile_stagger_ms(
+                props.title.get_untracked().as_deref(),
+                props.subtitle.get_untracked().as_deref(),
+                props.back_content.get_untracked().as_deref(),
+            );
+            set_timeout(Duration::from_millis(delay), move || {
+                if tick_gen.try_get() == Some(generation)
+                    && props.flipped.get_untracked().is_none()
+                    && !loops_paused()
+                    && !reduce_motion()
+                {
                     let next = !own_flipped.get_untracked();
                     own_flipped.set(next);
                     cx.emit(TileEvent::FlipChange(next));
@@ -184,25 +220,64 @@ pub fn Tile(props: TileProps, cx: Scope<TileEvent>) -> impl IntoElement {
         None => t.on_accent(),
     };
 
-    let dims = move || props.size.get().dimensions();
+    let dims = move || {
+        let sz = props.size.get();
+        if let Some(grid) = grid_ctx {
+            let cols = grid.cols.get().max(1) as f32;
+            let gap = grid.gap.get().max(0.0);
+            let cell = grid.cell.get();
+            let (raw_cols, raw_rows) = match sz {
+                TileSize::Small => (1.0_f32, 1.0_f32),
+                TileSize::Medium => (2.0_f32, 2.0_f32),
+                TileSize::Wide => (4.0_f32, 2.0_f32),
+            };
+            let span_cols = raw_cols.min(cols);
+            let span_rows = raw_rows;
+            let w = span_cols * cell + (span_cols - 1.0).max(0.0) * gap;
+            let h = span_rows * cell + (span_rows - 1.0).max(0.0) * gap;
+            (w, h)
+        } else {
+            sz.dimensions()
+        }
+    };
+    let tile_wh = move || {
+        let (mw, mh) = measured_size.get_untracked();
+        if mw > 0.0 && mh > 0.0 {
+            (mw, mh)
+        } else {
+            dims()
+        }
+    };
     let face_motion = motion();
+    let prev_flipped = signal(is_flipped.get_untracked());
     effect(move || {
         let flipped = is_flipped.get();
+        let prev = prev_flipped.get_untracked();
+        prev_flipped.set(flipped);
+        if flipped == prev || reduce_motion() {
+            return;
+        }
         let mode = props.mode.get();
         if mode == TileMode::Peek {
+            let from_y = if flipped { 48.0 } else { -48.0 };
             play_motion(
                 &face_motion,
-                slide_in(
-                    if flipped {
-                        SlideDirection::Bottom
-                    } else {
-                        SlideDirection::Top
-                    },
-                    48.0,
-                ),
+                MotionSpec::new(
+                    KeyframeTiming::new(tokens::DURATION_NORMAL).easing(wp_ease_out()),
+                )
+                .values(MotionChannel::TranslateY, [from_y, 0.0])
+                .values(MotionChannel::Opacity, [0.25, 1.0]),
             );
         } else if matches!(mode, TileMode::Flip | TileMode::Cycle) {
-            play_motion(&face_motion, slide_in(SlideDirection::Bottom, 16.0));
+            let from_rx = if flipped { -90.0 } else { 90.0 };
+            play_motion(
+                &face_motion,
+                MotionSpec::new(
+                    KeyframeTiming::new(tokens::DURATION_NORMAL).easing(wp_ease_out()),
+                )
+                .values(MotionChannel::RotateX, [from_rx, 0.0])
+                .values(MotionChannel::Opacity, [0.35, 1.0]),
+            );
         }
     });
 
@@ -339,15 +414,42 @@ pub fn Tile(props: TileProps, cx: Scope<TileEvent>) -> impl IntoElement {
         .cursor_pointer()
         .relative()
         .overflow_hidden()
+        .perspective(px(900.0))
         .w(move || px(dims().0))
         .h(move || px(dims().1))
         .bg(tile_bg)
         .text_color(tile_fg)
+        .on_layout(move |b: &Bounds<Points>| {
+            measured_size.set((b.size.width.0, b.size.height.0));
+        })
+        .on_press_down(move |ev: &PressEvent| {
+            if !props.disabled.get_untracked() {
+                let (w, h) = tile_wh();
+                norm.set(norm_from_point(ev.position.x.0, ev.position.y.0, w, h));
+            }
+        })
         .on_mouse_move(move |ev: &MouseEvent| {
-            let (w, h) = dims();
-            let nx = ((ev.position.x.0 / w) * 2.0 - 1.0).clamp(-1.0, 1.0);
-            let ny = ((ev.position.y.0 / h) * 2.0 - 1.0).clamp(-1.0, 1.0);
-            norm.set((nx, ny));
+            let (w, h) = tile_wh();
+            norm.set(norm_from_point(ev.position.x.0, ev.position.y.0, w, h));
+        })
+        .on_press_up(move |_: &PressEvent| {
+            norm.set((0.0, 0.0));
+        })
+        .on_touch(move |ev: &TouchEvent| {
+            if props.disabled.get_untracked() {
+                return;
+            }
+            match ev.phase {
+                TouchPhase::Start | TouchPhase::Move => {
+                    if let Some(pt) = ev.points.first() {
+                        let (w, h) = tile_wh();
+                        norm.set(norm_from_point(pt.location.x.0, pt.location.y.0, w, h));
+                    }
+                }
+                TouchPhase::End | TouchPhase::Cancel => {
+                    norm.set((0.0, 0.0));
+                }
+            }
         })
         .active(move |s| tile_tilt(s, move || norm.get(), move || props.disabled.get()))
         .on_press(move || {
@@ -416,7 +518,7 @@ pub struct TileGridProps {
 /// Responsive 4/6-column Windows Phone Start Screen tile grid container.
 #[component]
 pub fn TileGrid(props: TileGridProps, _cx: Scope<NoEvent>) -> impl IntoElement {
-    let width = signal(420.0_f32);
+    let width = signal(360.0_f32);
     let cols = computed(move || {
         props
             .columns
@@ -424,14 +526,39 @@ pub fn TileGrid(props: TileGridProps, _cx: Scope<NoEvent>) -> impl IntoElement {
             .unwrap_or_else(|| if width.get() >= 640.0 { 6 } else { 4 })
             .max(1)
     });
+    let cell = computed(move || {
+        let cw = width.get();
+        let avail = if cw > 600.0 {
+            cw.min(560.0)
+        } else {
+            cw.max(200.0)
+        };
+        let c = cols.get().max(1) as f32;
+        let g = props.gap.get().max(0.0);
+        ((avail - 0.01 - g * (c - 1.0)) / c).max(24.0)
+    });
+    provide_context(TileGridContext {
+        cols,
+        gap: props.gap,
+        cell,
+    });
     view()
         .w_full()
-        .on_layout(move |b: &Bounds<Points>| width.set(b.size.width.0))
-        .flex_row()
-        .flex_wrap()
-        .max_w(move || px((cols.get() as f32) * 92.0))
-        .gap(move || px(props.gap.get()))
-        .child(props.children)
+        .on_layout(move |b: &Bounds<Points>| {
+            if b.size.width.0 > 0.0 {
+                width.set(b.size.width.0);
+            }
+        })
+        .child(
+            view()
+                .w_full()
+                .perspective(px(900.0))
+                .style_when(move || width.get() > 600.0, |s| s.max_w(px(560.0)))
+                .flex_row()
+                .flex_wrap()
+                .gap(move || px(props.gap.get()))
+                .child(props.children),
+        )
 }
 
 // ============================================================================
@@ -507,15 +634,23 @@ pub fn JumpList(props: JumpListProps, cx: Scope<JumpListEvent>) -> impl IntoElem
         cx,
     });
 
+    let overlay_presence = WpPresence::with_default(move || is_open.get());
+    let container_w = signal(360.0_f32);
     let overlay_motion = motion();
+    let was_open = signal(false);
     effect(move || {
-        if is_open.get() {
+        let open = is_open.get();
+        let prev = was_open.get_untracked();
+        was_open.set(open);
+        if open {
             play_motion(&overlay_motion, slide_in(SlideDirection::Bottom, 24.0));
+        } else if prev {
+            play_motion(&overlay_motion, slide_out(SlideDirection::Bottom, 24.0));
         }
     });
 
     let grid_overlay = when(
-        move || is_open.get(),
+        move || overlay_presence.mounted.get(),
         move || {
             let available = keys.get();
             let letters = props.alphabet.get().unwrap_or_else(|| {
@@ -532,18 +667,22 @@ pub fn JumpList(props: JumpListProps, cx: Scope<JumpListEvent>) -> impl IntoElem
                 .p(px(tokens::SPACE_4))
                 .flex_col()
                 .justify_center()
-                .bind_motion(&overlay_motion)
+                .pointer_events(move || overlay_presence.pointer_events())
+                .bind_opacity(&overlay_presence.progress)
                 .child(
                     view()
                         .w_full()
-                        .max_w(px(360.0))
-                        .self_center()
+                        .style_when(
+                            move || container_w.get() > 600.0,
+                            |s| s.max_w(px(560.0)).self_center(),
+                        )
                         .bg(move || t.background())
                         .border_2()
                         .border_color(move || t.control_border())
                         .p(px(tokens::SPACE_4))
                         .flex_col()
                         .gap(px(tokens::SPACE_3))
+                        .bind_motion(&overlay_motion)
                         .child(
                             view()
                                 .flex_row()
@@ -575,6 +714,7 @@ pub fn JumpList(props: JumpListProps, cx: Scope<JumpListEvent>) -> impl IntoElem
                             view()
                                 .grid()
                                 .grid_cols(4)
+                                .w_full()
                                 .gap(px(tokens::SPACE_2))
                                 .children(
                                     letters
@@ -642,6 +782,11 @@ pub fn JumpList(props: JumpListProps, cx: Scope<JumpListEvent>) -> impl IntoElem
     view()
         .relative()
         .w_full()
+        .on_layout(move |b: &Bounds<Points>| {
+            if b.size.width.0 > 0.0 {
+                container_w.set(b.size.width.0);
+            }
+        })
         .flex_1()
         .min_h(px(0.0))
         .overflow_hidden()
@@ -2199,6 +2344,7 @@ pub fn Tree(props: TreeProps, cx: Scope<TreeEvent>) -> impl IntoElement {
                 )
         })
         .on_expanded_change(move |next: &Vec<SharedString>| {
+            trigger_wp_layout_spring();
             if props.expanded.get_untracked().is_none() {
                 own_expanded.set(next.clone());
             }
@@ -2268,6 +2414,7 @@ pub fn Accordion(props: AccordionProps, cx: Scope<AccordionEvent>) -> impl IntoE
         .multiple(props.multiple)
         .disabled(props.disabled)
         .on_change(move |next: &Vec<SharedString>| {
+            trigger_wp_layout_spring();
             if props.value.get_untracked().is_none() {
                 own.set(next.clone());
             }
@@ -2347,6 +2494,15 @@ pub fn AccordionTrigger(
     let item = use_context::<AccordionItemContext>();
     let open = move || item.is_some_and(|i| i.open.get());
     let disabled = move || item.is_some_and(|i| i.disabled.get());
+    let chevron_deg = animated_value(if open() { 180.0 } else { 0.0 });
+    effect(move || {
+        let target = if open() { 180.0 } else { 0.0 };
+        if reduce_motion() {
+            chevron_deg.set(target);
+        } else {
+            chevron_deg.spring(target, wp_spring_snappy());
+        }
+    });
 
     base_acc_header().w_full().flex_row().child(
         base_acc_trigger()
@@ -2376,13 +2532,10 @@ pub fn AccordionTrigger(
                     }),
             )
             .child(
-                timing_fast(
-                    icon(IconName::ChevronDown)
-                        .size(px(16.0))
-                        .text_color(move || if open() { t.accent() } else { t.subtle() })
-                        .rotate(move || if open() { deg(180.0) } else { deg(0.0) })
-                        .transition_transform(),
-                ),
+                icon(IconName::ChevronDown)
+                    .size(px(16.0))
+                    .text_color(move || if open() { t.accent() } else { t.subtle() })
+                    .bind_rotate(&chevron_deg),
             ),
     )
 }
@@ -2431,6 +2584,7 @@ impl CollapsibleContext {
         if self.disabled.get_untracked() {
             return;
         }
+        trigger_wp_layout_spring();
         let next = !self.open.get_untracked();
         if self.open_prop.get_untracked().is_none() {
             self.own.set(next);
@@ -2510,6 +2664,15 @@ pub fn CollapsibleTrigger(
     let ctx = use_context::<CollapsibleContext>();
     let is_open = move || ctx.is_some_and(|c| c.open.get());
     let is_disabled = move || ctx.is_some_and(|c| c.disabled.get());
+    let chevron_deg = animated_value(if is_open() { 180.0 } else { 0.0 });
+    effect(move || {
+        let target = if is_open() { 180.0 } else { 0.0 };
+        if reduce_motion() {
+            chevron_deg.set(target);
+        } else {
+            chevron_deg.spring(target, wp_spring_snappy());
+        }
+    });
 
     transition_colors(
         view()
@@ -2554,13 +2717,10 @@ pub fn CollapsibleTrigger(
     }))
     .child(props.children)
     .child(
-        timing_fast(
-            icon(IconName::ChevronDown)
-                .size(px(16.0))
-                .text_color(move || t.foreground())
-                .rotate(move || if is_open() { deg(180.0) } else { deg(0.0) })
-                .transition_transform(),
-        ),
+        icon(IconName::ChevronDown)
+            .size(px(16.0))
+            .text_color(move || t.foreground())
+            .bind_rotate(&chevron_deg),
     )
 }
 
@@ -4409,6 +4569,7 @@ pub fn ListView(props: ListViewProps, cx: Scope<ListViewEvent>) -> impl IntoElem
     let row_height = signal(58.0_f32);
 
     let set_reorder_mode = move |next: bool| {
+        trigger_wp_layout_spring();
         if props.reorder_mode.get_untracked().is_none() {
             own_reorder.set(next);
         }
@@ -4420,6 +4581,7 @@ pub fn ListView(props: ListViewProps, cx: Scope<ListViewEvent>) -> impl IntoElem
         if from >= list.len() || to >= list.len() || from == to {
             return;
         }
+        trigger_wp_layout_spring();
         let item = list.remove(from);
         list.insert(to, item);
         own_items.set(list.clone());
@@ -4474,6 +4636,7 @@ pub fn ListView(props: ListViewProps, cx: Scope<ListViewEvent>) -> impl IntoElem
         let Some((from, _, _, to)) = drag_state.get_untracked() else {
             return;
         };
+        trigger_wp_layout_spring();
         drag_state.set(None);
         if from != to {
             move_item(from, to);
@@ -4949,4 +5112,150 @@ pub(crate) fn register(registry: &mut Registry) {
         .register::<MarkerIcon>()
         .register::<MarkerContent>()
         .register::<DirectionProvider>();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use nsh_core::Size as Viewport;
+    use nsh_engine::EngineConfig;
+    use nsh_testing::Headless;
+
+    #[component]
+    fn TileGridPhoneHarness() -> impl IntoElement {
+        crate::init();
+        view().w_full().p(px(tokens::SPACE_3)).child(
+            tile_grid()
+                .columns(4)
+                .gap(8.0)
+                .child(
+                    live_tile()
+                        .title("WideOne")
+                        .size(TileSize::Wide)
+                        .mode(TileMode::Flip)
+                        .back_title("Back")
+                        .back_content("Details"),
+                )
+                .child(live_tile().title("MedOne").size(TileSize::Medium))
+                .child(live_tile().title("MedTwo").size(TileSize::Medium))
+                .child(live_tile().title("SmOne").size(TileSize::Small)),
+        )
+    }
+
+    #[test]
+    fn tile_grid_fills_phone_width_with_exact_cell_math() {
+        // 400pt viewport with 12pt left/right padding -> 376pt available.
+        // 4 cols, 8pt gap -> cell = (376 - 24 - 0.01) / 4 = 87.9975pt.
+        // Wide = 375.99pt, Med = 183.995pt (two Mediums sit on same row!).
+        let mut config = EngineConfig {
+            viewport: Viewport::new(px(400.0), px(700.0)),
+            clock: nsh_engine::Clock::manual(std::time::SystemTime::now()),
+            ..EngineConfig::new(nsh_testing::windowed_root::<TileGridPhoneHarness>())
+        };
+        config.environment.os = nsh_core::platform::Os::Linux;
+        let mut app = Headless::start(config).unwrap();
+        app.first_render().unwrap();
+
+        let wide = app.screen().layout("role:button[WideOne]").unwrap().unwrap().bounds;
+        let med1 = app.screen().layout("role:button[MedOne]").unwrap().unwrap().bounds;
+        let med2 = app.screen().layout("role:button[MedTwo]").unwrap().unwrap().bounds;
+        let sm1 = app.screen().layout("role:button[SmOne]").unwrap().unwrap().bounds;
+
+        assert!(
+            (wide.size.width.0 - 376.0).abs() < 0.5,
+            "wide tile should fill 376pt container, got {}",
+            wide.size.width.0
+        );
+        assert!(
+            (med1.origin.y.0 - med2.origin.y.0).abs() < 0.5,
+            "two medium tiles should share one row: med1={:?}, med2={:?}",
+            med1,
+            med2
+        );
+        assert!(
+            (med1.size.width.0 * 2.0 + 8.0 - wide.size.width.0).abs() < 0.5,
+            "2 medium + gap should match wide width: med={}, wide={}",
+            med1.size.width.0,
+            wide.size.width.0
+        );
+        assert!(
+            (sm1.size.width.0 * 2.0 + 8.0 - med1.size.width.0).abs() < 0.5,
+            "2 small + gap should match medium width: sm={}, med={}",
+            sm1.size.width.0,
+            med1.size.width.0
+        );
+    }
+
+    #[component]
+    fn AutoFlipTileHarness() -> impl IntoElement {
+        crate::init();
+        let flips = signal(0u32);
+        view().w_full().child(
+            view().child(text(move || format!("flips={}", flips.get()))),
+        ).child(
+            live_tile()
+                .title("Weather")
+                .size(TileSize::Medium)
+                .mode(TileMode::Flip)
+                .subtitle("Seattle")
+                .back_title("Forecast")
+                .back_content("Sunny 24C")
+                .auto_cycle(true)
+                .on_flip_change(move |_: &bool| flips.update(|n| *n += 1)),
+        )
+    }
+
+    #[test]
+    fn auto_cycle_tile_staggers_and_repeats_flips() {
+        let mut config = EngineConfig {
+            viewport: Viewport::new(px(360.0), px(400.0)),
+            clock: nsh_engine::Clock::manual(std::time::SystemTime::now()),
+            ..EngineConfig::new(nsh_testing::windowed_root::<AutoFlipTileHarness>())
+        };
+        config.environment.os = nsh_core::platform::Os::Linux;
+        let mut app = Headless::start(config).unwrap();
+        app.first_render().unwrap();
+        app.pause_clock().unwrap();
+
+        app.wait_for("text:flips=0").unwrap();
+        app.run_for(Duration::from_millis(4500)).unwrap();
+        app.wait_for("text:flips=1").unwrap();
+        app.run_for(Duration::from_millis(4500)).unwrap();
+        app.wait_for("text:flips=2").unwrap();
+    }
+
+    #[component]
+    fn JumpListPresenceHarness() -> impl IntoElement {
+        crate::init();
+        view().size_full().child(
+            jump_list().child(
+                jump_list_group()
+                    .letter("a")
+                    .title(Some("Alpha".into()))
+                    .child(list_item().title("Alex")),
+            ),
+        )
+    }
+
+    #[test]
+    fn jump_list_overlay_uses_wp_presence_enter_and_exit() {
+        let mut config = EngineConfig {
+            viewport: Viewport::new(px(360.0), px(640.0)),
+            clock: nsh_engine::Clock::manual(std::time::SystemTime::now()),
+            ..EngineConfig::new(nsh_testing::windowed_root::<JumpListPresenceHarness>())
+        };
+        config.environment.os = nsh_core::platform::Os::Linux;
+        let mut app = Headless::start(config).unwrap();
+        app.first_render().unwrap();
+        app.pause_clock().unwrap();
+
+        app.press("role:button[Jump group a]").unwrap();
+        app.wait_for("text:JUMP TO").unwrap();
+
+        // Close button triggers WpPresence exit (140ms): stays mounted briefly, then unmounts.
+        app.press("role:button[Close JumpList]").unwrap();
+        assert!(app.screen().matches("text:JUMP TO").unwrap());
+        app.run_for(Duration::from_millis(200)).unwrap();
+        assert!(!app.screen().matches("text:JUMP TO").unwrap());
+    }
 }

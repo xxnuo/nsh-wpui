@@ -499,6 +499,7 @@ pub fn WordFlowKeyboard(
             transition_colors(
                 view()
                     .flex_1()
+                    .min_w(px(0.0))
                     .h(px(40.0))
                     .bg(move || t.surface())
                     .border(px(tokens::HAIRLINE))
@@ -583,6 +584,7 @@ pub fn WordFlowKeyboard(
             view()
                 .flex_1()
                 .flex_grow(w_grow)
+                .min_w(px(0.0))
                 .h(px(40.0))
                 .bg(move || {
                     if is_accent {
@@ -611,6 +613,7 @@ pub fn WordFlowKeyboard(
                 .font_family(tokens::font_body())
                 .text_size(px(14.0))
                 .font_weight(FontWeight::SEMIBOLD)
+                .number_of_lines(1)
                 .text_color(move || {
                     if is_accent {
                         t.on_accent()
@@ -661,6 +664,8 @@ pub fn WordFlowKeyboard(
                                 let words = displayed_suggestions.get();
                                 view()
                                     .w_full()
+                                    .flex_1()
+                                    .min_w(px(0.0))
                                     .flex_row()
                                     .items_center()
                                     .gap(px(tokens::SPACE_2))
@@ -673,8 +678,9 @@ pub fn WordFlowKeyboard(
                                                 .role(AccessibilityRole::Button)
                                                 .label(w_lbl)
                                                 .flex_1()
+                                                .min_w(px(0.0))
                                                 .h(px(30.0))
-                                                .px(px(tokens::SPACE_2))
+                                                .px(px(tokens::SPACE_1))
                                                 .items_center()
                                                 .justify_center()
                                                 .cursor_pointer()
@@ -827,7 +833,7 @@ pub fn WordFlowKeyboard(
                             let row1 = match cur_layer {
                                 KeyboardLayer::Alpha => view()
                                     .w_full()
-                                    .px(px(14.0))
+                                    .px(px(16.0))
                                     .flex_row()
                                     .gap(px(3.0))
                                     .children(QWERTY_ROW1.iter().enumerate().map(|(i, c)| {
@@ -843,7 +849,7 @@ pub fn WordFlowKeyboard(
                                     .into_element(),
                                 KeyboardLayer::Symbols => view()
                                     .w_full()
-                                    .px(px(14.0))
+                                    .px(px(16.0))
                                     .flex_row()
                                     .gap(px(3.0))
                                     .children(SYM_ROW1.iter().enumerate().map(|(i, sym)| {
@@ -859,7 +865,7 @@ pub fn WordFlowKeyboard(
                                     .into_element(),
                                 KeyboardLayer::SymbolsAlt => view()
                                     .w_full()
-                                    .px(px(14.0))
+                                    .px(px(16.0))
                                     .flex_row()
                                     .gap(px(3.0))
                                     .children(SYM_ALT_ROW1.iter().enumerate().map(|(i, sym)| {
@@ -879,8 +885,10 @@ pub fn WordFlowKeyboard(
                                 transition_colors(
                                     view()
                                         .flex_1()
-                                        .flex_grow(1.4)
+                                        .flex_grow(1.5)
+                                        .min_w(px(0.0))
                                         .h(px(40.0))
+                                        .rounded(px(tokens::RADIUS))
                                         .bg(move || {
                                             if shift.get() != ShiftState::Off {
                                                 t.accent()
@@ -932,7 +940,7 @@ pub fn WordFlowKeyboard(
                                 };
                                 make_special_key(
                                     SharedString::from(page_lbl),
-                                    1.4,
+                                    1.5,
                                     false,
                                     Rc::new(move || {
                                         play_sound(WpSound::Key);
@@ -953,8 +961,10 @@ pub fn WordFlowKeyboard(
                             let bksp_btn = transition_colors(
                                 view()
                                     .flex_1()
-                                    .flex_grow(1.4)
+                                    .flex_grow(1.5)
+                                    .min_w(px(0.0))
                                     .h(px(40.0))
+                                    .rounded(px(tokens::RADIUS))
                                     .bg(move || t.inset())
                                     .border(px(tokens::HAIRLINE))
                                     .border_color(move || t.border())
@@ -1063,7 +1073,9 @@ pub fn WordFlowKeyboard(
                                 view()
                                     .flex_1()
                                     .flex_grow(4.4)
+                                    .min_w(px(0.0))
                                     .h(px(40.0))
+                                    .rounded(px(tokens::RADIUS))
                                     .bg(move || t.surface())
                                     .border(px(tokens::HAIRLINE))
                                     .border_color(move || t.border())
@@ -1347,79 +1359,83 @@ pub fn PhoneDialerPad(
                     )
             },
         ))
-        .child(view().w_full().flex_col().gap(px(tokens::SPACE_1)).children(
-            DIALER_ROWS.iter().map(|row| {
-                let push_digit = push_digit.clone();
-                view()
-                    .w_full()
-                    .flex_row()
-                    .gap(px(tokens::SPACE_1))
-                    .children(row.iter().map(|&(digit, sub)| {
-                        let push_tap = push_digit.clone();
-                        let push_long = push_digit.clone();
-                        let key_label = if digit == '0' {
-                            SharedString::from("0 +")
-                        } else if sub.is_empty() {
-                            SharedString::from(digit.to_string())
-                        } else {
-                            SharedString::from(format!("{digit} {sub}"))
-                        };
-                        transition_colors(
-                            view()
-                                .role(AccessibilityRole::Button)
-                                .label(key_label)
-                                .flex_1()
-                                .h(px(62.0))
-                                .bg(move || t.surface())
-                                .border(px(tokens::HAIRLINE))
-                                .border_color(move || t.border())
-                                .px(px(tokens::SPACE_3))
-                                .flex_row()
-                                .items_center()
-                                .justify_between()
-                                .cursor_pointer()
-                                .hover(|s| s.border_color(move || t.accent()))
-                                .active(move |s| {
-                                    press_tilt(s, || false)
-                                        .bg(move || t.contrast_bg())
-                                        .text_color(move || t.contrast_fg())
-                                })
-                                .on_press_down(move |_: &PressEvent| {
-                                    if digit == '0' {
-                                        zero_long_pressed.set(false);
-                                    }
-                                })
-                                .on_long_press(move || {
-                                    if digit == '0' {
-                                        zero_long_pressed.set(true);
-                                        push_long('+');
-                                    }
-                                })
-                                .on_press(move || {
-                                    if digit == '0' && zero_long_pressed.get_untracked() {
-                                        zero_long_pressed.set(false);
-                                        return;
-                                    }
-                                    push_tap(digit);
-                                }),
-                        )
-                        .child(
-                            text(digit.to_string())
-                                .font_family(tokens::font_display())
-                                .font_weight(FontWeight::LIGHT)
-                                .text_size(px(28.0))
-                                .tabular_nums()
-                                .text_color(move || t.foreground()),
-                        )
-                        .child(
+        .child(
+            view()
+                .grid()
+                .grid_cols(3)
+                .w_full()
+                .gap(px(tokens::SPACE_1))
+                .children(DIALER_ROWS.iter().flatten().map(|&(digit, sub)| {
+                    let push_tap = push_digit.clone();
+                    let push_long = push_digit.clone();
+                    let key_label = if digit == '0' {
+                        SharedString::from("0 +")
+                    } else if sub.is_empty() {
+                        SharedString::from(digit.to_string())
+                    } else {
+                        SharedString::from(format!("{digit} {sub}"))
+                    };
+                    transition_colors(
+                        view()
+                            .role(AccessibilityRole::Button)
+                            .label(key_label)
+                            .w_full()
+                            .h(px(62.0))
+                            .bg(move || t.surface())
+                            .border(px(tokens::HAIRLINE))
+                            .border_color(move || t.border())
+                            .px(px(tokens::SPACE_2))
+                            .flex_col()
+                            .items_center()
+                            .justify_center()
+                            .gap(px(2.0))
+                            .cursor_pointer()
+                            .hover(|s| s.border_color(move || t.accent()))
+                            .active(move |s| {
+                                press_tilt(s, || false)
+                                    .bg(move || t.contrast_bg())
+                                    .text_color(move || t.contrast_fg())
+                            })
+                            .on_press_down(move |_: &PressEvent| {
+                                if digit == '0' {
+                                    zero_long_pressed.set(false);
+                                }
+                            })
+                            .on_long_press(move || {
+                                if digit == '0' {
+                                    zero_long_pressed.set(true);
+                                    push_long('+');
+                                }
+                            })
+                            .on_press(move || {
+                                if digit == '0' && zero_long_pressed.get_untracked() {
+                                    zero_long_pressed.set(false);
+                                    return;
+                                }
+                                push_tap(digit);
+                            }),
+                    )
+                    .child(
+                        text(digit.to_string())
+                            .font_family(tokens::font_display())
+                            .font_weight(FontWeight::LIGHT)
+                            .text_size(px(28.0))
+                            .line_height(px(30.0))
+                            .tabular_nums()
+                            .text_color(move || t.foreground()),
+                    )
+                    .child(when(
+                        move || !sub.is_empty(),
+                        move || {
                             text(sub)
                                 .font_family(tokens::font_body())
                                 .text_size(px(tokens::TYPE_CAPTION))
-                                .text_color(move || t.subtle()),
-                        )
-                    }))
-            }),
-        ))
+                                .line_height(px(14.0))
+                                .text_color(move || t.subtle())
+                        },
+                    ))
+                })),
+        )
         .child(when(
             move || props.show_call_button.get(),
             move || {
@@ -1555,7 +1571,7 @@ pub fn PinPad(props: PinPadProps, cx: Scope<PinPadEvent>) -> impl IntoElement {
             view()
                 .role(AccessibilityRole::Button)
                 .label(digit.to_string())
-                .flex_1()
+                .w_full()
                 .h(px(56.0))
                 .bg(move || t.surface())
                 .border(px(tokens::HAIRLINE))
@@ -1634,92 +1650,81 @@ pub fn PinPad(props: PinPadProps, cx: Scope<PinPadEvent>) -> impl IntoElement {
         }))
         .child(
             view()
+                .grid()
+                .grid_cols(3)
                 .w_full()
-                .flex_col()
                 .gap(px(tokens::SPACE_1))
-                .children(PIN_ROWS.iter().map(|row| {
-                    view()
-                        .w_full()
-                        .flex_row()
-                        .gap(px(tokens::SPACE_1))
-                        .children(row.iter().map(|&d| make_digit_btn(d)))
-                }))
-                .child(
-                    view()
-                        .w_full()
-                        .flex_row()
-                        .gap(px(tokens::SPACE_1))
-                        .child({
-                            let pop_btn = pop_digit.clone();
-                            transition_colors(
-                                view()
-                                    .role(AccessibilityRole::Button)
-                                    .label("Backspace")
-                                    .flex_1()
-                                    .h(px(56.0))
-                                    .bg(move || t.inset())
-                                    .border(px(tokens::HAIRLINE))
-                                    .border_color(move || t.border())
-                                    .items_center()
-                                    .justify_center()
-                                    .cursor_pointer()
-                                    .active(move |s| {
-                                        press_tilt(s, || false)
-                                            .bg(move || t.contrast_bg())
-                                            .text_color(move || t.contrast_fg())
-                                    })
-                                    .on_press(move || pop_btn()),
-                            )
-                            .child(
-                                icon(IconName::ArrowLeft)
-                                    .size(px(20.0))
-                                    .text_color(move || t.foreground()),
-                            )
-                        })
-                        .child(make_digit_btn('0'))
-                        .child({
-                            let submit_btn = submit_pin.clone();
-                            transition_colors(
-                                view()
-                                    .role(AccessibilityRole::Button)
-                                    .label("OK")
-                                    .disabled(move || !can_submit())
-                                    .flex_1()
-                                    .h(px(56.0))
-                                    .bg(move || {
-                                        if can_submit() {
-                                            t.accent()
-                                        } else {
-                                            t.inset()
-                                        }
-                                    })
-                                    .border(px(tokens::HAIRLINE))
-                                    .border_color(move || {
-                                        if can_submit() {
-                                            t.accent()
-                                        } else {
-                                            t.border()
-                                        }
-                                    })
-                                    .items_center()
-                                    .justify_center()
-                                    .cursor_pointer()
-                                    .active(move |s| press_tilt(s, move || !can_submit()))
-                                    .on_press(move || submit_btn()),
-                            )
-                            .child(
-                                icon(IconName::Check)
-                                    .size(px(20.0))
-                                    .text_color(move || {
-                                        if can_submit() {
-                                            t.on_accent()
-                                        } else {
-                                            t.disabled()
-                                        }
-                                    }),
-                            )
-                        }),
-                ),
+                .children(PIN_ROWS.iter().flatten().map(|&d| make_digit_btn(d)))
+                .child({
+                    let pop_btn = pop_digit.clone();
+                    transition_colors(
+                        view()
+                            .role(AccessibilityRole::Button)
+                            .label("Backspace")
+                            .w_full()
+                            .h(px(56.0))
+                            .bg(move || t.inset())
+                            .border(px(tokens::HAIRLINE))
+                            .border_color(move || t.border())
+                            .items_center()
+                            .justify_center()
+                            .cursor_pointer()
+                            .active(move |s| {
+                                press_tilt(s, || false)
+                                    .bg(move || t.contrast_bg())
+                                    .text_color(move || t.contrast_fg())
+                            })
+                            .on_press(move || pop_btn()),
+                    )
+                    .child(
+                        icon(IconName::ArrowLeft)
+                            .size(px(20.0))
+                            .text_color(move || t.foreground()),
+                    )
+                })
+                .child(make_digit_btn('0'))
+                .child({
+                    let submit_btn = submit_pin.clone();
+                    transition_colors(
+                        view()
+                            .role(AccessibilityRole::Button)
+                            .label("OK")
+                            .disabled(move || !can_submit())
+                            .w_full()
+                            .h(px(56.0))
+                            .bg(move || {
+                                if can_submit() {
+                                    t.accent()
+                                } else {
+                                    t.inset()
+                                }
+                            })
+                            .border(px(tokens::HAIRLINE))
+                            .border_color(move || {
+                                if can_submit() {
+                                    t.accent()
+                                } else {
+                                    t.border()
+                                }
+                            })
+                            .items_center()
+                            .justify_center()
+                            .cursor_pointer()
+                            .active(move |s| press_tilt(s, move || !can_submit()))
+                            .on_press(move || submit_btn()),
+                    )
+                    .child(
+                        icon(IconName::Check)
+                            .size(px(20.0))
+                            .text_color(move || {
+                                if can_submit() {
+                                    t.on_accent()
+                                } else {
+                                    t.disabled()
+                                }
+                            }),
+                    )
+                }),
         )
         .child(when(
             move || props.show_cancel.get(),
@@ -1770,4 +1775,91 @@ pub(crate) fn register(registry: &mut Registry) {
         .register::<WordFlowKeyboard>()
         .register::<PhoneDialerPad>()
         .register::<PinPad>();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use nsh_core::Size as Viewport;
+    use nsh_engine::EngineConfig;
+    use nsh_testing::Headless;
+
+    #[component]
+    fn SoftInputGridHarness() -> impl IntoElement {
+        crate::init();
+        view()
+            .w_full()
+            .h_full()
+            .px(px(tokens::SPACE_6))
+            .flex_col()
+            .gap(px(tokens::SPACE_4))
+            .child(word_flow_keyboard().test_id("wf"))
+            .child(phone_dialer_pad().test_id("dial"))
+            .child(pin_pad().test_id("pin"))
+    }
+
+    #[test]
+    fn soft_input_keypads_have_equal_width_columns_and_full_width_rows() {
+        let mut config = EngineConfig {
+            viewport: Viewport::new(px(412.0), px(1200.0)),
+            clock: nsh_engine::Clock::manual(std::time::SystemTime::now()),
+            ..EngineConfig::new(nsh_testing::windowed_root::<SoftInputGridHarness>())
+        };
+        config.environment.os = nsh_core::platform::Os::Linux;
+        let mut app = Headless::start(config).unwrap();
+        app.first_render().unwrap();
+
+        let container_w = 412.0 - tokens::SPACE_6 * 2.0; // 364.0
+        let expected_col_w = (container_w - tokens::SPACE_1 * 2.0) / 3.0;
+
+        for lbl in ["1 oo", "2 ABC", "3 DEF", "*", "0 +", "#"] {
+            let b = app
+                .screen()
+                .layout(&format!("id:dial >> label:{lbl}"))
+                .unwrap()
+                .unwrap()
+                .bounds;
+            assert!(
+                (b.size.width.0 - expected_col_w).abs() < 1.0,
+                "PhoneDialerPad key `{lbl}` width {} != {expected_col_w}",
+                b.size.width.0
+            );
+        }
+
+        for lbl in ["1", "2", "3", "Backspace", "0", "OK"] {
+            let b = app
+                .screen()
+                .layout(&format!("id:pin >> label:{lbl}"))
+                .unwrap()
+                .unwrap()
+                .bounds;
+            assert!(
+                (b.size.width.0 - expected_col_w).abs() < 1.0,
+                "PinPad key `{lbl}` width {} != {expected_col_w}",
+                b.size.width.0
+            );
+        }
+
+        let q_b = app.screen().layout("id:wf >> role:button[q]").unwrap().unwrap().bounds;
+        let p_b = app.screen().layout("id:wf >> role:button[p]").unwrap().unwrap().bounds;
+        let shift_b = app.screen().layout("id:wf >> label:Shift").unwrap().unwrap().bounds;
+        let bksp_b = app.screen().layout("id:wf >> label:Backspace").unwrap().unwrap().bounds;
+        let mode_b = app.screen().layout("id:wf >> label:123&").unwrap().unwrap().bounds;
+        let enter_b = app.screen().layout("id:wf >> label:enter").unwrap().unwrap().bounds;
+        assert!(
+            (shift_b.origin.x.0 - q_b.origin.x.0).abs() < 1.0
+                && (mode_b.origin.x.0 - q_b.origin.x.0).abs() < 1.0,
+            "WordFlowKeyboard left edges should align: q={}, shift={}, mode={}",
+            q_b.origin.x.0,
+            shift_b.origin.x.0,
+            mode_b.origin.x.0
+        );
+        let right0 = p_b.origin.x.0 + p_b.size.width.0;
+        let right2 = bksp_b.origin.x.0 + bksp_b.size.width.0;
+        let right3 = enter_b.origin.x.0 + enter_b.size.width.0;
+        assert!(
+            (right2 - right0).abs() < 1.0 && (right3 - right0).abs() < 1.0,
+            "WordFlowKeyboard right edges should align: row0={right0}, row2={right2}, row3={right3}"
+        );
+    }
 }

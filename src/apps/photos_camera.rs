@@ -756,7 +756,7 @@ pub fn CameraApp(props: CameraAppProps, cx: Scope<CameraAppEvent>) -> impl IntoE
                 .child(
                     view()
                         .w_full()
-                        .px(px(tokens::SPACE_4))
+                        .px(px(tokens::SPACE_6))
                         .py(px(tokens::SPACE_3))
                         .flex_col()
                         .gap(px(tokens::SPACE_3))
@@ -866,6 +866,7 @@ pub fn CameraApp(props: CameraAppProps, cx: Scope<CameraAppEvent>) -> impl IntoE
                         .child(dynamic(move || {
                             last_saved.get().map(|path| {
                                 view()
+                                    .w_full()
                                     .p(px(tokens::SPACE_3))
                                     .bg(move || t.surface())
                                     .border_l(px(tokens::ACCENT_BAR))

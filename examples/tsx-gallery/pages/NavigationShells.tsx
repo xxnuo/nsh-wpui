@@ -162,8 +162,8 @@ export function NavigationShellsPage(props: {
             onTap={() => toast("StatusBar tapped -> opens ActionCenter in WpShell")}
           />
           <Page>
-            <PageHeader appTitle="WINDOWS PHONE" title="settings" />
-            <View class="px-6 pb-4">
+            <PageHeader appTitle="WINDOWS PHONE" title="settings" padded={false} />
+            <View class="pb-4">
               <Body text="24pt horizontal page margins with flush-left Metro alignment." />
             </View>
           </Page>
@@ -180,7 +180,7 @@ export function NavigationShellsPage(props: {
             onPress={() => appBarMode.set(appBarMode() === "default" ? "mini" : "default")}
           />
         </Row>
-        <View class="border border-border bg-background">
+        <View class="w-full border border-border bg-background">
           <Pivot title="OUTLOOK MAIL" active={pivotTab()} onChange={({ active }) => pivotTab.set(active)}>
             <PivotItem header="all" value="inbox">
               <Body text="All mail messages appear here with directional slide transition." />
@@ -240,7 +240,7 @@ export function NavigationShellsPage(props: {
         title="Sidebar (SplitView), TitleBar & MasterDetails"
         description="Desktop TitleBar, collapsible WP8.1/UWP SplitView Sidebar, and responsive MasterDetails."
       >
-        <View class="border border-border bg-background">
+        <View class="w-full border border-border bg-background">
           <TitleBar title="Windows Phone Workspace" icon="grid">
             <Badge label="v0.1" variant="accent" />
           </TitleBar>
@@ -270,7 +270,7 @@ export function NavigationShellsPage(props: {
           </View>
         </View>
 
-        <View class="h-[200px] border border-border bg-background">
+        <View class="h-[200px] w-full border border-border bg-background">
           <MasterDetails
             detailOpen={detailOpen()}
             onDetailOpenChange={({ open }) => detailOpen.set(open)}

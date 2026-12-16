@@ -421,7 +421,6 @@ pub fn icons_browser_section() -> AnyElement {
             .child(
                 view()
                     .w_full()
-                    .max_w(px(460.0))
                     .child(
                         wp::input()
                             .accessibility_label("Search WindowsIcons")
@@ -541,7 +540,6 @@ pub fn soft_input_and_feedback_section() -> AnyElement {
             .child(
                 view()
                     .w_full()
-                    .max_w(px(360.0))
                     .gap(px(tokens::SPACE_2))
                     .child(wp::subtitle("PhoneDialerPad (T9 + DTMF)"))
                     .child(
@@ -557,7 +555,6 @@ pub fn soft_input_and_feedback_section() -> AnyElement {
             .child(
                 view()
                     .w_full()
-                    .max_w(px(360.0))
                     .gap(px(tokens::SPACE_2))
                     .child(wp::subtitle("PinPad"))
                     .child(wp::caption(move || pin_status.get()))

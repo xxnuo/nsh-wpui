@@ -23,14 +23,14 @@ describe("Windows Phone 8.1 OS Showcase (examples/wp-os)", () => {
     expect(app.shows("label:Back (hold for Task Switcher)")).toBe(true);
     expect(app.shows("label:Search")).toBe(true);
 
-    // Hardware test strip + collapsible bezel toggle
+    // Hardware test strip + collapsible debug panel toggle
     expect(app.shows("label:Volume Up")).toBe(true);
     expect(app.shows("label:Volume Down")).toBe(true);
     expect(app.shows("label:Lock Screen")).toBe(true);
     expect(app.shows("label:Power Off Curtain")).toBe(true);
     expect(app.shows("label:Simulate Incoming Call")).toBe(true);
     expect(app.shows("label:Toggle Metro Grid Helper")).toBe(true);
-    expect(app.shows("label:Toggle Hardware Bezel")).toBe(true);
+    expect(app.shows("label:Toggle Debug Panel")).toBe(true);
 
     // Medium/Wide Start tiles render visible titles
     expect(app.shows("text:People")).toBe(true);
@@ -122,10 +122,10 @@ describe("Windows Phone 8.1 OS Showcase (examples/wp-os)", () => {
     await app.press("label:Start");
     await app.waitFor("text:START");
 
-    // Verify 4-col reflected in Hardware Bezel, then restore 6-col via Settings
-    await app.press("label:Toggle Hardware Bezel");
+    // Verify 4-col reflected in Debug Panel, then restore 6-col via Settings
+    await app.press("label:Toggle Debug Panel");
     await app.waitFor("text:Columns: 4 (toggle 6)");
-    await app.press("label:Toggle Hardware Bezel");
+    await app.press("label:Toggle Debug Panel");
     await app.press("label:All apps");
     await app.waitFor("text:Settings >> nth=0");
     await app.press("text:Settings >> nth=0");
@@ -136,8 +136,8 @@ describe("Windows Phone 8.1 OS Showcase (examples/wp-os)", () => {
     await app.press("label:Start");
     await app.waitFor("text:START");
 
-    // 4. Hardware Bezel live WpKernel controls (Columns 6/4, Mode Dark/Light, Reachability On/Off, OOBE)
-    await app.press("label:Toggle Hardware Bezel");
+    // 4. Debug Panel live WpKernel controls (Columns 6/4, Mode Dark/Light, Reachability On/Off, OOBE)
+    await app.press("label:Toggle Debug Panel");
     await app.waitFor("label:Toggle Tile Columns");
     await app.waitFor("text:Columns: 6 (toggle 4)");
     await app.press("label:Toggle Tile Columns");
@@ -157,7 +157,7 @@ describe("Windows Phone 8.1 OS Showcase (examples/wp-os)", () => {
     await app.press("label:Toggle One Handed Mode");
     await app.waitFor("text:Reachability: Off");
 
-    // Launch OOBE from Bezel and skip
+    // Launch OOBE from Debug Panel and skip
     await app.waitFor("label:Launch OOBE");
     await app.press("label:Launch OOBE");
     await app.waitFor("text:hi there");
@@ -237,12 +237,12 @@ describe("Windows Phone 8.1 OS Showcase (examples/wp-os)", () => {
     expect(WpKernel.running().some((r) => r.id === "calculator")).toBe(true);
     expect(WpKernel.goBack()).toBe(true);
 
-    // Live UI Bezel reflects kernel state (installed apps + open apps + icon count)
+    // Live UI Debug Panel reflects kernel state (installed apps + open apps + icon count)
     const app = await openWpOs();
     await app.press("text:People");
     await app.waitFor("text:Alex Rivera");
-    await app.press("label:Toggle Hardware Bezel");
+    await app.press("label:Toggle Debug Panel");
     await app.waitUntil(() => app.texts().some((t) => /\d+ apps · 1 open · \d+ icons/.test(t)));
-    await app.waitFor("text:state: launch:people");
+    await app.waitUntil(() => app.texts().some((t) => /1 open .*fg:people/.test(t)));
   });
 });

@@ -26,11 +26,13 @@ fn row() -> View {
 
 fn section(label: &'static str, description: &'static str, content: impl IntoElement) -> AnyElement {
     view()
+        .w_full()
         .gap(px(tokens::SPACE_2))
         .child(wp::title(label))
         .child(wp::caption(description))
         .child(
             view()
+                .w_full()
                 .p(px(tokens::SPACE_4))
                 .gap(px(tokens::SPACE_3))
                 .bg(move || tokens::surface())
@@ -166,8 +168,6 @@ pub fn start_and_tiles_page(
                         .h(px(360.0))
                         .w_full()
                         .overflow_hidden()
-                        .border_2()
-                        .border_color(move || tokens::control_border())
                         .child(
                             wp::start_screen()
                                 .view(move || Some(start_view.get()))
@@ -405,6 +405,7 @@ pub fn actions_and_display_page() -> AnyElement {
     let err_open = signal(true);
 
     view()
+        .w_full()
         .gap(px(tokens::SPACE_6))
         .pb(px(tokens::SPACE_6))
         .child(section(
@@ -545,6 +546,7 @@ pub fn inputs_and_theme_page() -> AnyElement {
     ];
 
     view()
+        .w_full()
         .gap(px(tokens::SPACE_6))
         .pb(px(tokens::SPACE_6))
         .child(section(
@@ -570,10 +572,12 @@ pub fn inputs_and_theme_page() -> AnyElement {
             "Choices: Checkbox, ToggleSwitch, RadioGroup, Slider & Rating",
             "30x30 Checkbox, 76x30 TapSlideToggle, circular Radio dots, Slider, and 5-star Rating.",
             view()
+                .w_full()
                 .gap(px(tokens::SPACE_3))
-                .max_w(px(440.0))
                 .child(
-                    row()
+                    view()
+                        .w_full()
+                        .gap(px(tokens::SPACE_3))
                         .child(
                             wp::checkbox()
                                 .label("Sync settings")
@@ -614,8 +618,8 @@ pub fn inputs_and_theme_page() -> AnyElement {
             "Inputs, Field, Form, NumberInput, OtpInput & Pickers",
             "Input, Textarea, PasswordBox, InputGroup, NumberInput, OtpInput, Select/ListPicker, Combobox, Calendar, DatePicker & TimePicker.",
             view()
+                .w_full()
                 .gap(px(tokens::SPACE_3))
-                .max_w(px(460.0))
                 .child(
                     wp::form()
                         .child(
@@ -711,21 +715,21 @@ pub fn navigation_and_shells_page() -> AnyElement {
     let step = signal(2_u32);
 
     view()
+        .w_full()
         .gap(px(tokens::SPACE_6))
         .pb(px(tokens::SPACE_6))
         .child(section(
             "StatusBar, Page, PageHeader, TitleBar & SystemNavBar",
             "Top SystemTray, TitlePanel, desktop TitleBar, and hardware SystemNavBar.",
             view()
+                .w_full()
                 .gap(px(tokens::SPACE_3))
                 .child(wp::title_bar().title("Windows Phone Workspace").icon(IconName::Grid))
                 .child(wp::status_bar().battery(92).charging(true))
                 .child(
-                    wp::page().child(
-                        wp::page_header()
-                            .app_title("WINDOWS PHONE")
-                            .title("settings"),
-                    ),
+                    wp::page()
+                        .app_title("WINDOWS PHONE")
+                        .title("settings"),
                 )
                 .child(wp::system_nav_bar()),
         ))
@@ -899,6 +903,7 @@ pub fn data_and_messaging_page(
     ];
 
     view()
+        .w_full()
         .gap(px(tokens::SPACE_6))
         .pb(px(tokens::SPACE_6))
         .child(section(
@@ -1020,7 +1025,7 @@ pub fn data_and_messaging_page(
                 )
                 .child(
                     wp::carousel()
-                        .max_w(px(360.0))
+                        .w_full()
                         .child(
                             wp::carousel_content()
                                 .child(wp::carousel_item().child(wp::panel("FlipView 1")))
@@ -1094,8 +1099,8 @@ pub fn data_and_messaging_page(
             "Metro Charts (LineChart, AreaChart, BarChart, PieChart)",
             "Accent-first 5-color series charts powered by nsh-base/plot.",
             view()
+                .w_full()
                 .gap(px(tokens::SPACE_4))
-                .max_w(px(520.0))
                 .child(wp::line_chart().data(months.clone()).name("Desktop").series(mobile.clone()).height(140.0))
                 .child(wp::area_chart().data(months.clone()).name("Desktop").height(130.0))
                 .child(wp::bar_chart().data(months).name("Desktop").series(mobile).stacked(true).height(130.0))
@@ -1134,6 +1139,7 @@ pub fn overlays_and_menus_page(
     ];
 
     view()
+        .w_full()
         .gap(px(tokens::SPACE_6))
         .pb(px(tokens::SPACE_6))
         .child(section(

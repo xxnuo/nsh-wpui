@@ -63,8 +63,8 @@ pub use zune_radio::{
 
 use crate::{
     foundation::{
-        icons::IconName,
-        motion::{play_motion, turnstile_in},
+        icons::{IconName, WpIcons},
+        motion::{play_motion, turnstile_back_in, turnstile_forward_in, wp_perspective_stage},
         shorthand::ButtonVariant,
         typography::{caption, header, kicker, subtitle},
     },
@@ -468,8 +468,11 @@ pub fn WpOsShell(props: WpOsShellProps, cx: Scope<WpOsShellEvent>) -> impl IntoE
     let powered_off = signal(false);
     let cortana_cards_sig = signal(Vec::<CortanaCard>::new());
 
-    // Turnstile animation whenever foreground app changes
+    let dev_open = signal(false);
+
+    // Turnstile animation whenever foreground app changes (forward on launch, back on pop)
     let app_motion = motion();
+    let start_motion = motion();
     let fg_app = {
         let k = kernel.clone();
         computed(move || {
@@ -478,9 +481,39 @@ pub fn WpOsShell(props: WpOsShellProps, cx: Scope<WpOsShellEvent>) -> impl IntoE
         })
     };
     let fg_app_id = computed(move || fg_app.get().map(|(id, _)| id));
+    let fg_nav = {
+        let k = kernel.clone();
+        computed(move || {
+            let _ = ver.get();
+            let lc = k.lifecycle();
+            (
+                lc.foreground().map(|fg| (fg.id, fg.args)),
+                lc.backstack().len(),
+            )
+        })
+    };
+    let prev_fg_nav = stored(None::<(Option<(SharedString, Option<SharedString>)>, usize)>);
     effect(move || {
-        if fg_app_id.get().is_some() {
-            play_motion(&app_motion, turnstile_in());
+        let curr = fg_nav.get();
+        let prev = prev_fg_nav.get();
+        prev_fg_nav.replace(Some(curr.clone()));
+        let Some((prev_fg, prev_depth)) = prev else {
+            if curr.0.is_some() {
+                play_motion(&app_motion, turnstile_forward_in());
+            }
+            return;
+        };
+        let (curr_fg, curr_depth) = curr;
+        if curr_fg != prev_fg {
+            if curr_fg.is_some() {
+                if curr_depth < prev_depth {
+                    play_motion(&app_motion, turnstile_back_in());
+                } else {
+                    play_motion(&app_motion, turnstile_forward_in());
+                }
+            } else if prev_fg.is_some() {
+                play_motion(&start_motion, turnstile_back_in());
+            }
         }
     });
 
@@ -998,14 +1031,18 @@ pub fn WpOsShell(props: WpOsShellProps, cx: Scope<WpOsShellEvent>) -> impl IntoE
                     .on_pull(move || action_center_sig.set(true)),
             )
             .child(
-                view()
-                    .relative()
-                    .flex_1()
-                    .min_h(px(0.0))
-                    .overflow_hidden()
+                wp_perspective_stage(
+                    view()
+                        .relative()
+                        .flex_1()
+                        .min_h(px(0.0))
+                        .overflow_hidden(),
+                )
                     .child(
                         view()
                             .size_full()
+                            .origin_left()
+                            .bind_motion(&start_motion)
                             .style_when(
                                 move || fg_app_id.get().is_some() || locked_sig.get(),
                                 |s| s.hidden(),
@@ -1026,6 +1063,7 @@ pub fn WpOsShell(props: WpOsShellProps, cx: Scope<WpOsShellEvent>) -> impl IntoE
                                 view()
                                     .absolute()
                                     .inset_0()
+                                    .origin_left()
                                     .bg(move || t.background())
                                     .bind_motion(&app_motion)
                                     .child(render_active_app(
@@ -1789,7 +1827,7 @@ pub fn WpOsShell(props: WpOsShellProps, cx: Scope<WpOsShellEvent>) -> impl IntoE
         // 9. MetroGridHelper Alignment Debug Overlay
         .child(metro_grid_helper().visible(move || show_grid.get()));
 
-    // Optional non-overlapping WP Hardware Edge Strip (docked above StatusBar)
+    // Optional non-overlapping WP Hardware Edge Strip (docked below WpShell)
     let hardware_strip = {
         let k_hw = kernel.clone();
         when(
@@ -1799,6 +1837,7 @@ pub fn WpOsShell(props: WpOsShellProps, cx: Scope<WpOsShellEvent>) -> impl IntoE
                 let k_vdn = k_hw.clone();
                 let k_pwr_btn = k_hw.clone();
                 let k_call_btn = k_hw.clone();
+                let k_dev = k_hw.clone();
                 let strip_btn = |lbl: &'static str, a11y: &'static str| {
                     view()
                         .role(AccessibilityRole::Button)
@@ -1821,49 +1860,198 @@ pub fn WpOsShell(props: WpOsShellProps, cx: Scope<WpOsShellEvent>) -> impl IntoE
                 view()
                     .w_full()
                     .flex_shrink_0()
-                    .bg(move || t.chrome())
-                    .border_t_1()
-                    .border_color(move || t.border())
-                    .px(px(tokens::SPACE_2))
-                    .py(px(4.0))
-                    .flex_row()
-                    .items_center()
-                    .gap(px(tokens::SPACE_1))
-                    .child(strip_btn("Vol+", "Volume Up").on_press(move || {
-                        k_vup.settings().update(|s| {
-                            s.ringer_volume = (s.ringer_volume + 2).min(30);
-                        });
-                        k_vup.set_volume_open(true);
-                    }))
-                    .child(strip_btn("Vol-", "Volume Down").on_press(move || {
-                        k_vdn.settings().update(|s| {
-                            s.ringer_volume = s.ringer_volume.saturating_sub(2);
-                        });
-                        k_vdn.set_volume_open(true);
-                    }))
-                    .child(strip_btn("Lock", "Lock Screen").on_press(move || {
-                        let next = !locked_sig.get_untracked();
-                        if !next {
-                            kids_sandbox_app.set(None);
-                        }
-                        locked_sig.set(next);
-                        cx.emit(WpOsShellEvent::LockedChange(next));
-                    }))
-                    .child(strip_btn("Power", "Power Off Curtain").on_press(move || {
-                        k_pwr_btn.set_power_curtain_open(true);
-                    }))
-                    .child(strip_btn("Call", "Simulate Incoming Call").on_press(move || {
-                        k_call_btn.set_incoming_call(Some(crate::kernel::IncomingCallInfo {
-                            caller_name: "Alex Morgan".into(),
-                            caller_number: "(206) 555-0194".into(),
-                            caller_label: Some("mobile".into()),
-                        }));
-                    }))
-                    .child(strip_btn("Grid", "Toggle Metro Grid Helper").on_press(move || {
-                        if props.show_grid_helper.get_untracked().is_none() {
-                            own_grid.update(|g| *g = !*g);
-                        }
-                    }))
+                    .flex_col()
+                    .child(
+                        view()
+                            .w_full()
+                            .bg(move || t.chrome())
+                            .border_t_1()
+                            .border_color(move || t.border())
+                            .px(px(tokens::SPACE_2))
+                            .py(px(4.0))
+                            .flex_row()
+                            .items_center()
+                            .gap(px(tokens::SPACE_1))
+                            .child(strip_btn("Vol+", "Volume Up").on_press(move || {
+                                k_vup.settings().update(|s| {
+                                    s.ringer_volume = (s.ringer_volume + 2).min(30);
+                                });
+                                k_vup.set_volume_open(true);
+                            }))
+                            .child(strip_btn("Vol-", "Volume Down").on_press(move || {
+                                k_vdn.settings().update(|s| {
+                                    s.ringer_volume = s.ringer_volume.saturating_sub(2);
+                                });
+                                k_vdn.set_volume_open(true);
+                            }))
+                            .child(strip_btn("Lock", "Lock Screen").on_press(move || {
+                                let next = !locked_sig.get_untracked();
+                                if !next {
+                                    kids_sandbox_app.set(None);
+                                }
+                                locked_sig.set(next);
+                                cx.emit(WpOsShellEvent::LockedChange(next));
+                            }))
+                            .child(strip_btn("Power", "Power Off Curtain").on_press(move || {
+                                k_pwr_btn.set_power_curtain_open(true);
+                            }))
+                            .child(strip_btn("Call", "Simulate Incoming Call").on_press(
+                                move || {
+                                    k_call_btn.set_incoming_call(Some(
+                                        crate::kernel::IncomingCallInfo {
+                                            caller_name: "Alex Morgan".into(),
+                                            caller_number: "(206) 555-0194".into(),
+                                            caller_label: Some("mobile".into()),
+                                        },
+                                    ));
+                                },
+                            ))
+                            .child(strip_btn("Grid", "Toggle Metro Grid Helper").on_press(
+                                move || {
+                                    if props.show_grid_helper.get_untracked().is_none() {
+                                        own_grid.update(|g| *g = !*g);
+                                    }
+                                },
+                            ))
+                            .child(
+                                strip_btn("Dev", "Toggle Debug Panel")
+                                    .style_when(
+                                        move || dev_open.get(),
+                                        |s| s.border_color(move || t.accent()),
+                                    )
+                                    .on_press(move || {
+                                        dev_open.update(|open| *open = !*open);
+                                    }),
+                            ),
+                    )
+                    .child(when(
+                        move || dev_open.get(),
+                        move || {
+                            let k_status = k_dev.clone();
+                            let k_oobe_btn = k_dev.clone();
+                            let k_cols_r = k_dev.clone();
+                            let k_cols_w = k_dev.clone();
+                            let k_mode_r = k_dev.clone();
+                            let k_mode_w = k_dev.clone();
+                            let k_oh_r = k_dev.clone();
+                            let k_oh_w = k_dev.clone();
+
+                            let dbg_btn = |a11y: &'static str| {
+                                view()
+                                    .role(AccessibilityRole::Button)
+                                    .label(a11y)
+                                    .focusable(true)
+                                    .cursor_pointer()
+                                    .min_h(px(26.0))
+                                    .px(px(tokens::SPACE_2))
+                                    .py(px(2.0))
+                                    .bg(move || t.surface())
+                                    .border_1()
+                                    .border_color(move || t.border())
+                                    .items_center()
+                                    .justify_center()
+                                    .hover(move |s| s.border_color(move || t.accent()))
+                            };
+
+                            view()
+                                .w_full()
+                                .bg(move || t.chrome())
+                                .border_t_1()
+                                .border_b_1()
+                                .border_color(move || t.border())
+                                .px(px(tokens::SPACE_2))
+                                .py(px(4.0))
+                                .flex_row()
+                                .flex_wrap()
+                                .items_center()
+                                .gap(px(tokens::SPACE_1))
+                                .child(
+                                    caption(text(move || {
+                                        let _ = ver.get();
+                                        let lc = k_status.lifecycle();
+                                        let fg_id = lc.foreground_id();
+                                        format!(
+                                            "{} apps · {} open · {} icons · fg:{}",
+                                            lc.installed().len(),
+                                            lc.running().len(),
+                                            WpIcons::count(),
+                                            fg_id.as_deref().unwrap_or("start"),
+                                        )
+                                    }))
+                                    .tabular_nums()
+                                    .text_color(move || t.subtle()),
+                                )
+                                .child(
+                                    dbg_btn("Launch OOBE")
+                                        .on_press(move || {
+                                            k_oobe_btn.set_oobe_open(true);
+                                        })
+                                        .child(
+                                            caption(text("OOBE"))
+                                                .text_color(move || t.foreground()),
+                                        ),
+                                )
+                                .child(
+                                    dbg_btn("Toggle Tile Columns")
+                                        .on_press(move || {
+                                            k_cols_w
+                                                .settings()
+                                                .update(|s| s.more_tiles = !s.more_tiles);
+                                        })
+                                        .child(
+                                            caption(text(move || {
+                                                let _ = ver.get();
+                                                if k_cols_r.settings().with_data(|s| s.more_tiles) {
+                                                    "Columns: 6 (toggle 4)"
+                                                } else {
+                                                    "Columns: 4 (toggle 6)"
+                                                }
+                                            }))
+                                            .text_color(move || t.foreground()),
+                                        ),
+                                )
+                                .child(
+                                    dbg_btn("Toggle Theme Mode")
+                                        .on_press(move || {
+                                            k_mode_w.settings().update(|s| {
+                                                s.theme = match s.theme {
+                                                    ThemeMode::Dark => ThemeMode::Light,
+                                                    ThemeMode::Light => ThemeMode::Dark,
+                                                };
+                                            });
+                                        })
+                                        .child(
+                                            caption(text(move || {
+                                                let _ = ver.get();
+                                                match k_mode_r.settings().with_data(|s| s.theme) {
+                                                    ThemeMode::Dark => "Mode: Dark (toggle)",
+                                                    ThemeMode::Light => "Mode: Light (toggle)",
+                                                }
+                                            }))
+                                            .text_color(move || t.foreground()),
+                                        ),
+                                )
+                                .child(
+                                    dbg_btn("Toggle One Handed Mode")
+                                        .on_press(move || {
+                                            k_oh_w
+                                                .settings()
+                                                .update(|s| s.one_handed = !s.one_handed);
+                                        })
+                                        .child(
+                                            caption(text(move || {
+                                                let _ = ver.get();
+                                                if k_oh_r.settings().with_data(|s| s.one_handed) {
+                                                    "Reachability: On"
+                                                } else {
+                                                    "Reachability: Off"
+                                                }
+                                            }))
+                                            .text_color(move || t.foreground()),
+                                        ),
+                                )
+                        },
+                    ))
             },
         )
     };
@@ -2048,6 +2236,21 @@ mod tests {
         app.wait_for("text:start+theme").unwrap();
         app.press("label:close").unwrap();
         app.wait_for("text:START").unwrap();
+
+        // Toggle inline Dev debug panel in hardware_strip
+        app.press("label:Toggle Debug Panel").unwrap();
+        app.wait_for("label:Toggle Tile Columns").unwrap();
+        app.wait_for("text:Columns: 6 (toggle 4)").unwrap();
+        app.press("label:Toggle Tile Columns").unwrap();
+        app.wait_for("text:Columns: 4 (toggle 6)").unwrap();
+        app.press("label:Toggle Theme Mode").unwrap();
+        app.wait_for("text:Mode: Light (toggle)").unwrap();
+        app.press("label:Toggle One Handed Mode").unwrap();
+        app.wait_for("text:Reachability: On").unwrap();
+        app.press("label:Launch OOBE").unwrap();
+        app.wait_for("text:hi there").unwrap();
+        app.press("label:Skip setup").unwrap();
+        app.press("label:Toggle Debug Panel").unwrap();
     }
 
     #[component]

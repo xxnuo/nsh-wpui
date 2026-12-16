@@ -317,6 +317,7 @@ pub fn OutlookMailApp(
                     .flex_col()
                     .child(
                         view()
+                            .w_full()
                             .px(px(tokens::SPACE_6))
                             .pt(px(tokens::SPACE_6))
                             .pb(px(tokens::SPACE_2))
@@ -332,9 +333,11 @@ pub fn OutlookMailApp(
                         scroll()
                             .flex_1()
                             .min_h(px(0.0))
+                            .w_full()
                             .px(px(tokens::SPACE_6))
                             .child(
                                 view()
+                                    .w_full()
                                     .flex_col()
                                     .gap(px(tokens::SPACE_3))
                                     .py(px(tokens::SPACE_2))
@@ -501,6 +504,7 @@ pub fn OutlookMailApp(
                             .px(px(tokens::SPACE_6))
                             .child(
                                 view()
+                                    .w_full()
                                     .flex_col()
                                     .gap(px(tokens::SPACE_3))
                                     .py(px(tokens::SPACE_6))
@@ -690,7 +694,6 @@ pub fn OutlookMailApp(
                                         .flex_1()
                                         .min_h(px(0.0))
                                         .w_full()
-                                        .px(px(tokens::SPACE_4))
                                         .child(dynamic(move || {
                                             let oa = oa.clone();
                                             let items: Vec<MailMessage> = emails
@@ -699,6 +702,7 @@ pub fn OutlookMailApp(
                                                 .filter(|m| !m.archived && !m.sent)
                                                 .collect();
                                             view()
+                                                .w_full()
                                                 .flex_col()
                                                 .gap(px(tokens::SPACE_2))
                                                 .pb(px(tokens::SPACE_6))
@@ -720,7 +724,6 @@ pub fn OutlookMailApp(
                                             .flex_1()
                                             .min_h(px(0.0))
                                             .w_full()
-                                            .px(px(tokens::SPACE_4))
                                             .child(dynamic(move || {
                                                 let ou = ou.clone();
                                                 let items: Vec<MailMessage> = emails
@@ -730,6 +733,7 @@ pub fn OutlookMailApp(
                                                     .collect();
                                                 if items.is_empty() {
                                                     return view()
+                                                        .w_full()
                                                         .py(px(tokens::SPACE_6))
                                                         .child(
                                                             typography::body(text(
@@ -740,6 +744,7 @@ pub fn OutlookMailApp(
                                                         .into_element();
                                                 }
                                                 view()
+                                                    .w_full()
                                                     .flex_col()
                                                     .gap(px(tokens::SPACE_2))
                                                     .pb(px(tokens::SPACE_6))
@@ -761,7 +766,6 @@ pub fn OutlookMailApp(
                                             .flex_1()
                                             .min_h(px(0.0))
                                             .w_full()
-                                            .px(px(tokens::SPACE_4))
                                             .child(dynamic(move || {
                                                 let of = of.clone();
                                                 let items: Vec<MailMessage> = emails
@@ -770,6 +774,7 @@ pub fn OutlookMailApp(
                                                     .filter(|m| !m.archived && m.flagged)
                                                     .collect();
                                                 view()
+                                                    .w_full()
                                                     .flex_col()
                                                     .gap(px(tokens::SPACE_2))
                                                     .pb(px(tokens::SPACE_6))
@@ -791,7 +796,6 @@ pub fn OutlookMailApp(
                                             .flex_1()
                                             .min_h(px(0.0))
                                             .w_full()
-                                            .px(px(tokens::SPACE_4))
                                             .child(dynamic(move || {
                                                 let os = os.clone();
                                                 let items: Vec<MailMessage> = emails
@@ -800,6 +804,7 @@ pub fn OutlookMailApp(
                                                     .filter(|m| m.sent)
                                                     .collect();
                                                 view()
+                                                    .w_full()
                                                     .flex_col()
                                                     .gap(px(tokens::SPACE_2))
                                                     .pb(px(tokens::SPACE_6))
@@ -1030,6 +1035,7 @@ pub fn CalendarApp(props: CalendarAppProps, cx: Scope<CalendarAppEvent>) -> impl
                     .flex_col()
                     .child(
                         view()
+                            .w_full()
                             .px(px(tokens::SPACE_6))
                             .pt(px(tokens::SPACE_6))
                             .pb(px(tokens::SPACE_2))
@@ -1044,9 +1050,11 @@ pub fn CalendarApp(props: CalendarAppProps, cx: Scope<CalendarAppEvent>) -> impl
                         scroll()
                             .flex_1()
                             .min_h(px(0.0))
+                            .w_full()
                             .px(px(tokens::SPACE_6))
                             .child(
                                 view()
+                                    .w_full()
                                     .flex_col()
                                     .gap(px(tokens::SPACE_3))
                                     .py(px(tokens::SPACE_2))
@@ -1143,11 +1151,11 @@ pub fn CalendarApp(props: CalendarAppProps, cx: Scope<CalendarAppEvent>) -> impl
                                             .flex_1()
                                             .min_h(px(0.0))
                                             .w_full()
-                                            .px(px(tokens::SPACE_4))
                                             .child(dynamic(move || {
                                                 let list = events.get();
                                                 let pt = pt.clone();
                                                 view()
+                                                    .w_full()
                                                     .flex_col()
                                                     .gap(px(tokens::SPACE_2))
                                                     .pb(px(tokens::SPACE_6))
@@ -1266,7 +1274,6 @@ pub fn CalendarApp(props: CalendarAppProps, cx: Scope<CalendarAppEvent>) -> impl
                                         .flex_1()
                                         .min_h(px(0.0))
                                         .w_full()
-                                        .px(px(tokens::SPACE_4))
                                         .child(dynamic(move || {
                                             let day = selected_day.get();
                                             let day_events: Vec<CalendarEventEntry> = events
@@ -1275,6 +1282,7 @@ pub fn CalendarApp(props: CalendarAppProps, cx: Scope<CalendarAppEvent>) -> impl
                                                 .filter(|e| e.day == day)
                                                 .collect();
                                             view()
+                                                .w_full()
                                                 .flex_col()
                                                 .gap(px(tokens::SPACE_1))
                                                 .pb(px(tokens::SPACE_6))
@@ -1338,10 +1346,10 @@ pub fn CalendarApp(props: CalendarAppProps, cx: Scope<CalendarAppEvent>) -> impl
                                             .flex_1()
                                             .min_h(px(0.0))
                                             .w_full()
-                                            .px(px(tokens::SPACE_4))
                                             .child(dynamic(move || {
                                                 let evs = events.get();
                                                 view()
+                                                    .w_full()
                                                     .flex_col()
                                                     .gap(px(tokens::SPACE_2))
                                                     .pb(px(tokens::SPACE_6))
@@ -1416,10 +1424,10 @@ pub fn CalendarApp(props: CalendarAppProps, cx: Scope<CalendarAppEvent>) -> impl
                                             .flex_1()
                                             .min_h(px(0.0))
                                             .w_full()
-                                            .px(px(tokens::SPACE_4))
                                             .child(dynamic(move || {
                                                 let evs = events.get();
                                                 view()
+                                                    .w_full()
                                                     .flex_col()
                                                     .gap(px(tokens::SPACE_3))
                                                     .pb(px(tokens::SPACE_6))

@@ -418,6 +418,7 @@ pub fn MusicVideoApp(props: MusicVideoAppProps, cx: Scope<MusicVideoAppEvent>) -
             )
             .child(
                 view()
+                    .w_full()
                     .p(px(tokens::SPACE_3))
                     .bg(move || t.surface())
                     .border_1()
@@ -1023,15 +1024,16 @@ pub fn FmRadioApp(props: FmRadioAppProps, cx: Scope<FmRadioAppEvent>) -> impl In
                     // Output mode switch: Headset / Speaker
                     .child(
                         view()
+                            .w_full()
                             .p(px(tokens::SPACE_3))
                             .bg(move || t.surface())
                             .border_1()
                             .border_color(move || t.border())
-                            .flex_row()
-                            .items_center()
-                            .justify_between()
+                            .flex_col()
+                            .gap(px(tokens::SPACE_2))
                             .child(
                                 view()
+                                    .w_full()
                                     .flex_col()
                                     .child(
                                         typography::body(text(move || {

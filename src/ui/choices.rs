@@ -6,9 +6,10 @@ use std::rc::Rc;
 
 use nsh_base::{
     checkbox as base_checkbox, radio as base_radio, radio_group as base_radio_group,
-    slider as base_slider, switch as base_switch,
+    slider as base_slider,
 };
 use nsh_core::{
+    AccessibilityState, Checked,
     element::layout_rtl,
     geometry::Axis,
     keymap::When,
@@ -215,9 +216,11 @@ pub fn Checkbox(props: CheckboxProps, cx: Scope<CheckedEvent>) -> impl IntoEleme
 
 const SWITCH_TRACK_W: f32 = 76.0;
 const SWITCH_TRACK_H: f32 = 30.0;
+const SWITCH_CAVITY_W: f32 = SWITCH_TRACK_W - tokens::BORDER * 2.0;
+const SWITCH_CAVITY_H: f32 = SWITCH_TRACK_H - tokens::BORDER * 2.0;
 const SWITCH_THUMB_W: f32 = 14.0;
-const SWITCH_THUMB_H: f32 = 30.0;
-const SWITCH_TRAVEL: f32 = SWITCH_TRACK_W - SWITCH_THUMB_W;
+const SWITCH_THUMB_H: f32 = SWITCH_CAVITY_H;
+const SWITCH_TRAVEL: f32 = SWITCH_CAVITY_W - SWITCH_THUMB_W;
 
 /// Props for [`Switch`] (`ToggleSwitch`).
 #[derive(Debug, Clone, PartialEq, Props)]
@@ -247,8 +250,8 @@ pub struct SwitchProps {
 }
 
 /// Authentic Windows Phone `TapSlideToggle` (`ToggleSwitch`): `76x30` `2px`
-/// border track, accent fill when checked, sliding `14x30` rectangular thumb,
-/// and `"On"` / `"Off"` state label.
+/// border track, `72x26` inner cavity, accent fill when checked, spring-animated
+/// `14x26` rectangular thumb, and `"On"` / `"Off"` state label.
 #[component]
 pub fn Switch(props: SwitchProps, cx: Scope<CheckedEvent>) -> impl IntoElement {
     let t = scoped_theme();
@@ -260,6 +263,23 @@ pub fn Switch(props: SwitchProps, cx: Scope<CheckedEvent>) -> impl IntoElement {
     let checked = move || state.get();
     let fallback_label = spoken_label(props.accessibility_label);
 
+    let thumb_x = animated_value(if state.get_untracked() {
+        SWITCH_TRAVEL
+    } else {
+        0.0
+    });
+    let last_checked = signal(state.get_untracked());
+    effect(move || {
+        let is_on = checked();
+        let target = if is_on { SWITCH_TRAVEL } else { 0.0 };
+        if reduce_motion() || is_on == last_checked.get_untracked() {
+            thumb_x.set(target);
+        } else {
+            let _ = thumb_x.spring(target, Spring::new(180.0));
+        }
+        last_checked.set(is_on);
+    });
+
     if let Some(f) = field_cx {
         f.register_activate(move || {
             if !untracked(|| disabled.get()) {
@@ -270,79 +290,96 @@ pub fn Switch(props: SwitchProps, cx: Scope<CheckedEvent>) -> impl IntoElement {
         });
     }
 
-    let toggle = base_switch()
-        .checked(checked)
+    let thumb = motion::transition_colors(
+        view()
+            .absolute()
+            .top_0()
+            .left_0()
+            .w(px(SWITCH_THUMB_W))
+            .h(px(SWITCH_THUMB_H))
+            .rounded(px(tokens::RADIUS))
+            .border(px(tokens::BORDER))
+            .border_color(move || {
+                if disabled.get() {
+                    AdaptiveColor::TRANSPARENT
+                } else {
+                    t.background()
+                }
+            })
+            .bg(move || {
+                if disabled.get() {
+                    t.disabled()
+                } else {
+                    t.contrast_bg()
+                }
+            }),
+    )
+    .bind_translate_x(&thumb_x);
+
+    let track = motion::transition_colors(
+        view()
+            .w(px(SWITCH_TRACK_W))
+            .h(px(SWITCH_TRACK_H))
+            .flex_shrink_0()
+            .p(px(0.0))
+            .rounded(px(tokens::RADIUS))
+            .border(px(tokens::BORDER))
+            .border_color(move || {
+                if disabled.get() {
+                    t.disabled()
+                } else {
+                    t.control_border()
+                }
+            })
+            .bg(move || {
+                if disabled.get() {
+                    AdaptiveColor::TRANSPARENT
+                } else if checked() {
+                    t.accent()
+                } else {
+                    t.background()
+                }
+            }),
+    )
+    .child(
+        view()
+            .relative()
+            .w(px(SWITCH_CAVITY_W))
+            .h(px(SWITCH_CAVITY_H))
+            .child(thumb),
+    );
+
+    let toggle = view()
+        .role(AccessibilityRole::Switch)
         .disabled(move || disabled.get())
-        .accessibility_label(move || {
+        .optional_label(move || {
             fallback_label().or_else(|| Some(props.label.get()).filter(|s| !s.is_empty()))
         })
-        .accessibility_described_by(move || field_cx.and_then(|f| f.described_by.get()))
-        .on_change(move |next: &bool| {
-            state.set(*next);
-            cx.emit(CheckedEvent::Change(*next));
+        .accessibility_described_by_target(move || field_cx.and_then(|f| f.described_by.get()))
+        .accessibility_state(move || AccessibilityState {
+            checked: Some(if checked() {
+                Checked::True
+            } else {
+                Checked::False
+            }),
+            ..AccessibilityState::default()
         })
-        .flex_row_reverse()
+        .on_press(move || {
+            if !untracked(|| disabled.get()) {
+                let next = !state.get_untracked();
+                state.set(next);
+                cx.emit(CheckedEvent::Change(next));
+            }
+        })
+        .flex_row()
         .items_center()
         .justify_between()
+        .style_when(move || !props.show_state_label.get(), |s| s.justify_end())
         .w_full()
-        .max_w(px(320.0))
         .min_h(px(tokens::TOUCH_TARGET))
         .gap(px(tokens::SPACE_3))
         .cursor(Cursor::Pointer)
-        .track_style(move |s| {
-            motion::transition_colors(
-                s.relative()
-                    .w(px(SWITCH_TRACK_W))
-                    .h(px(SWITCH_TRACK_H))
-                    .flex_shrink_0()
-                    .justify_center()
-                    .rounded(px(tokens::RADIUS))
-                    .border(px(tokens::BORDER))
-                    .border_color(move || {
-                        if disabled.get() {
-                            t.disabled()
-                        } else {
-                            t.control_border()
-                        }
-                    })
-                    .p(px(2.0))
-                    .bg(move || {
-                        if disabled.get() {
-                            AdaptiveColor::TRANSPARENT
-                        } else if checked() {
-                            t.accent()
-                        } else {
-                            t.background()
-                        }
-                    }),
-            )
-        })
-        .thumb_style(move |s| {
-            motion::transition_all(
-                s.absolute()
-                    .top(px(-tokens::BORDER))
-                    .left(px(-tokens::BORDER))
-                    .w(px(SWITCH_THUMB_W))
-                    .h(px(SWITCH_THUMB_H))
-                    .rounded(px(tokens::RADIUS))
-                    .border(px(tokens::BORDER))
-                    .border_color(move || {
-                        if disabled.get() {
-                            t.disabled()
-                        } else {
-                            t.background()
-                        }
-                    })
-                    .bg(move || {
-                        if disabled.get() {
-                            t.disabled()
-                        } else {
-                            t.contrast_bg()
-                        }
-                    })
-                    .translate_x(move || px(if checked() { SWITCH_TRAVEL } else { 0.0 })),
-            )
-        })
+        .style_when(move || disabled.get(), |s| s.cursor(Cursor::Default))
         .child(when(props.show_state_label, move || {
             text(move || {
                 if checked() {
@@ -361,11 +398,12 @@ pub fn Switch(props: SwitchProps, cx: Scope<CheckedEvent>) -> impl IntoElement {
                     t.foreground()
                 }
             })
-        }));
+        }))
+        .child(track);
 
     view()
         .w_full()
-        .max_w(px(320.0))
+        .max_w(relative(1.0))
         .flex_col()
         .gap(px(tokens::SPACE_1))
         .child(when(
@@ -701,10 +739,12 @@ pub fn Slider(props: SliderProps, cx: Scope<SliderEvent>) -> impl IntoElement {
     let value = computed(move || props.value.get().unwrap_or_else(|| own.get()));
     let fallback_label = spoken_label(props.accessibility_label);
 
+    let has_label = move || !props.label.get().is_empty();
+    let has_header = move || has_label() || props.show_value.get();
+
     let slider_el = base_slider()
         .flex_row()
         .items_center()
-        .gap(px(tokens::SPACE_3))
         .w_full()
         .value(move || Some(value.get()))
         .min(props.min)
@@ -729,7 +769,7 @@ pub fn Slider(props: SliderProps, cx: Scope<SliderEvent>) -> impl IntoElement {
             s.flex_1()
                 .h(px(tokens::TOUCH_TARGET))
                 .justify_center()
-                .px(px(SLIDER_THUMB_W / 2.0))
+                .px(px(0.0))
         })
         .indicator_style(move |s| {
             s.h(px(SLIDER_RAIL_H))
@@ -751,42 +791,50 @@ pub fn Slider(props: SliderProps, cx: Scope<SliderEvent>) -> impl IntoElement {
                 .border(px(tokens::BORDER))
                 .border_color(move || t.background())
                 .opacity(if disabled.get() { 0.4_f32 } else { 1.0_f32 })
-        })
-        .child(when(props.show_value, move || {
-            text(move || slider_value_text(value.get()))
-                .min_w(px(48.0))
-                .text_right()
-                .tabular_nums()
-                .text_size(px(tokens::TYPE_BODY))
-                .text_color(move || {
-                    if disabled.get() {
-                        t.disabled()
-                    } else {
-                        t.foreground()
-                    }
-                })
-        }));
+        });
 
     view()
         .w_full()
-        .max_w(px(320.0))
+        .max_w(relative(1.0))
         .flex_col()
         .gap(px(tokens::SPACE_1))
-        .child(when(
-            move || !props.label.get().is_empty(),
-            move || {
-                text(move || props.label.get())
-                    .font_family(tokens::font_body())
-                    .text_size(px(tokens::TYPE_BODY))
-                    .text_color(move || {
-                        if disabled.get() {
-                            t.disabled()
-                        } else {
-                            t.subtle()
-                        }
-                    })
-            },
-        ))
+        .child(when(has_header, move || {
+            view()
+                .w_full()
+                .flex_row()
+                .items_center()
+                .justify_between()
+                .style_when(move || !has_label(), |s| s.justify_end())
+                .gap(px(tokens::SPACE_2))
+                .child(when(has_label, move || {
+                    text(move || props.label.get())
+                        .flex_1()
+                        .min_w(px(0.0))
+                        .font_family(tokens::font_body())
+                        .text_size(px(tokens::TYPE_BODY))
+                        .text_color(move || {
+                            if disabled.get() {
+                                t.disabled()
+                            } else {
+                                t.subtle()
+                            }
+                        })
+                }))
+                .child(when(props.show_value, move || {
+                    text(move || slider_value_text(value.get()))
+                        .text_right()
+                        .tabular_nums()
+                        .font_family(tokens::font_body())
+                        .text_size(px(tokens::TYPE_BODY))
+                        .text_color(move || {
+                            if disabled.get() {
+                                t.disabled()
+                            } else {
+                                t.foreground()
+                            }
+                        })
+                }))
+        }))
         .child(slider_el)
 }
 
@@ -923,7 +971,7 @@ pub fn Rating(props: RatingProps, cx: Scope<RatingEvent>) -> impl IntoElement {
                             .label(format!("{idx} of {count} stars"))
                             .min_w(px(sz + 8.0))
                             .min_h(px(tokens::TOUCH_TARGET))
-                            .items_center()
+                            .items_start()
                             .justify_center()
                             .cursor(if interactive() {
                                 Cursor::Pointer
@@ -1191,4 +1239,146 @@ pub(crate) fn register(registry: &mut Registry) {
         .register::<Slider>()
         .register::<Rating>()
         .register::<ColorPicker>();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use nsh_core::Size as Viewport;
+    use nsh_engine::EngineConfig;
+    use nsh_testing::Headless;
+
+    #[component]
+    fn AlignmentHarness() -> impl IntoElement {
+        crate::init();
+        view()
+            .w_full()
+            .h_full()
+            .px(px(tokens::SPACE_6))
+            .flex_col()
+            .gap(px(tokens::SPACE_3))
+            .child(
+                switch()
+                    .test_id("sw")
+                    .label("Wi-Fi")
+                    .default_checked(false),
+            )
+            .child(
+                slider()
+                    .test_id("sl")
+                    .label("Volume")
+                    .default_value(42.0)
+                    .show_value(true),
+            )
+            .child(
+                view()
+                    .w_full()
+                    .flex_col()
+                    .child(text("Rating").test_id("rt-label"))
+                    .child(rating().test_id("rt").default_value(3.0)),
+            )
+    }
+
+    #[test]
+    fn switch_slider_rating_fill_phone_width_and_align_left_edge() {
+        let mut config = EngineConfig {
+            viewport: Viewport::new(px(412.0), px(800.0)),
+            clock: nsh_engine::Clock::manual(std::time::SystemTime::now()),
+            ..EngineConfig::new(nsh_testing::windowed_root::<AlignmentHarness>())
+        };
+        config.environment.os = nsh_core::platform::Os::Linux;
+        let mut app = Headless::start(config).unwrap();
+        app.first_render().unwrap();
+
+        let expected_w = 412.0 - tokens::SPACE_6 * 2.0; // 364.0
+
+        let sw_b = app.screen().layout("id:sw").unwrap().unwrap().bounds;
+        assert!(
+            (sw_b.size.width.0 - expected_w).abs() < 0.5,
+            "Switch width should fill {expected_w}, got {}",
+            sw_b.size.width.0
+        );
+        assert!(
+            (sw_b.origin.x.0 - tokens::SPACE_6).abs() < 0.5,
+            "Switch left edge should align at 24pt, got {}",
+            sw_b.origin.x.0
+        );
+
+        let nodes = app.screen().layout_nodes();
+        let track_node = nodes
+            .iter()
+            .find(|n| (n.bounds.size.width.0 - 76.0).abs() < 0.5 && (n.bounds.size.height.0 - 30.0).abs() < 0.5)
+            .expect("Switch 76x30 track missing");
+        let cavity_node = nodes
+            .iter()
+            .find(|n| {
+                n.parent == track_node.id
+                    && (n.bounds.size.width.0 - 72.0).abs() < 0.5
+                    && (n.bounds.size.height.0 - 26.0).abs() < 0.5
+            })
+            .expect("Switch 72x26 cavity missing");
+        let thumb_node = nodes
+            .iter()
+            .find(|n| {
+                n.parent == cavity_node.id
+                    && (n.bounds.size.width.0 - 14.0).abs() < 0.5
+                    && (n.bounds.size.height.0 - 26.0).abs() < 0.5
+            })
+            .expect("Switch 14x26 thumb missing");
+        assert!(
+            (thumb_node.bounds.origin.x.0 - (track_node.bounds.origin.x.0 + tokens::BORDER)).abs()
+                < 0.5,
+            "Thumb layout left {} should be track.x + 2 ({})",
+            thumb_node.bounds.origin.x.0,
+            track_node.bounds.origin.x.0 + tokens::BORDER
+        );
+        assert!(
+            (thumb_node.bounds.origin.y.0 - (track_node.bounds.origin.y.0 + tokens::BORDER)).abs()
+                < 0.5,
+            "Thumb layout top {} should be track.y + 2 ({})",
+            thumb_node.bounds.origin.y.0,
+            track_node.bounds.origin.y.0 + tokens::BORDER
+        );
+
+        // Toggle switch on and verify state updates cleanly.
+        app.press("role:switch[Wi-Fi]").unwrap();
+        app.wait_for("text:On").unwrap();
+
+        let sl_b = app.screen().layout("id:sl").unwrap().unwrap().bounds;
+        assert!(
+            (sl_b.size.width.0 - expected_w).abs() < 0.5,
+            "Slider width should fill {expected_w}, got {}",
+            sl_b.size.width.0
+        );
+        let sl_lbl_b = app.screen().layout("text:Volume").unwrap().unwrap().bounds;
+        let sl_val_b = app.screen().layout("text:42").unwrap().unwrap().bounds;
+        assert!(
+            (sl_lbl_b.origin.x.0 - tokens::SPACE_6).abs() < 0.5,
+            "Slider label left edge {} != 24.0",
+            sl_lbl_b.origin.x.0
+        );
+        assert!(
+            (sl_val_b.origin.y.0 - sl_lbl_b.origin.y.0).abs() < 4.0,
+            "Slider value readout should sit on the title row"
+        );
+        assert!(
+            (sl_val_b.origin.x.0 + sl_val_b.size.width.0 - (tokens::SPACE_6 + expected_w)).abs()
+                < 1.5,
+            "Slider value readout right edge should align with container right"
+        );
+
+        let rt_lbl_b = app.screen().layout("id:rt-label").unwrap().unwrap().bounds;
+        let star1_b = app
+            .screen()
+            .layout("label:1 of 5 stars")
+            .unwrap()
+            .unwrap()
+            .bounds;
+        assert!(
+            (star1_b.origin.x.0 - rt_lbl_b.origin.x.0).abs() < 0.5,
+            "Rating first star container left {} != label left {}",
+            star1_b.origin.x.0,
+            rt_lbl_b.origin.x.0
+        );
+    }
 }

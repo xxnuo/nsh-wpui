@@ -248,7 +248,6 @@ fn contact_row(
             .w_full()
             .min_h(px(56.0))
             .py(px(tokens::SPACE_2))
-            .px(px(tokens::SPACE_2))
             .flex_row()
             .items_center()
             .gap(px(tokens::SPACE_3))
@@ -356,6 +355,7 @@ pub fn PeopleApp(props: PeopleAppProps, cx: Scope<PeopleAppEvent>) -> impl IntoE
                     .flex_col()
                     .child(
                         view()
+                            .w_full()
                             .px(px(tokens::SPACE_6))
                             .pt(px(tokens::SPACE_6))
                             .pb(px(tokens::SPACE_3))
@@ -376,9 +376,11 @@ pub fn PeopleApp(props: PeopleAppProps, cx: Scope<PeopleAppEvent>) -> impl IntoE
                         scroll()
                             .flex_1()
                             .min_h(px(0.0))
+                            .w_full()
                             .px(px(tokens::SPACE_6))
                             .child(
                                 view()
+                                    .w_full()
                                     .flex_col()
                                     .gap(px(tokens::SPACE_3))
                                     .py(px(tokens::SPACE_2))
@@ -514,6 +516,7 @@ pub fn PeopleApp(props: PeopleAppProps, cx: Scope<PeopleAppEvent>) -> impl IntoE
                             .px(px(tokens::SPACE_6))
                             .child(
                                 view()
+                                    .w_full()
                                     .flex_col()
                                     .gap(px(tokens::SPACE_4))
                                     .py(px(tokens::SPACE_6))

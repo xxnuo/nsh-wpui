@@ -8,6 +8,7 @@ use std::{
     cell::{Cell, RefCell},
     collections::HashMap,
     rc::Rc,
+    time::Duration,
 };
 
 use nsh_core::{
@@ -22,8 +23,10 @@ use crate::{
     foundation::{
         icons::{IconName, icon},
         motion::{
-            SlideDirection, continuum_in, loops_paused, play_motion, press_tilt, slide_in,
-            swivel_in, tile_tilt, timing_normal, transition_colors, wp_ease_out,
+            SlideDirection, VelocityTracker, WpPresence, continuum_in, loops_paused,
+            norm_from_point, play_motion, press_tilt, slide_in, swivel_in, swivel_out, tile_tilt,
+            transition_colors, trigger_wp_layout_spring, wp_ease_out, wp_perspective_stage,
+            wp_spring_gesture, wp_spring_snappy,
         },
         typography::{self, FONT_DISPLAY},
     },
@@ -295,6 +298,8 @@ pub fn StatusBar(props: StatusBarProps, cx: Scope<StatusBarEvent>) -> impl IntoE
         .child(progress_strip)
         .child(
             view()
+                .flex_1()
+                .min_w(px(0.0))
                 .flex_row()
                 .items_center()
                 .gap(px(tokens::SPACE_2))
@@ -334,6 +339,7 @@ pub fn StatusBar(props: StatusBarProps, cx: Scope<StatusBarEvent>) -> impl IntoE
                 .child(dynamic(move || {
                     props.progress_text.get().map(|status| {
                         typography::caption(text(status))
+                            .number_of_lines(1)
                             .text_color(move || t.accent())
                             .into_element()
                     })
@@ -342,6 +348,7 @@ pub fn StatusBar(props: StatusBarProps, cx: Scope<StatusBarEvent>) -> impl IntoE
         )
         .child(
             view()
+                .flex_shrink_0()
                 .flex_row()
                 .items_center()
                 .gap(px(tokens::SPACE_2))
@@ -412,6 +419,7 @@ pub fn StatusBar(props: StatusBarProps, cx: Scope<StatusBarEvent>) -> impl IntoE
                                 format!("{}%", props.battery.get().min(100))
                             }))
                             .tabular_nums()
+                            .number_of_lines(1)
                             .text_color(move || t.subtle()),
                         ),
                 )
@@ -421,6 +429,7 @@ pub fn StatusBar(props: StatusBarProps, cx: Scope<StatusBarEvent>) -> impl IntoE
                     }))
                     .font_weight(FontWeight::SEMIBOLD)
                     .tabular_nums()
+                    .number_of_lines(1)
                     .text_color(move || t.foreground()),
                 ),
         )
@@ -563,11 +572,14 @@ pub fn Page(props: PageProps, _cx: Scope<NoEvent>) -> impl IntoElement {
 struct PanoramaContext {
     sections: Signal<Vec<SharedString>>,
     active: Memo<u32>,
-    pan_dx: Signal<f32>,
-    section_width: Signal<f32>,
+    section_width: Memo<f32>,
+    pan_dx: AnimatedValue,
+    drag_dir: Signal<i8>,
     preserve_case: Prop<bool>,
     select: Rc<dyn Fn(u32)>,
 }
+
+const PANORAMA_SECTION_GAP: f32 = tokens::SPACE_3;
 
 /// Props of [`Panorama`].
 #[derive(Debug, Clone, PartialEq, Props)]
@@ -598,17 +610,32 @@ pub enum PanoramaEvent {
 
 /// Windows Phone magazine-style hub featuring an oversized `72pt` Light hero title,
 /// 3-layer differential rate parallax (`backdrop` `0.18x`, `title` `0.42x`, `sections` `1.0x`),
-/// and seamless wrap-around looping across [`PanoramaSection`]s.
+/// and seamless cyclic 60fps gesture-velocity spring snapping across [`PanoramaSection`]s.
 #[component]
 pub fn Panorama(props: PanoramaProps, cx: Scope<PanoramaEvent>) -> impl IntoElement {
     let t = scoped_theme();
     let own_active = signal(props.default_active.get_untracked());
     let active = computed(move || props.active.get().unwrap_or_else(|| own_active.get()));
     let sections = signal(Vec::<SharedString>::new());
-    let pan_dx = signal(0.0_f32);
-    let section_width = signal(312.0_f32);
-    let mouse_start_x = signal(None::<f32>);
-    let touch_start_x = signal(None::<f32>);
+    let vw = signal(360.0_f32);
+    let section_width = computed(move || (vw.get() - 48.0).clamp(260.0, 380.0));
+
+    let init_idx = active.get_untracked();
+    let init_sw = (360.0_f32 - 48.0).clamp(260.0, 380.0);
+    let pan_dx = animated_value(0.0);
+    let parallax_x = animated_value(-(init_idx as f32) * (init_sw + PANORAMA_SECTION_GAP));
+    let drag_dir = signal(0_i8);
+    let pan_gen = signal(0_u64);
+    let virtual_idx = Rc::new(Cell::new(init_idx as isize));
+
+    let tracker = VelocityTracker::new();
+    let time_origin = nsh_core::time::now();
+    let now_ms = move || (nsh_core::time::now() - time_origin).as_secs_f64() * 1000.0;
+
+    let mouse_drag = signal(None::<(f32, f32, bool)>);
+    let touch_drag = signal(None::<(f32, f32, bool)>);
+    let is_dragging = Rc::new(Cell::new(false));
+    let gesture_target_idx = Rc::new(Cell::new(None::<u32>));
 
     let select: Rc<dyn Fn(u32)> = Rc::new(move |idx: u32| {
         let count = sections.with_untracked(|s| s.len() as u32);
@@ -622,44 +649,146 @@ pub fn Panorama(props: PanoramaProps, cx: Scope<PanoramaEvent>) -> impl IntoElem
     provide_context(PanoramaContext {
         sections,
         active,
-        pan_dx,
         section_width,
+        pan_dx,
+        drag_dir,
         preserve_case: props.preserve_case,
         select: select.clone(),
     });
 
-    let step = move || section_width.get().max(220.0) + tokens::SPACE_6;
-    let parallax_progress = move || (active.get() as f32) * step() - pan_dx.get();
+    let prev_idx = signal(init_idx);
+    let prev_sw = signal(init_sw);
+    let eff_dragging = is_dragging.clone();
+    let eff_gesture_idx = gesture_target_idx.clone();
+    let eff_vidx = virtual_idx.clone();
+    effect(move || {
+        let cur = active.get();
+        let sw = section_width.get();
+        let count = sections.with(|s| s.len() as u32);
+        let clamped = if count > 0 { cur % count } else { 0 };
+        let old_idx = prev_idx.get_untracked();
+        let old_sw = prev_sw.get_untracked();
+        prev_idx.set(clamped);
+        prev_sw.set(sw);
 
-    let title_offset = move || {
-        if reduce_motion() {
-            px(0.0)
-        } else {
-            px(-(parallax_progress() * 0.42))
-        }
-    };
-    let backdrop_offset = move || {
-        if reduce_motion() {
-            px(0.0)
-        } else {
-            px(-(parallax_progress() * 0.18))
-        }
-    };
-
-    let finish_drag = Rc::new(move || {
-        let dx = pan_dx.get_untracked();
-        pan_dx.set(0.0);
-        let count = sections.with_untracked(|s| s.len() as u32);
-        if count <= 1 {
+        if eff_dragging.get() {
             return;
         }
-        let cur = active.get_untracked() % count;
-        if dx <= -56.0 {
-            select((cur + 1) % count);
-        } else if dx >= 56.0 {
-            select((cur + count - 1) % count);
+        let step = sw + PANORAMA_SECTION_GAP;
+        if (sw - old_sw).abs() > 0.5 {
+            pan_dx.set(0.0);
+            parallax_x.set(-(eff_vidx.get() as f32) * step);
+            return;
+        }
+        if clamped != old_idx {
+            if eff_gesture_idx.take() == Some(clamped) {
+                return;
+            }
+            let n = count.max(1) as isize;
+            let mut d = (clamped as isize - old_idx as isize).rem_euclid(n);
+            if n > 2 && d > n / 2 {
+                d -= n;
+            }
+            let next_v = eff_vidx.get() + d;
+            eff_vidx.set(next_v);
+            let par_target = -(next_v as f32) * step;
+            if reduce_motion() {
+                pan_dx.set(0.0);
+                parallax_x.set(par_target);
+            } else {
+                pan_dx.set((d as f32) * step);
+                let _ = pan_dx.spring(0.0, wp_spring_snappy());
+                let _ = parallax_x.spring(par_target, wp_spring_snappy());
+            }
         }
     });
+
+    let finish_drag = {
+        let is_dragging = is_dragging.clone();
+        let gesture_target_idx = gesture_target_idx.clone();
+        let virtual_idx = virtual_idx.clone();
+        Rc::new(move |dx: f32, vx: f32, engaged: bool| {
+            is_dragging.set(false);
+            let count = sections.with_untracked(|s| s.len() as u32);
+            let sw = section_width.get_untracked();
+            let step = sw + PANORAMA_SECTION_GAP;
+            let par_base = -(virtual_idx.get() as f32) * step;
+            if count <= 1 {
+                drag_dir.set(0);
+                if reduce_motion() {
+                    pan_dx.set(0.0);
+                    parallax_x.set(par_base);
+                } else {
+                    let _ = pan_dx.spring(0.0, wp_spring_gesture(vx));
+                    let _ = parallax_x.spring(par_base, wp_spring_gesture(vx));
+                }
+                return;
+            }
+            let cur = active.get_untracked() % count;
+            let threshold = sw * 0.22;
+            let advance_left = engaged && (dx <= -threshold || vx <= -320.0);
+            let advance_right = engaged && (dx >= threshold || vx >= 320.0);
+
+            if advance_left || advance_right {
+                let (next, v_delta, comp) = if advance_left {
+                    ((cur + 1) % count, 1_isize, step)
+                } else {
+                    ((cur + count - 1) % count, -1_isize, -step)
+                };
+                let next_v = virtual_idx.get() + v_delta;
+                virtual_idx.set(next_v);
+                let par_target = -(next_v as f32) * step;
+                gesture_target_idx.set(Some(next));
+                select(next);
+
+                if reduce_motion() {
+                    drag_dir.set(0);
+                    pan_dx.set(0.0);
+                    parallax_x.set(par_target);
+                } else {
+                    pan_dx.set(dx + comp);
+                    let g = pan_gen.with_untracked(|v| v.wrapping_add(1));
+                    pan_gen.set(g);
+                    let end = pan_dx.spring(0.0, wp_spring_gesture(vx));
+                    let _ = parallax_x.spring(par_target, wp_spring_gesture(vx));
+                    spawn(async move {
+                        let _ = end.await;
+                        if pan_gen.try_get() == Some(g) {
+                            drag_dir.set(0);
+                        }
+                    });
+                    set_timeout(Duration::from_millis(420), move || {
+                        if pan_gen.try_get() == Some(g) {
+                            drag_dir.set(0);
+                        }
+                    });
+                }
+            } else {
+                drag_dir.set(0);
+                if reduce_motion() {
+                    pan_dx.set(0.0);
+                    parallax_x.set(par_base);
+                } else {
+                    let _ = pan_dx.spring(0.0, wp_spring_gesture(vx));
+                    let _ = parallax_x.spring(par_base, wp_spring_gesture(vx));
+                }
+            }
+        })
+    };
+
+    let title_factor = if reduce_motion() { 0.0 } else { 0.42 };
+    let backdrop_factor = if reduce_motion() { 0.0 } else { 0.18 };
+    let title_parallax = parallax_x.mul(title_factor);
+    let backdrop_parallax = parallax_x.mul(backdrop_factor);
+
+    let tracker_md = tracker.clone();
+    let tracker_mm = tracker.clone();
+    let tracker_mu = tracker.clone();
+    let tracker_t = tracker;
+    let is_dragging_mm = is_dragging.clone();
+    let is_dragging_t = is_dragging;
+    let vidx_mm = virtual_idx.clone();
+    let vidx_t = virtual_idx;
     let finish_mouse = finish_drag.clone();
     let finish_touch = finish_drag;
 
@@ -671,59 +800,106 @@ pub fn Panorama(props: PanoramaProps, cx: Scope<PanoramaEvent>) -> impl IntoElem
         .overflow_hidden()
         .bg(move || t.background())
         .text_color(move || t.foreground())
-        .on_press_down(move |ev: &PressEvent| {
-            mouse_start_x.set(Some(ev.page_position.x.0));
-        })
-        .on_mouse_move(move |ev: &MouseEvent| {
-            if let Some(sx) = mouse_start_x.get_untracked() {
-                let dx = ev.page_position.x.0 - sx;
-                if dx.abs() > 6.0 || pan_dx.get_untracked().abs() > 0.0 {
-                    pan_dx.set(dx);
-                }
+        .on_layout(move |b: &Bounds<Points>| {
+            let w = b.size.width.0;
+            if w > 40.0 && (w - vw.get_untracked()).abs() > 0.5 {
+                vw.set(w);
             }
         })
-        .on_press_up(move |_: &PressEvent| {
-            if mouse_start_x.get_untracked().is_some() {
-                mouse_start_x.set(None);
-                finish_mouse();
+        .on_press_down(move |ev: &PressEvent| {
+            let x = ev.page_position.x.0;
+            let y = ev.page_position.y.0;
+            tracker_md.reset();
+            tracker_md.push(x, y, now_ms());
+            mouse_drag.set(Some((x, y, false)));
+        })
+        .on_mouse_move(move |ev: &MouseEvent| {
+            let Some((sx, sy, mut engaged)) = mouse_drag.get_untracked() else {
+                return;
+            };
+            let x = ev.page_position.x.0;
+            let y = ev.page_position.y.0;
+            tracker_mm.push(x, y, now_ms());
+            let dx = x - sx;
+            let dy = y - sy;
+            if !engaged && dx.abs() > 8.0 && dx.abs() > dy.abs() * 1.15 {
+                engaged = true;
+                is_dragging_mm.set(true);
+                mouse_drag.set(Some((sx, sy, true)));
+            }
+            if engaged && !reduce_motion() {
+                let count = sections.with_untracked(|s| s.len());
+                let vis_dx = if count <= 1 { dx * 0.35 } else { dx };
+                drag_dir.set(if dx > 0.0 { 1 } else if dx < 0.0 { -1 } else { 0 });
+                pan_dx.set(vis_dx);
+                let step = section_width.get_untracked() + PANORAMA_SECTION_GAP;
+                let par_base = -(vidx_mm.get() as f32) * step;
+                parallax_x.set(par_base + vis_dx);
+            }
+        })
+        .on_press_up(move |ev: &PressEvent| {
+            if let Some((sx, _, engaged)) = mouse_drag.get_untracked() {
+                mouse_drag.set(None);
+                let (vx, _) = tracker_mu.velocity();
+                let dx = ev.page_position.x.0 - sx;
+                finish_mouse(dx, vx, engaged);
             }
         })
         .on_touch(move |ev: &TouchEvent| {
             let Some(pt) = ev.points.first() else {
                 return;
             };
+            let px_x = f32::from(pt.page.x);
+            let px_y = f32::from(pt.page.y);
             match ev.phase {
                 TouchPhase::Start => {
-                    touch_start_x.set(Some(f32::from(pt.page.x)));
+                    tracker_t.reset();
+                    tracker_t.push(px_x, px_y, ev.timestamp);
+                    touch_drag.set(Some((px_x, px_y, false)));
                 }
                 TouchPhase::Move => {
-                    if let Some(sx) = touch_start_x.get_untracked() {
-                        let dx = f32::from(pt.page.x) - sx;
-                        if dx.abs() > 6.0 || pan_dx.get_untracked().abs() > 0.0 {
-                            pan_dx.set(dx);
+                    if let Some((sx, sy, mut engaged)) = touch_drag.get_untracked() {
+                        tracker_t.push(px_x, px_y, ev.timestamp);
+                        let dx = px_x - sx;
+                        let dy = px_y - sy;
+                        if !engaged && dx.abs() > 8.0 && dx.abs() > dy.abs() * 1.15 {
+                            engaged = true;
+                            is_dragging_t.set(true);
+                            touch_drag.set(Some((sx, sy, true)));
+                        }
+                        if engaged && !reduce_motion() {
+                            let count = sections.with_untracked(|s| s.len());
+                            let vis_dx = if count <= 1 { dx * 0.35 } else { dx };
+                            drag_dir.set(if dx > 0.0 { 1 } else if dx < 0.0 { -1 } else { 0 });
+                            pan_dx.set(vis_dx);
+                            let step = section_width.get_untracked() + PANORAMA_SECTION_GAP;
+                            let par_base = -(vidx_t.get() as f32) * step;
+                            parallax_x.set(par_base + vis_dx);
                         }
                     }
                 }
                 TouchPhase::End | TouchPhase::Cancel => {
-                    if touch_start_x.get_untracked().is_some() {
-                        touch_start_x.set(None);
-                        finish_touch();
+                    if let Some((sx, _, engaged)) = touch_drag.get_untracked() {
+                        touch_drag.set(None);
+                        let (vx, _) = tracker_t.velocity();
+                        let dx = px_x - sx;
+                        finish_touch(dx, vx, engaged);
                     }
                 }
             }
         })
         .child(dynamic(move || {
             props.backdrop.get().map(|slot| {
-                timing_normal(
-                    view()
-                        .absolute()
-                        .inset_0()
-                        .opacity(0.28)
-                        .translate_x(backdrop_offset)
-                        .transition_transform(),
-                )
-                .slot(Some(slot), |s| s)
-                .into_element()
+                view()
+                    .absolute()
+                    .top_0()
+                    .bottom_0()
+                    .left(px(-320.0))
+                    .right(px(-320.0))
+                    .opacity(0.28)
+                    .bind_translate_x(&backdrop_parallax)
+                    .slot(Some(slot), |s| s)
+                    .into_element()
             })
         }))
         .child(
@@ -735,25 +911,22 @@ pub fn Panorama(props: PanoramaProps, cx: Scope<PanoramaEvent>) -> impl IntoElem
                 .flex_col()
                 .pt(px(tokens::SPACE_4))
                 .child(
-                    timing_normal(
-                        view()
-                            .px(px(tokens::SPACE_6))
-                            .pb(px(tokens::SPACE_2))
-                            .translate_x(title_offset)
-                            .transition_transform(),
-                    )
-                    .child(
-                        typography::panorama_title(text(move || {
-                            let raw = props.title.get();
-                            if props.preserve_case.get() {
-                                raw
-                            } else {
-                                raw.to_lowercase().into()
-                            }
-                        }))
-                        .text_color(move || t.foreground())
-                        .number_of_lines(1),
-                    ),
+                    view()
+                        .px(px(tokens::SPACE_6))
+                        .pb(px(tokens::SPACE_2))
+                        .bind_translate_x(&title_parallax)
+                        .child(
+                            typography::panorama_title(text(move || {
+                                let raw = props.title.get();
+                                if props.preserve_case.get() {
+                                    raw
+                                } else {
+                                    raw.to_lowercase().into()
+                                }
+                            }))
+                            .text_color(move || t.foreground())
+                            .number_of_lines(1),
+                        ),
                 )
                 .child(
                     scroll()
@@ -780,7 +953,7 @@ pub struct PanoramaSectionProps {
     pub header: Prop<SharedString>,
     /// Preserves original casing (inherits [`Panorama`] setting when omitted).
     pub preserve_case: Prop<Option<bool>>,
-    /// Explicit section width in points (defaults to `312pt` so the next section peeks in).
+    /// Explicit section width in points when used standalone outside [`Panorama`] (defaults to `312pt`).
     #[prop(default = 312.0)]
     pub width: Prop<f32>,
     /// Content inside the section.
@@ -796,9 +969,6 @@ pub fn PanoramaSection(props: PanoramaSectionProps, _cx: Scope<NoEvent>) -> impl
         let idx = ctx.sections.with_untracked(|s| s.len() as u32);
         let h = props.header.get_untracked();
         ctx.sections.update(|s| s.push(h));
-        if idx == 0 {
-            ctx.section_width.set(props.width.get_untracked().max(220.0));
-        }
         idx
     } else {
         0
@@ -813,10 +983,17 @@ pub fn PanoramaSection(props: PanoramaSectionProps, _cx: Scope<NoEvent>) -> impl
     };
     let ctx_sel = ctx.clone();
     let ctx_active = ctx.clone();
+    let ctx_w = ctx.clone();
     let ctx_pos = ctx;
 
     let inner = view()
-        .w(move || px(props.width.get().max(220.0)))
+        .w(move || {
+            if let Some(c) = &ctx_w {
+                px(c.section_width.get())
+            } else {
+                px(props.width.get().max(220.0))
+            }
+        })
         .h_full()
         .flex_shrink_0()
         .flex_col()
@@ -858,30 +1035,28 @@ pub fn PanoramaSection(props: PanoramaSectionProps, _cx: Scope<NoEvent>) -> impl
         );
 
     if let Some(ctx) = ctx_pos {
-        let section_x = move || {
+        let pan_dx = ctx.pan_dx;
+        let section_left = move || {
             let n = ctx.sections.with(|s| s.len().max(1)) as isize;
             let active = (ctx.active.get() as isize).rem_euclid(n);
             let idx = index as isize;
-            let dx = ctx.pan_dx.get();
-            let step = props.width.get().max(220.0) + tokens::SPACE_6;
+            let dir = ctx.drag_dir.get();
             let mut diff = (idx - active).rem_euclid(n);
-            if n == 2 && diff == 1 && dx > 0.0 {
+            if n == 2 && diff == 1 && dir > 0 {
                 diff = -1;
             } else if n > 2 && diff > n / 2 {
                 diff -= n;
             }
-            px(tokens::SPACE_6 + (diff as f32) * step + dx)
+            let step = ctx.section_width.get() + PANORAMA_SECTION_GAP;
+            px(tokens::SPACE_6 + (diff as f32) * step)
         };
-        timing_normal(
-            inner
-                .absolute()
-                .top_0()
-                .bottom_0()
-                .left_0()
-                .translate_x(section_x)
-                .transition_transform(),
-        )
-        .into_element()
+        inner
+            .absolute()
+            .top_0()
+            .bottom_0()
+            .left(section_left)
+            .bind_translate_x(&pan_dx)
+            .into_element()
     } else {
         inner.into_element()
     }
@@ -987,6 +1162,7 @@ struct PivotContext {
     entries: Signal<Vec<PivotEntry>>,
     active: Memo<Option<SharedString>>,
     direction: Signal<SlideDirection>,
+    via_swipe: Rc<Cell<bool>>,
 }
 
 /// Props of [`Pivot`].
@@ -1022,6 +1198,12 @@ pub fn Pivot(props: PivotProps, cx: Scope<PivotEvent>) -> impl IntoElement {
     let own_active = signal(props.default_active.get_untracked());
     let entries = signal(Vec::<PivotEntry>::new());
     let direction = signal(SlideDirection::Right);
+    let via_swipe = Rc::new(Cell::new(false));
+    let vw = signal(360.0_f32);
+    let drag_x = animated_value(0.0);
+    let tracker = VelocityTracker::new();
+    let time_origin = nsh_core::time::now();
+    let now_ms = move || (nsh_core::time::now() - time_origin).as_secs_f64() * 1000.0;
 
     let active = computed(move || {
         props.active.get().or_else(|| own_active.get()).or_else(|| {
@@ -1033,46 +1215,53 @@ pub fn Pivot(props: PivotProps, cx: Scope<PivotEvent>) -> impl IntoElement {
         })
     });
 
-    let select_with_dir = Rc::new(move |next: SharedString, explicit_dir: Option<SlideDirection>| {
-        let current = untracked(|| active.get());
-        if current.as_ref() == Some(&next) {
-            return;
-        }
-        let dir = explicit_dir.unwrap_or_else(|| {
-            entries.with_untracked(|list| {
-                let n = list.len();
-                let cur_i = current
-                    .as_ref()
-                    .and_then(|c| list.iter().position(|e| e.value == *c));
-                let next_i = list.iter().position(|e| e.value == next);
-                match (cur_i, next_i) {
-                    (Some(c), Some(nx)) if n > 1 => {
-                        let fwd = (nx + n - c) % n;
-                        if fwd <= n / 2 {
-                            SlideDirection::Right
-                        } else {
-                            SlideDirection::Left
-                        }
-                    }
-                    _ => SlideDirection::Right,
+    let select_with_dir = {
+        let via_swipe = via_swipe.clone();
+        Rc::new(
+            move |next: SharedString, explicit_dir: Option<SlideDirection>, is_swipe: bool| {
+                let current = untracked(|| active.get());
+                if current.as_ref() == Some(&next) {
+                    return;
                 }
-            })
-        });
-        direction.set(dir);
-        if props.active.get_untracked().is_none() {
-            own_active.set(Some(next.clone()));
-        }
-        cx.emit(PivotEvent::Change(next));
-    });
+                let dir = explicit_dir.unwrap_or_else(|| {
+                    entries.with_untracked(|list| {
+                        let n = list.len();
+                        let cur_i = current
+                            .as_ref()
+                            .and_then(|c| list.iter().position(|e| e.value == *c));
+                        let next_i = list.iter().position(|e| e.value == next);
+                        match (cur_i, next_i) {
+                            (Some(c), Some(nx)) if n > 1 => {
+                                let fwd = (nx + n - c) % n;
+                                if fwd <= n / 2 {
+                                    SlideDirection::Right
+                                } else {
+                                    SlideDirection::Left
+                                }
+                            }
+                            _ => SlideDirection::Right,
+                        }
+                    })
+                });
+                via_swipe.set(is_swipe);
+                trigger_wp_layout_spring();
+                direction.set(dir);
+                if props.active.get_untracked().is_none() {
+                    own_active.set(Some(next.clone()));
+                }
+                cx.emit(PivotEvent::Change(next));
+            },
+        )
+    };
 
     let select: Rc<dyn Fn(SharedString)> = {
         let select_with_dir = select_with_dir.clone();
-        Rc::new(move |next| select_with_dir(next, None))
+        Rc::new(move |next| select_with_dir(next, None, false))
     };
 
     let step_wrap = {
         let select_with_dir = select_with_dir.clone();
-        Rc::new(move |delta: isize| {
+        Rc::new(move |delta: isize| -> bool {
             let target = entries.with_untracked(|list| {
                 let enabled: Vec<&PivotEntry> = list.iter().filter(|e| !e.disabled.get()).collect();
                 let n = enabled.len();
@@ -1093,7 +1282,10 @@ pub fn Pivot(props: PivotProps, cx: Scope<PivotEvent>) -> impl IntoElement {
                 } else {
                     SlideDirection::Left
                 };
-                select_with_dir(next_val, Some(dir));
+                select_with_dir(next_val, Some(dir), true);
+                true
+            } else {
+                false
             }
         })
     };
@@ -1102,6 +1294,7 @@ pub fn Pivot(props: PivotProps, cx: Scope<PivotEvent>) -> impl IntoElement {
         entries,
         active,
         direction,
+        via_swipe: via_swipe.clone(),
     });
 
     // Circular rotated header strip anchored at 24pt left page margin.
@@ -1122,10 +1315,31 @@ pub fn Pivot(props: PivotProps, cx: Scope<PivotEvent>) -> impl IntoElement {
         rotated
     });
 
+    let header_scroll = element_ref();
+    let prev_scroll_active = signal(active.get_untracked());
+    let scroll_gen = signal(0_u64);
+    effect(move || {
+        let cur = active.get();
+        let prev = prev_scroll_active.get_untracked();
+        if cur == prev {
+            return;
+        }
+        prev_scroll_active.set(cur);
+        header_scroll.scroll_to(Point::new(px(0.0), px(0.0)), false);
+        let g = scroll_gen.with_untracked(|v| v.wrapping_add(1));
+        scroll_gen.set(g);
+        set_timeout(Duration::from_millis(32), move || {
+            if scroll_gen.try_get() == Some(g) {
+                header_scroll.scroll_to(Point::new(px(0.0), px(0.0)), false);
+            }
+        });
+    });
+
     let header_strip = scroll()
         .horizontal()
         .scrollbar(false)
         .w_full()
+        .element_ref(&header_scroll)
         .child(
             view()
                 .role(AccessibilityRole::Tablist)
@@ -1189,10 +1403,36 @@ pub fn Pivot(props: PivotProps, cx: Scope<PivotEvent>) -> impl IntoElement {
                 )),
         );
 
-    let mouse_swipe = signal(None::<(f32, f32, f32, f32)>);
-    let touch_swipe = signal(None::<(f32, f32, f32, f32)>);
-    let swipe_step_mouse = step_wrap.clone();
-    let swipe_step_touch = step_wrap;
+    let mouse_swipe = signal(None::<(f32, f32, bool)>);
+    let touch_swipe = signal(None::<(f32, f32, bool)>);
+    let finish_swipe = Rc::new(move |dx: f32, vx: f32, captured: bool| {
+        let width = vw.get_untracked().max(240.0);
+        if captured && (dx.abs() > width * 0.20 || vx.abs() > 320.0) {
+            let go_next = if dx.abs() > 4.0 { dx < 0.0 } else { vx < 0.0 };
+            let delta = if go_next { 1 } else { -1 };
+            if step_wrap(delta) {
+                if reduce_motion() {
+                    drag_x.set(0.0);
+                } else {
+                    let incoming_start = if go_next { width * 0.35 } else { -width * 0.35 };
+                    drag_x.set(incoming_start);
+                    let _ = drag_x.spring(0.0, wp_spring_gesture(vx));
+                }
+                return;
+            }
+        }
+        if reduce_motion() {
+            drag_x.set(0.0);
+        } else {
+            let _ = drag_x.spring(0.0, wp_spring_gesture(vx));
+        }
+    });
+    let finish_mouse = finish_swipe.clone();
+    let finish_touch = finish_swipe;
+    let tracker_md = tracker.clone();
+    let tracker_mm = tracker.clone();
+    let tracker_mu = tracker.clone();
+    let tracker_t = tracker;
 
     view()
         .w_full()
@@ -1201,6 +1441,12 @@ pub fn Pivot(props: PivotProps, cx: Scope<PivotEvent>) -> impl IntoElement {
         .flex_col()
         .bg(move || t.background())
         .text_color(move || t.foreground())
+        .on_layout(move |b: &Bounds<Points>| {
+            let w = b.size.width.0;
+            if w > 40.0 && (w - vw.get_untracked()).abs() > 0.5 {
+                vw.set(w);
+            }
+        })
         .child(dynamic(move || {
             props.title.get().map(|kicker_text| {
                 typography::kicker(text(kicker_text))
@@ -1217,66 +1463,77 @@ pub fn Pivot(props: PivotProps, cx: Scope<PivotEvent>) -> impl IntoElement {
                 .min_h(px(0.0))
                 .px(px(tokens::SPACE_6))
                 .pb(px(tokens::SPACE_4))
+                .bind_translate_x(&drag_x)
                 .on_press_down(move |ev: &PressEvent| {
                     let x = ev.page_position.x.0;
                     let y = ev.page_position.y.0;
-                    mouse_swipe.set(Some((x, y, x, y)));
+                    tracker_md.reset();
+                    tracker_md.push(x, y, now_ms());
+                    mouse_swipe.set(Some((x, y, false)));
                 })
                 .on_mouse_move(move |ev: &MouseEvent| {
-                    if let Some((sx, sy, _, _)) = mouse_swipe.get_untracked() {
-                        mouse_swipe.set(Some((
-                            sx,
-                            sy,
-                            ev.page_position.x.0,
-                            ev.page_position.y.0,
-                        )));
+                    if let Some((sx, sy, mut captured)) = mouse_swipe.get_untracked() {
+                        let x = ev.page_position.x.0;
+                        let y = ev.page_position.y.0;
+                        tracker_mm.push(x, y, now_ms());
+                        let dx = x - sx;
+                        let dy = y - sy;
+                        if !captured && dx.abs() > 8.0 && dx.abs() > dy.abs() {
+                            captured = true;
+                            mouse_swipe.set(Some((sx, sy, true)));
+                        }
+                        if captured && !reduce_motion() {
+                            drag_x.set(dx);
+                        }
                     }
                 })
-                .on_press_up(move |_: &PressEvent| {
-                    if let Some((sx, sy, lx, ly)) = mouse_swipe.get_untracked() {
+                .on_press_up(move |ev: &PressEvent| {
+                    if let Some((sx, _, captured)) = mouse_swipe.get_untracked() {
                         mouse_swipe.set(None);
-                        let dx = lx - sx;
-                        let dy = ly - sy;
-                        if dx.abs() > 48.0 && dx.abs() > dy.abs() * 1.4 {
-                            if dx < 0.0 {
-                                swipe_step_mouse(1);
-                            } else {
-                                swipe_step_mouse(-1);
-                            }
-                        }
+                        let (vx, _) = tracker_mu.velocity();
+                        let dx = ev.page_position.x.0 - sx;
+                        finish_mouse(dx, vx, captured);
                     }
                 })
                 .on_touch(move |ev: &TouchEvent| {
                     let Some(pt) = ev.points.first() else {
                         return;
                     };
-                    let px = f32::from(pt.page.x);
-                    let py = f32::from(pt.page.y);
+                    let px_x = f32::from(pt.page.x);
+                    let px_y = f32::from(pt.page.y);
                     match ev.phase {
                         TouchPhase::Start => {
-                            touch_swipe.set(Some((px, py, px, py)));
+                            tracker_t.reset();
+                            tracker_t.push(px_x, px_y, ev.timestamp);
+                            touch_swipe.set(Some((px_x, px_y, false)));
                         }
                         TouchPhase::Move => {
-                            if let Some((sx, sy, _, _)) = touch_swipe.get_untracked() {
-                                touch_swipe.set(Some((sx, sy, px, py)));
-                            }
-                        }
-                        TouchPhase::End => {
-                            if let Some((sx, sy, _, _)) = touch_swipe.get_untracked() {
-                                touch_swipe.set(None);
-                                let dx = px - sx;
-                                let dy = py - sy;
-                                if dx.abs() > 48.0 && dx.abs() > dy.abs() * 1.4 {
-                                    if dx < 0.0 {
-                                        swipe_step_touch(1);
-                                    } else {
-                                        swipe_step_touch(-1);
-                                    }
+                            if let Some((sx, sy, mut captured)) = touch_swipe.get_untracked() {
+                                tracker_t.push(px_x, px_y, ev.timestamp);
+                                let dx = px_x - sx;
+                                let dy = px_y - sy;
+                                if !captured && dx.abs() > 8.0 && dx.abs() > dy.abs() {
+                                    captured = true;
+                                    touch_swipe.set(Some((sx, sy, true)));
+                                }
+                                if captured && !reduce_motion() {
+                                    drag_x.set(dx);
                                 }
                             }
                         }
+                        TouchPhase::End => {
+                            if let Some((sx, _, captured)) = touch_swipe.get_untracked() {
+                                touch_swipe.set(None);
+                                let (vx, _) = tracker_t.velocity();
+                                let dx = px_x - sx;
+                                finish_touch(dx, vx, captured);
+                            }
+                        }
                         TouchPhase::Cancel => {
-                            touch_swipe.set(None);
+                            if touch_swipe.get_untracked().is_some() {
+                                touch_swipe.set(None);
+                                finish_touch(0.0, 0.0, false);
+                            }
                         }
                     }
                 })
@@ -1334,6 +1591,7 @@ pub fn PivotItem(props: PivotItemProps, _cx: Scope<NoEvent>) -> impl IntoElement
 
     let ctx_active = ctx.as_ref().map(|c| c.active);
     let ctx_dir = ctx.as_ref().map(|c| c.direction);
+    let ctx_via_swipe = ctx.as_ref().map(|c| c.via_swipe.clone());
     let is_active = computed(move || {
         ctx_active.is_none_or(|a| a.get().as_ref() == Some(&item_value))
     });
@@ -1343,6 +1601,9 @@ pub fn PivotItem(props: PivotItemProps, _cx: Scope<NoEvent>) -> impl IntoElement
         if is_active.get()
             && let Some(dir) = ctx_dir
         {
+            if ctx_via_swipe.as_ref().is_some_and(|f| f.get()) {
+                return;
+            }
             let dist = group_ctx
                 .as_ref()
                 .map(|g| g.distance.get_untracked())
@@ -1443,6 +1704,7 @@ pub fn ApplicationBar(props: ApplicationBarProps, cx: Scope<ApplicationBarEvent>
     let next_id = signal(1u64);
 
     let set_open = move |next: bool| {
+        trigger_wp_layout_spring();
         if props.open.get_untracked().is_none() {
             own_open.set(next);
         }
@@ -1456,20 +1718,21 @@ pub fn ApplicationBar(props: ApplicationBarProps, cx: Scope<ApplicationBarEvent>
         next_id,
     });
 
-    let drawer_motion = motion();
-    effect(move || {
-        if is_open.get() {
-            play_motion(&drawer_motion, slide_in(SlideDirection::Bottom, 24.0));
-        }
-    });
+    let drawer_presence = WpPresence::new(
+        move || is_open.get(),
+        tokens::DURATION_NORMAL,
+        tokens::DURATION_FAST,
+    );
+    let drawer_slide = drawer_presence.progress.interpolate(&[0.0, 1.0], &[16.0, 0.0]);
 
     let btn_actions = actions.clone();
     let make_button_row = move || {
         let btn_actions = btn_actions.clone();
         view()
+            .w_full()
             .flex_row()
-            .items_center()
             .justify_center()
+            .items_center()
             .gap(px(tokens::SPACE_6))
             .child(each(
                 computed(move || buttons.with(|b| b.iter().take(4).cloned().collect::<Vec<_>>())),
@@ -1571,8 +1834,11 @@ pub fn ApplicationBar(props: ApplicationBarProps, cx: Scope<ApplicationBarEvent>
             .label("More options")
             .focusable(true)
             .cursor_pointer()
-            .px(px(tokens::SPACE_3))
-            .min_h(px(40.0))
+            .absolute()
+            .right(px(tokens::SPACE_3))
+            .top_0()
+            .bottom_0()
+            .px(px(tokens::SPACE_2))
             .bg(AdaptiveColor::TRANSPARENT)
             .flex_row()
             .items_center()
@@ -1588,115 +1854,102 @@ pub fn ApplicationBar(props: ApplicationBarProps, cx: Scope<ApplicationBarEvent>
             )
     };
 
-    let expanded_btn_row = make_button_row.clone();
-    let compact_btn_row = make_button_row;
-    let menu_actions = actions.clone();
+    let menu_actions = actions;
 
     view()
+        .relative()
         .w_full()
         .flex_col()
+        .overflow_hidden()
         .bg(move || t.chrome())
         .border_t_1()
         .border_color(move || t.border())
         .child(view().hidden().child(props.children))
-        .child(dynamic(move || {
-            if is_open.get() {
+        .child(
+            view()
+                .relative()
+                .w_full()
+                .style_with(move |s| {
+                    if props.mode.get() == AppBarMode::Mini && !drawer_presence.mounted.get() {
+                        s.h(px(tokens::APPBAR_MINI_H))
+                    } else {
+                        s.min_h(px(72.0)).py(px(tokens::SPACE_2))
+                    }
+                })
+                .flex_row()
+                .items_center()
+                .child(when(
+                    move || props.mode.get() == AppBarMode::Default || drawer_presence.mounted.get(),
+                    move || {
+                        let row = make_button_row();
+                        if props.mode.get() == AppBarMode::Mini {
+                            row.bind_opacity(&drawer_presence.progress)
+                        } else {
+                            row
+                        }
+                    },
+                ))
+                .child(make_ellipsis_btn()),
+        )
+        .child(when(
+            move || drawer_presence.mounted.get(),
+            move || {
                 let menu_actions = menu_actions.clone();
                 view()
                     .w_full()
+                    .px(px(tokens::SPACE_6))
+                    .pb(px(tokens::SPACE_3))
                     .flex_col()
-                    .bind_motion(&drawer_motion)
-                    .child(
-                        view()
-                            .w_full()
-                            .min_h(px(72.0))
-                            .px(px(tokens::SPACE_4))
-                            .py(px(tokens::SPACE_2))
-                            .flex_row()
-                            .items_center()
-                            .justify_between()
-                            .child(view().w(px(36.0)))
-                            .child(expanded_btn_row())
-                            .child(make_ellipsis_btn()),
-                    )
-                    .child(
-                        view()
-                            .w_full()
-                            .px(px(tokens::SPACE_6))
-                            .pb(px(tokens::SPACE_3))
-                            .flex_col()
-                            .child(each(
-                                menu_items,
-                                |m: &AppBarMenuSpec| m.id,
-                                move |spec, _| {
-                                    let m = spec.get_untracked();
-                                    let mid = m.id;
-                                    let menu_actions = menu_actions.clone();
-                                    let is_disabled = move || m.disabled.get();
-                                    transition_colors(
-                                        view()
-                                            .role(AccessibilityRole::Menuitem)
-                                            .focusable(move || !is_disabled())
-                                            .disabled(is_disabled)
-                                            .cursor_pointer()
-                                            .w_full()
-                                            .min_h(px(tokens::TOUCH_TARGET))
-                                            .flex_row()
-                                            .items_center()
-                                            .hover(|st| st.bg(move || t.foreground().opacity(0.08)))
-                                            .active(move |st| press_tilt(st, is_disabled))
-                                            .on_press(move || {
-                                                if !is_disabled() {
-                                                    if let Some(cb) =
-                                                        menu_actions.borrow().get(&mid).cloned()
-                                                    {
-                                                        cb();
-                                                    }
-                                                    set_open(false);
-                                                }
-                                            })
-                                            .child(
-                                                typography::subtitle(text(move || {
-                                                    m.label.get().to_lowercase()
-                                                }))
-                                                .text_color(move || {
-                                                    if is_disabled() {
-                                                        t.disabled()
-                                                    } else {
-                                                        t.foreground()
-                                                    }
-                                                }),
-                                            ),
-                                    )
-                                },
-                            )),
-                    )
-                    .into_element()
-            } else {
-                let compact_btn_row = compact_btn_row.clone();
-                view()
-                    .w_full()
-                    .style_with(move |s| {
-                        if props.mode.get() == AppBarMode::Mini {
-                            s.h(px(tokens::APPBAR_MINI_H)).px(px(tokens::SPACE_4))
-                        } else {
-                            s.min_h(px(72.0))
-                                .px(px(tokens::SPACE_4))
-                                .py(px(tokens::SPACE_2))
-                        }
-                    })
-                    .flex_row()
-                    .items_center()
-                    .justify_between()
-                    .child(view().w(px(36.0)))
-                    .child(when(
-                        move || props.mode.get() == AppBarMode::Default,
-                        move || compact_btn_row(),
+                    .pointer_events(move || drawer_presence.pointer_events())
+                    .bind_opacity(&drawer_presence.progress)
+                    .bind_translate_y(&drawer_slide)
+                    .child(each(
+                        menu_items,
+                        |m: &AppBarMenuSpec| m.id,
+                        move |spec, _| {
+                            let m = spec.get_untracked();
+                            let mid = m.id;
+                            let menu_actions = menu_actions.clone();
+                            let is_disabled = move || m.disabled.get();
+                            transition_colors(
+                                view()
+                                    .role(AccessibilityRole::Menuitem)
+                                    .focusable(move || !is_disabled())
+                                    .disabled(is_disabled)
+                                    .cursor_pointer()
+                                    .w_full()
+                                    .min_h(px(tokens::TOUCH_TARGET))
+                                    .flex_row()
+                                    .items_center()
+                                    .hover(|st| st.bg(move || t.foreground().opacity(0.08)))
+                                    .active(move |st| press_tilt(st, is_disabled))
+                                    .on_press(move || {
+                                        if !is_disabled() {
+                                            if let Some(cb) =
+                                                menu_actions.borrow().get(&mid).cloned()
+                                            {
+                                                cb();
+                                            }
+                                            set_open(false);
+                                        }
+                                    })
+                                    .child(
+                                        typography::subtitle(text(move || {
+                                            m.label.get().to_lowercase()
+                                        }))
+                                        .text_color(move || {
+                                            if is_disabled() {
+                                                t.disabled()
+                                            } else {
+                                                t.foreground()
+                                            }
+                                        }),
+                                    ),
+                            )
+                        },
                     ))
-                    .child(make_ellipsis_btn())
-                    .into_element()
-            }
-        }))
+            },
+        ))
 }
 
 /// Props of [`AppBarButton`].
@@ -1814,7 +2067,7 @@ pub struct WindowsLogoProps {
 #[component]
 pub fn WindowsLogo(props: WindowsLogoProps, _cx: Scope<NoEvent>) -> impl IntoElement {
     const MARKUP: &str = concat!(
-        r#"<svg xmlns="http://www.w3.org/2000/svg" width="76" height="76" viewBox="0 0 76 76" fill="currentColor">"#,
+        r#"<svg xmlns="http://www.w3.org/2000/svg" width="76" height="76" viewBox="10 9 56 58" fill="currentColor">"#,
         r#"<path d="M12 18.5L34 15.2V36.5H12V18.5ZM37.5 14.7L64 10.8V36.5H37.5V14.7ZM12 39.5H34V60.8L12 57.5V39.5ZM37.5 39.5H64V65.2L37.5 61.3V39.5Z"/>"#,
         r#"</svg>"#
     );
@@ -2154,8 +2407,9 @@ pub fn AppList(props: AppListProps, cx: Scope<AppListEvent>) -> impl IntoElement
         },
     );
 
+    let jump_presence = WpPresence::with_default(move || jump_open.get());
     let jump_overlay = when(
-        move || jump_open.get(),
+        move || jump_presence.mounted.get(),
         move || {
             let available: Vec<SharedString> = grouped.with(|g| g.iter().map(|(k, _)| k.clone()).collect());
             let mut letters: Vec<SharedString> = vec!["#".into()];
@@ -2170,10 +2424,13 @@ pub fn AppList(props: AppListProps, cx: Scope<AppListEvent>) -> impl IntoElement
                 .p(px(tokens::SPACE_6))
                 .flex_col()
                 .justify_center()
+                .pointer_events(move || jump_presence.pointer_events())
+                .bind_opacity(&jump_presence.progress)
                 .child(
                     view()
                         .grid()
                         .grid_cols(4)
+                        .w_full()
                         .gap(px(tokens::SPACE_2))
                         .children(
                             letters
@@ -2232,10 +2489,17 @@ pub fn AppList(props: AppListProps, cx: Scope<AppListEvent>) -> impl IntoElement
         },
     );
 
+    let last_context_app = signal(None::<AppListItem>);
+    effect(move || {
+        if let Some(item) = context_app.get() {
+            last_context_app.set(Some(item));
+        }
+    });
+    let context_presence = WpPresence::with_default(move || context_app.get().is_some());
     let context_menu_overlay = when(
-        move || context_app.get().is_some(),
+        move || context_presence.mounted.get(),
         move || {
-            let Some(item) = context_app.get_untracked() else {
+            let Some(item) = last_context_app.get_untracked() else {
                 return view().hidden();
             };
             let id_pin = item.id.clone();
@@ -2258,11 +2522,12 @@ pub fn AppList(props: AppListProps, cx: Scope<AppListEvent>) -> impl IntoElement
                 .flex_col()
                 .justify_center()
                 .items_center()
+                .pointer_events(move || context_presence.pointer_events())
+                .bind_opacity(&context_presence.progress)
                 .on_press(move || context_app.set(None))
                 .child(
                     view()
                         .w_full()
-                        .max_w(px(320.0))
                         .bg(move || t.contrast_bg())
                         .text_color(move || t.contrast_fg())
                         .border(px(tokens::BORDER))
@@ -2846,8 +3111,8 @@ fn pack_start_grid(
 ) -> (Vec<PlacedStartTile>, f32, f32) {
     let cols: usize = if more_tiles { 6 } else { 4 };
     let gap: f32 = tokens::SPACE_2;
-    let unit: f32 = ((avail_w - ((cols - 1) as f32) * gap) / (cols as f32)).max(36.0);
-    let grid_w = (cols as f32) * unit + ((cols - 1) as f32) * gap;
+    let cell: f32 = ((avail_w - gap * (cols as f32 - 1.0)) / (cols as f32)).max(32.0);
+    let grid_w = (cols as f32) * cell + ((cols as f32) - 1.0) * gap;
 
     let mut occupied: Vec<Vec<bool>> = Vec::new();
     let mut placed: Vec<PlacedStartTile> = Vec::with_capacity(items.len());
@@ -2878,10 +3143,10 @@ fn pack_start_grid(
             }
         }
         max_rows = max_rows.max(r + span_h);
-        let x = (found_col as f32) * (unit + gap);
-        let y = (r as f32) * (unit + gap);
-        let w = (span_w as f32) * unit + ((span_w - 1) as f32) * gap;
-        let h = (span_h as f32) * unit + ((span_h - 1) as f32) * gap;
+        let x = (found_col as f32) * (cell + gap);
+        let y = (r as f32) * (cell + gap);
+        let w = (span_w as f32) * cell + ((span_w as f32) - 1.0) * gap;
+        let h = (span_h as f32) * cell + ((span_h as f32) - 1.0) * gap;
         placed.push(PlacedStartTile {
             item: item.clone(),
             list_index,
@@ -2897,14 +3162,14 @@ fn pack_start_grid(
     let total_h = if max_rows == 0 {
         0.0
     } else {
-        (max_rows as f32) * unit + ((max_rows - 1) as f32) * gap
+        (max_rows as f32) * cell + ((max_rows as f32) - 1.0) * gap
     };
     (placed, grid_w, total_h)
 }
 
 /// Windows Phone 8.1 Start Screen hosting a customizable 4/6-column 2D Live Tile grid
 /// (Small/Medium/Wide/Large, Live Folders, `0.35x` transparent parallax wallpaper,
-/// authentic shrink+drag-to-reorder edit mode) with continuous horizontal swipe into [`AppList`].
+/// authentic shrink+drag-to-reorder edit mode) with continuous 60fps horizontal swipe into [`AppList`].
 #[component]
 pub fn StartScreen(props: StartScreenProps, cx: Scope<StartScreenEvent>) -> impl IntoElement {
     let t = scoped_theme();
@@ -2914,16 +3179,30 @@ pub fn StartScreen(props: StartScreenProps, cx: Scope<StartScreenEvent>) -> impl
     let open_folder_id = signal(None::<SharedString>);
     let scroll_y = signal(0.0_f32);
     let container_width = signal(380.0_f32);
-    let pan_dx = signal(0.0_f32);
-    let mouse_pan_start = signal(None::<(f32, f32)>);
-    let touch_pan_start = signal(None::<(f32, f32)>);
+
+    let active_view = computed(move || props.view.get().unwrap_or_else(|| own_view.get()));
+    let is_editing = computed(move || props.editing.get().unwrap_or_else(|| own_editing.get()));
+
+    let (init_s_tx, init_a_tx) = if active_view.get_untracked() == StartScreenView::AppList {
+        (-380.0, 0.0)
+    } else {
+        (0.0, 380.0)
+    };
+    let start_tx = animated_value(init_s_tx);
+    let apps_tx = animated_value(init_a_tx);
+    let panning = signal(false);
+    let pan_gen = signal(0_u64);
+    let tracker = VelocityTracker::new();
+    let time_origin = nsh_core::time::now();
+    let now_ms = move || (nsh_core::time::now() - time_origin).as_secs_f64() * 1000.0;
+    let mouse_pan_start = signal(None::<(f32, f32, f32, bool)>);
+    let touch_pan_start = signal(None::<(f32, f32, f32, bool)>);
+    let is_panning = Rc::new(Cell::new(false));
+    let skip_next_view_effect = Rc::new(Cell::new(false));
 
     // Drag-to-reorder state: (id, start_x, start_y, dx, dy)
     let tile_drag = signal(None::<(SharedString, f32, f32, f32, f32)>);
     let tile_drag_is_touch = signal(false);
-
-    let active_view = computed(move || props.view.get().unwrap_or_else(|| own_view.get()));
-    let is_editing = computed(move || props.editing.get().unwrap_or_else(|| own_editing.get()));
 
     let effective_selected = computed(move || {
         if !is_editing.get() {
@@ -2941,27 +3220,92 @@ pub fn StartScreen(props: StartScreenProps, cx: Scope<StartScreenEvent>) -> impl
         })
     });
 
-    let switch_view = move |next: StartScreenView| {
-        pan_dx.set(0.0);
-        if props.view.get_untracked().is_none() {
-            own_view.set(next);
+    let spring_panes_to = move |next: StartScreenView, vx: f32| {
+        let w = container_width.get_untracked().max(200.0);
+        let (s_target, a_target) = match next {
+            StartScreenView::Start => (0.0, w),
+            StartScreenView::AppList => (-w, 0.0),
+        };
+        let g = pan_gen.with_untracked(|v| v.wrapping_add(1));
+        pan_gen.set(g);
+        if reduce_motion() {
+            panning.set(false);
+            start_tx.set(s_target);
+            apps_tx.set(a_target);
+        } else {
+            panning.set(true);
+            let end_s = start_tx.spring(s_target, wp_spring_gesture(vx));
+            let end_a = apps_tx.spring(a_target, wp_spring_gesture(vx));
+            spawn(async move {
+                let _ = end_s.await;
+                let _ = end_a.await;
+                if pan_gen.try_get() == Some(g) {
+                    panning.set(false);
+                }
+            });
+            set_timeout(Duration::from_millis(420), move || {
+                if pan_gen.try_get() == Some(g) {
+                    panning.set(false);
+                }
+            });
         }
-        cx.emit(StartScreenEvent::ViewChange(next));
     };
 
-    let pane_motion = motion();
+    let switch_view = {
+        let skip_next_view_effect = skip_next_view_effect.clone();
+        move |next: StartScreenView, vx: f32| {
+            skip_next_view_effect.set(true);
+            spring_panes_to(next, vx);
+            if props.view.get_untracked().is_none() {
+                own_view.set(next);
+            }
+            cx.emit(StartScreenEvent::ViewChange(next));
+        }
+    };
+
+    let prev_view = signal(active_view.get_untracked());
+    let eff_skip_view = skip_next_view_effect.clone();
     effect(move || {
-        let dir = match active_view.get() {
-            StartScreenView::Start => SlideDirection::Left,
-            StartScreenView::AppList => SlideDirection::Right,
-        };
-        play_motion(&pane_motion, slide_in(dir, 36.0));
+        let v = active_view.get();
+        let prev = prev_view.get_untracked();
+        prev_view.set(v);
+        if v == prev {
+            return;
+        }
+        if eff_skip_view.take() {
+            return;
+        }
+        spring_panes_to(v, 0.0);
+    });
+
+    let prev_layout_key = signal((
+        props.more_tiles.get_untracked(),
+        is_editing.get_untracked(),
+        props.tiles.with_untracked(|ts| ts.len()),
+    ));
+    effect(move || {
+        let key = (
+            props.more_tiles.get(),
+            is_editing.get(),
+            props.tiles.with(|ts| ts.len()),
+        );
+        let prev = prev_layout_key.get_untracked();
+        if key != prev {
+            prev_layout_key.set(key);
+            trigger_wp_layout_spring();
+        }
     });
 
     let layout_snapshot = computed(move || {
         let items = props.tiles.get();
         let more = props.more_tiles.get();
-        let avail = (container_width.get() - tokens::SPACE_4 * 2.0).clamp(260.0, 560.0);
+        let cw = container_width.get();
+        let raw_avail = (cw - tokens::SPACE_3 * 2.0).max(200.0);
+        let avail = if cw > 600.0 {
+            raw_avail.min(560.0)
+        } else {
+            raw_avail
+        };
         pack_start_grid(&items, more, avail)
     });
 
@@ -2974,10 +3318,23 @@ pub fn StartScreen(props: StartScreenProps, cx: Scope<StartScreenEvent>) -> impl
         let child_count = found.item.children.len();
         let cols = if props.more_tiles.get() { 3 } else { 2 };
         let rows = child_count.div_ceil(cols).max(1);
-        let drawer_h = 44.0 + (rows as f32) * 84.0 + ((rows - 1) as f32) * 8.0 + 16.0;
+        let drawer_h = 68.0 + (rows as f32) * 80.0 + ((rows - 1) as f32) * 8.0;
         let split_y = found.y + found.h + tokens::SPACE_2;
         Some((found.item, found.row + found.span_h, split_y, drawer_h))
     });
+
+    let last_folder_info = signal(None::<(StartTileItem, usize, f32, f32)>);
+    effect(move || {
+        if let Some(info) = folder_drawer_info.get() {
+            last_folder_info.set(Some(info));
+        }
+    });
+    let folder_presence = WpPresence::new(
+        move || folder_drawer_info.get().is_some(),
+        tokens::DURATION_NORMAL,
+        tokens::DURATION_FAST,
+    );
+    let folder_slide = folder_presence.progress.interpolate(&[0.0, 1.0], &[-12.0, 0.0]);
 
     let packed_tiles = computed(move || layout_snapshot.get().0);
 
@@ -3044,6 +3401,77 @@ pub fn StartScreen(props: StartScreenProps, cx: Scope<StartScreenEvent>) -> impl
         let norm = signal((0.0_f32, 0.0_f32));
         let long_pressed = signal(false);
 
+        let own_flipped = signal(false);
+        let tick_gen = signal(0u64);
+        let face_motion = motion();
+        let prev_flipped = signal(false);
+
+        effect(move || {
+            let editing = is_editing.get();
+            let (has_live_text, list_idx) = slot_sig.with(|p| {
+                let has_back = p.item.back_content.is_some() || p.item.back_title.is_some();
+                let has_live = (has_back || p.item.subtitle.is_some())
+                    && p.item.size != StartTileSize::Small
+                    && p.item.children.is_empty();
+                (has_live, p.list_index)
+            });
+            if editing {
+                own_flipped.set(false);
+            }
+            let should_cycle = !editing && has_live_text && !loops_paused() && !reduce_motion();
+            let generation = tick_gen.with_untracked(|g| g.wrapping_add(1));
+            tick_gen.set(generation);
+            if should_cycle {
+                let _cur_flip = own_flipped.get();
+                let delay_ms = 2800 + (list_idx as u64 % 6) * 750;
+                set_timeout(Duration::from_millis(delay_ms), move || {
+                    if tick_gen.try_get() == Some(generation)
+                        && !is_editing.get_untracked()
+                        && !loops_paused()
+                        && !reduce_motion()
+                    {
+                        own_flipped.set(!own_flipped.get_untracked());
+                    }
+                });
+            }
+        });
+
+        effect(move || {
+            let flipped = own_flipped.get();
+            let prev = prev_flipped.get_untracked();
+            prev_flipped.set(flipped);
+            if flipped == prev || reduce_motion() || is_editing.get_untracked() {
+                return;
+            }
+            let (has_back, has_sub) = slot_sig.with_untracked(|p| {
+                (
+                    p.item.back_content.is_some() || p.item.back_title.is_some(),
+                    p.item.subtitle.is_some(),
+                )
+            });
+            if has_back {
+                let from_rx = if flipped { -90.0 } else { 90.0 };
+                play_motion(
+                    &face_motion,
+                    MotionSpec::new(
+                        KeyframeTiming::new(tokens::DURATION_NORMAL).easing(wp_ease_out()),
+                    )
+                    .values(MotionChannel::RotateX, [from_rx, 0.0])
+                    .values(MotionChannel::Opacity, [0.35, 1.0]),
+                );
+            } else if has_sub {
+                let from_y = if flipped { 28.0 } else { -28.0 };
+                play_motion(
+                    &face_motion,
+                    MotionSpec::new(
+                        KeyframeTiming::new(tokens::DURATION_NORMAL).easing(wp_ease_out()),
+                    )
+                    .values(MotionChannel::TranslateY, [from_y, 0.0])
+                    .values(MotionChannel::Opacity, [0.35, 1.0]),
+                );
+            }
+        });
+
         let finish_tile_drag = {
             Rc::new(move || {
                 let Some((drag_id, _, _, dx, dy)) = tile_drag.get_untracked() else {
@@ -3068,6 +3496,7 @@ pub fn StartScreen(props: StartScreenProps, cx: Scope<StartScreenEvent>) -> impl
                     da.total_cmp(&db)
                 }) && best.list_index != current.list_index
                 {
+                    trigger_wp_layout_spring();
                     cx.emit(StartScreenEvent::Reorder {
                         id: drag_id,
                         to_index: best.list_index as u32,
@@ -3111,6 +3540,7 @@ pub fn StartScreen(props: StartScreenProps, cx: Scope<StartScreenEvent>) -> impl
                 view()
                     .relative()
                     .size_full()
+                    .overflow_hidden()
                     .bg(tile_bg)
                     .text_color(tile_fg)
                     .style_when(is_transparent, |s| {
@@ -3124,6 +3554,13 @@ pub fn StartScreen(props: StartScreenProps, cx: Scope<StartScreenEvent>) -> impl
                     .cursor_pointer()
                     .on_press_down(move |ev: &PressEvent| {
                         long_pressed.set(false);
+                        let p = slot_sig.get_untracked();
+                        norm.set(norm_from_point(
+                            ev.position.x.0,
+                            ev.position.y.0,
+                            p.w,
+                            p.h,
+                        ));
                         if is_editing.get_untracked() && is_selected() {
                             tile_drag_is_touch.set(false);
                             tile_drag.set(Some((
@@ -3137,9 +3574,12 @@ pub fn StartScreen(props: StartScreenProps, cx: Scope<StartScreenEvent>) -> impl
                     })
                     .on_mouse_move(move |ev: &MouseEvent| {
                         let p = slot_sig.get_untracked();
-                        let nx = ((ev.position.x.0 / p.w.max(1.0)) * 2.0 - 1.0).clamp(-1.0, 1.0);
-                        let ny = ((ev.position.y.0 / p.h.max(1.0)) * 2.0 - 1.0).clamp(-1.0, 1.0);
-                        norm.set((nx, ny));
+                        norm.set(norm_from_point(
+                            ev.position.x.0,
+                            ev.position.y.0,
+                            p.w,
+                            p.h,
+                        ));
                         if !tile_drag_is_touch.get_untracked()
                             && let Some((id, sx, sy, _, _)) = tile_drag.get_untracked()
                         {
@@ -3153,29 +3593,45 @@ pub fn StartScreen(props: StartScreenProps, cx: Scope<StartScreenEvent>) -> impl
                         }
                     })
                     .on_press_up(move |_: &PressEvent| {
+                        norm.set((0.0, 0.0));
                         if !tile_drag_is_touch.get_untracked() {
                             finish_mouse();
                         }
                     })
+                    .on_mouse_leave(move |_: &MouseEvent| {
+                        norm.set((0.0, 0.0));
+                    })
                     .on_touch(move |ev: &TouchEvent| {
-                        if !is_editing.get_untracked() || !is_selected() {
-                            return;
-                        }
                         let Some(pt) = ev.points.first() else {
                             return;
                         };
+                        let p = slot_sig.get_untracked();
                         match ev.phase {
                             TouchPhase::Start => {
-                                tile_drag_is_touch.set(true);
-                                tile_drag.set(Some((
-                                    tile_id.get(),
-                                    f32::from(pt.page.x),
-                                    f32::from(pt.page.y),
-                                    0.0,
-                                    0.0,
-                                )));
+                                norm.set(norm_from_point(
+                                    f32::from(pt.location.x),
+                                    f32::from(pt.location.y),
+                                    p.w,
+                                    p.h,
+                                ));
+                                if is_editing.get_untracked() && is_selected() {
+                                    tile_drag_is_touch.set(true);
+                                    tile_drag.set(Some((
+                                        tile_id.get(),
+                                        f32::from(pt.page.x),
+                                        f32::from(pt.page.y),
+                                        0.0,
+                                        0.0,
+                                    )));
+                                }
                             }
                             TouchPhase::Move => {
+                                norm.set(norm_from_point(
+                                    f32::from(pt.location.x),
+                                    f32::from(pt.location.y),
+                                    p.w,
+                                    p.h,
+                                ));
                                 if tile_drag_is_touch.get_untracked()
                                     && let Some((id, sx, sy, _, _)) = tile_drag.get_untracked()
                                 {
@@ -3189,6 +3645,7 @@ pub fn StartScreen(props: StartScreenProps, cx: Scope<StartScreenEvent>) -> impl
                                 }
                             }
                             TouchPhase::End | TouchPhase::Cancel => {
+                                norm.set((0.0, 0.0));
                                 if tile_drag_is_touch.get_untracked() {
                                     tile_drag_is_touch.set(false);
                                     finish_touch();
@@ -3199,6 +3656,7 @@ pub fn StartScreen(props: StartScreenProps, cx: Scope<StartScreenEvent>) -> impl
                     .active(move |s| tile_tilt(s, move || norm.get(), || false))
                     .on_long_press(move || {
                         long_pressed.set(true);
+                        trigger_wp_layout_spring();
                         if props.editing.get_untracked().is_none() {
                             own_editing.set(true);
                         }
@@ -3215,6 +3673,7 @@ pub fn StartScreen(props: StartScreenProps, cx: Scope<StartScreenEvent>) -> impl
                         }
                         let item = slot_sig.with_untracked(|p| p.item.clone());
                         if !item.children.is_empty() {
+                            trigger_wp_layout_spring();
                             let next = if open_folder_id.get_untracked().as_ref() == Some(&item.id)
                             {
                                 None
@@ -3227,120 +3686,158 @@ pub fn StartScreen(props: StartScreenProps, cx: Scope<StartScreenEvent>) -> impl
                             cx.emit(StartScreenEvent::Launch(item.id));
                         }
                     })
-                    .child(dynamic(move || {
-                        let item = slot_sig.with(|p| p.item.clone());
-                        if !item.children.is_empty() {
-                            // Live Folder mini-tile mosaic preview
-                            let preview: Vec<StartTileItem> =
-                                item.children.iter().take(4).cloned().collect();
-                            view()
-                                .relative()
-                                .size_full()
-                                .p(px(tokens::SPACE_2))
-                                .flex_col()
-                                .justify_between()
-                                .child(
+                    .child(
+                        view()
+                            .size_full()
+                            .bind_motion(&face_motion)
+                            .child(dynamic(move || {
+                                let item = slot_sig.with(|p| p.item.clone());
+                                let flipped = own_flipped.get();
+                                if !item.children.is_empty() {
+                                    // Live Folder mini-tile mosaic preview
+                                    let preview: Vec<StartTileItem> =
+                                        item.children.iter().take(4).cloned().collect();
                                     view()
-                                        .flex_1()
-                                        .grid()
-                                        .grid_cols(2)
-                                        .gap(px(3.0))
-                                        .children(preview.into_iter().map(|ch| {
-                                            view()
-                                                .bg(move || t.on_accent().opacity(0.18))
-                                                .items_center()
-                                                .justify_center()
-                                                .child(
-                                                    icon(ch.icon.unwrap_or(IconName::Grid))
-                                                        .size(px(16.0))
-                                                        .text_color(tile_fg),
-                                                )
-                                        })),
-                                )
-                                .child(if item.size != StartTileSize::Small {
-                                    Some(
-                                        typography::caption(text(item.title))
-                                            .font_weight(FontWeight::SEMIBOLD)
-                                            .text_color(tile_fg)
-                                            .number_of_lines(1),
-                                    )
-                                } else {
-                                    None
-                                })
-                                .into_element()
-                        } else if item.size == StartTileSize::Small {
-                            view()
-                                .relative()
-                                .size_full()
-                                .p(px(tokens::SPACE_1))
-                                .flex_col()
-                                .items_center()
-                                .justify_center()
-                                .child(
-                                    icon(item.icon.unwrap_or(IconName::Grid))
-                                        .size(px(24.0))
-                                        .text_color(tile_fg),
-                                )
-                                .child(item.count.map(|c| {
-                                    view()
-                                        .absolute()
-                                        .top(px(3.0))
-                                        .right(px(5.0))
-                                        .child(
-                                            typography::caption(text(c.to_string()))
-                                                .font_weight(FontWeight::BOLD)
-                                                .tabular_nums()
-                                                .text_color(tile_fg),
-                                        )
-                                }))
-                                .into_element()
-                        } else {
-                            let icon_sz = if item.size == StartTileSize::Large {
-                                44.0
-                            } else {
-                                32.0
-                            };
-                            view()
-                                .size_full()
-                                .p(px(tokens::SPACE_3))
-                                .flex_col()
-                                .justify_between()
-                                .child(
-                                    view()
-                                        .flex_row()
-                                        .items_start()
+                                        .relative()
+                                        .size_full()
+                                        .p(px(tokens::SPACE_2))
+                                        .flex_col()
                                         .justify_between()
                                         .child(
+                                            view()
+                                                .flex_1()
+                                                .grid()
+                                                .grid_cols(2)
+                                                .gap(px(3.0))
+                                                .children(preview.into_iter().map(|ch| {
+                                                    view()
+                                                        .bg(move || t.on_accent().opacity(0.18))
+                                                        .items_center()
+                                                        .justify_center()
+                                                        .child(
+                                                            icon(ch.icon.unwrap_or(IconName::Grid))
+                                                                .size(px(16.0))
+                                                                .text_color(tile_fg),
+                                                        )
+                                                })),
+                                        )
+                                        .child(if item.size != StartTileSize::Small {
+                                            Some(
+                                                typography::caption(text(item.title))
+                                                    .font_weight(FontWeight::SEMIBOLD)
+                                                    .text_color(tile_fg)
+                                                    .number_of_lines(1),
+                                            )
+                                        } else {
+                                            None
+                                        })
+                                        .into_element()
+                                } else if item.size == StartTileSize::Small {
+                                    view()
+                                        .relative()
+                                        .size_full()
+                                        .p(px(tokens::SPACE_1))
+                                        .flex_col()
+                                        .items_center()
+                                        .justify_center()
+                                        .child(
                                             icon(item.icon.unwrap_or(IconName::Grid))
-                                                .size(px(icon_sz))
+                                                .size(px(24.0))
                                                 .text_color(tile_fg),
                                         )
                                         .child(item.count.map(|c| {
-                                            typography::title(text(c.to_string()))
-                                                .tabular_nums()
-                                                .text_color(tile_fg)
-                                        })),
-                                )
-                                .child(
-                                    view()
-                                        .flex_col()
-                                        .gap(px(1.0))
-                                        .child(item.subtitle.or(item.back_content).map(|sub| {
-                                            typography::caption(text(sub))
-                                                .text_color(tile_fg)
-                                                .opacity(0.88)
-                                                .number_of_lines(1)
+                                            view()
+                                                .absolute()
+                                                .top(px(3.0))
+                                                .right(px(5.0))
+                                                .child(
+                                                    typography::caption(text(c.to_string()))
+                                                        .font_weight(FontWeight::BOLD)
+                                                        .tabular_nums()
+                                                        .text_color(tile_fg),
+                                                )
                                         }))
+                                        .into_element()
+                                } else if flipped
+                                    && (item.back_content.is_some() || item.back_title.is_some())
+                                {
+                                    view()
+                                        .size_full()
+                                        .p(px(tokens::SPACE_3))
+                                        .flex_col()
+                                        .justify_between()
                                         .child(
-                                            typography::body(text(item.title))
+                                            view()
+                                                .flex_col()
+                                                .gap(px(2.0))
+                                                .child(item.back_title.map(|bt| {
+                                                    typography::body(text(bt))
+                                                        .font_weight(FontWeight::SEMIBOLD)
+                                                        .text_color(tile_fg)
+                                                        .number_of_lines(1)
+                                                }))
+                                                .child(item.back_content.or(item.subtitle).map(|bc| {
+                                                    typography::caption(text(bc))
+                                                        .text_color(tile_fg)
+                                                        .opacity(0.9)
+                                                        .number_of_lines(2)
+                                                })),
+                                        )
+                                        .child(
+                                            typography::caption(text(item.title))
                                                 .font_weight(FontWeight::SEMIBOLD)
                                                 .text_color(tile_fg)
                                                 .number_of_lines(1),
-                                        ),
-                                )
-                                .into_element()
-                        }
-                    })),
+                                        )
+                                        .into_element()
+                                } else {
+                                    let icon_sz = if item.size == StartTileSize::Large {
+                                        44.0
+                                    } else {
+                                        32.0
+                                    };
+                                    view()
+                                        .size_full()
+                                        .p(px(tokens::SPACE_3))
+                                        .flex_col()
+                                        .justify_between()
+                                        .child(
+                                            view()
+                                                .flex_row()
+                                                .items_start()
+                                                .justify_between()
+                                                .child(
+                                                    icon(item.icon.unwrap_or(IconName::Grid))
+                                                        .size(px(icon_sz))
+                                                        .text_color(tile_fg),
+                                                )
+                                                .child(item.count.map(|c| {
+                                                    typography::title(text(c.to_string()))
+                                                        .tabular_nums()
+                                                        .text_color(tile_fg)
+                                                })),
+                                        )
+                                        .child(
+                                            view()
+                                                .flex_col()
+                                                .gap(px(1.0))
+                                                .child(item.subtitle.or(item.back_content).map(|sub| {
+                                                    typography::caption(text(sub))
+                                                        .text_color(tile_fg)
+                                                        .opacity(0.88)
+                                                        .number_of_lines(1)
+                                                }))
+                                                .child(
+                                                    typography::body(text(item.title))
+                                                        .font_weight(FontWeight::SEMIBOLD)
+                                                        .text_color(tile_fg)
+                                                        .number_of_lines(1),
+                                                ),
+                                        )
+                                        .into_element()
+                                }
+                            })),
+                    ),
             )
             // Corner edit badges (siblings to tile button so clicks never trigger tile Launch)
             .child(when(
@@ -3372,6 +3869,7 @@ pub fn StartScreen(props: StartScreenProps, cx: Scope<StartScreenEvent>) -> impl
                                 .items_center()
                                 .justify_center()
                                 .on_press(move || {
+                                    trigger_wp_layout_spring();
                                     cx.emit(StartScreenEvent::Unpin(tile_id.get()));
                                 })
                                 .child(
@@ -3398,6 +3896,7 @@ pub fn StartScreen(props: StartScreenProps, cx: Scope<StartScreenEvent>) -> impl
                                 .items_center()
                                 .justify_center()
                                 .on_press(move || {
+                                    trigger_wp_layout_spring();
                                     let sz = slot_sig.with_untracked(|p| p.item.size);
                                     cx.emit(StartScreenEvent::Resize(
                                         tile_id.get(),
@@ -3496,326 +3995,374 @@ pub fn StartScreen(props: StartScreenProps, cx: Scope<StartScreenEvent>) -> impl
         })
     };
 
-    let make_start_pane = move || {
-        view()
-            .relative()
-            .flex_1()
-            .min_h(px(0.0))
-            .overflow_hidden()
-            .flex_col()
-            .child(make_wallpaper_layer())
-            .child(
-                scroll()
-                    .flex_1()
-                    .min_h(px(0.0))
-                    .overflow_hidden()
-                    .scrollbar(false)
-                    .on_scroll(move |ev: &ScrollEvent| {
-                        scroll_y.set(ev.offset.y.0);
-                    })
-                    .child(
-                        view()
-                            .flex_col()
-                            .p(px(tokens::SPACE_4))
-                            .gap(px(tokens::SPACE_4))
-                            .child(
-                                view()
-                                    .flex_row()
-                                    .items_center()
-                                    .justify_between()
-                                    .child(
-                                        typography::kicker(text("start"))
-                                            .text_color(move || t.subtle()),
-                                    )
-                                    .child(
-                                        view()
-                                            .role(AccessibilityRole::Button)
-                                            .focusable(true)
-                                            .cursor_pointer()
-                                            .px(px(tokens::SPACE_2))
-                                            .py(px(tokens::SPACE_1))
-                                            .border_1()
-                                            .border_color(move || {
-                                                if is_editing.get() {
-                                                    t.accent()
-                                                } else {
-                                                    t.border()
-                                                }
-                                            })
-                                            .on_press(move || {
-                                                if props.editing.get_untracked().is_none() {
-                                                    let next = !own_editing.get_untracked();
-                                                    own_editing.set(next);
-                                                    if next {
-                                                        let first_id = props.tiles.with_untracked(|ts| {
-                                                            ts.first().map(|x| x.id.clone())
-                                                        });
-                                                        selected_tile_id.set(first_id);
-                                                    } else {
-                                                        selected_tile_id.set(None);
-                                                    }
-                                                }
-                                            })
-                                            .child(
-                                                typography::caption(text(move || {
-                                                    if is_editing.get() {
-                                                        "done"
-                                                    } else {
-                                                        "customize"
-                                                    }
-                                                }))
-                                                .text_color(move || t.foreground()),
-                                            ),
-                                    ),
-                            )
-                            .child(
-                                view()
-                                    .w_full()
-                                    .items_center()
-                                    .child(
-                                        view()
-                                            .relative()
-                                            .w(move || px(layout_snapshot.get().1))
-                                    .h(move || {
-                                        let base_h = layout_snapshot.get().2;
-                                        let extra = folder_drawer_info
-                                            .get()
-                                            .map(|(_, _, _, dh)| dh + tokens::SPACE_2)
-                                            .unwrap_or(0.0);
-                                        px(base_h + extra)
-                                    })
-                                    .child(each(
-                                        packed_tiles,
-                                        |p: &PlacedStartTile| p.item.id.clone(),
-                                        move |slot_sig, _| render_tile(slot_sig),
-                                    ))
-                                    .child(dynamic(move || {
-                                        folder_drawer_info.get().map(
-                                            |(folder_item, _, split_y, drawer_h)| {
-                                                let cols = if props.more_tiles.get() { 3 } else { 2 };
-                                                view()
-                                                    .absolute()
-                                                    .left_0()
-                                                    .right_0()
-                                                    .top(px(split_y))
-                                                    .h(px(drawer_h))
-                                                    .z_index(15)
-                                                    .bg(move || t.surface())
-                                                    .border_y(px(tokens::BORDER))
-                                                    .border_color(move || t.accent())
-                                                    .p(px(tokens::SPACE_3))
-                                                    .flex_col()
-                                                    .gap(px(tokens::SPACE_2))
-                                                    .child(
+    let make_start_pane = {
+        let switch_view = switch_view.clone();
+        move || {
+            let switch_all_apps = switch_view.clone();
+            view()
+                .relative()
+                .w_full()
+                .flex_1()
+                .min_h(px(0.0))
+                .overflow_hidden()
+                .flex_col()
+                .items_center()
+                .child(make_wallpaper_layer())
+                .child(
+                    view()
+                        .flex_1()
+                        .min_h(px(0.0))
+                        .flex_col()
+                        .style_with(move |s| {
+                            let cw = container_width.get();
+                            if cw > 600.0 {
+                                s.w(px(layout_snapshot.get().1 + tokens::SPACE_3 * 2.0))
+                            } else {
+                                s.w_full()
+                            }
+                        })
+                        .px(px(tokens::SPACE_3))
+                        .child(
+                            scroll()
+                                .flex_1()
+                                .min_h(px(0.0))
+                                .overflow_hidden()
+                                .scrollbar(false)
+                                .on_scroll(move |ev: &ScrollEvent| {
+                                    scroll_y.set(ev.offset.y.0);
+                                })
+                                .child(
+                                    view()
+                                        .w_full()
+                                        .flex_col()
+                                        .py(px(tokens::SPACE_3))
+                                        .gap(px(tokens::SPACE_3))
+                                        .child(
+                                            view()
+                                                .w_full()
+                                                .flex_row()
+                                                .items_center()
+                                                .justify_between()
+                                                .child(
+                                                    typography::kicker(text("start"))
+                                                        .text_color(move || t.subtle()),
+                                                )
+                                                .child(
+                                                    view()
+                                                        .role(AccessibilityRole::Button)
+                                                        .focusable(true)
+                                                        .cursor_pointer()
+                                                        .px(px(tokens::SPACE_2))
+                                                        .py(px(tokens::SPACE_1))
+                                                        .border_1()
+                                                        .border_color(move || {
+                                                            if is_editing.get() {
+                                                                t.accent()
+                                                            } else {
+                                                                t.border()
+                                                            }
+                                                        })
+                                                        .on_press(move || {
+                                                            if props.editing.get_untracked().is_none() {
+                                                                trigger_wp_layout_spring();
+                                                                let next = !own_editing.get_untracked();
+                                                                own_editing.set(next);
+                                                                if next {
+                                                                    let first_id =
+                                                                        props.tiles.with_untracked(|ts| {
+                                                                            ts.first()
+                                                                                .map(|x| x.id.clone())
+                                                                        });
+                                                                    selected_tile_id.set(first_id);
+                                                                } else {
+                                                                    selected_tile_id.set(None);
+                                                                }
+                                                            }
+                                                        })
+                                                        .child(
+                                                            typography::caption(text(move || {
+                                                                if is_editing.get() {
+                                                                    "done"
+                                                                } else {
+                                                                    "customize"
+                                                                }
+                                                            }))
+                                                            .text_color(move || t.foreground()),
+                                                        ),
+                                                ),
+                                        )
+                                        .child(
+                                            view()
+                                                .relative()
+                                                .w(move || px(layout_snapshot.get().1))
+                                                .h(move || {
+                                                    let base_h = layout_snapshot.get().2;
+                                                    let extra = folder_drawer_info
+                                                        .get()
+                                                        .map(|(_, _, _, dh)| dh + tokens::SPACE_2)
+                                                        .unwrap_or(0.0);
+                                                    px(base_h + extra)
+                                                })
+                                                .perspective(px(900.0))
+                                                .child(each(
+                                                    packed_tiles,
+                                                    |p: &PlacedStartTile| p.item.id.clone(),
+                                                    move |slot_sig, _| render_tile(slot_sig),
+                                                ))
+                                                .child(when(
+                                                    move || folder_presence.mounted.get(),
+                                                    move || {
+                                                        let Some((folder_item, _, split_y, drawer_h)) =
+                                                            last_folder_info.get()
+                                                        else {
+                                                            return view().hidden();
+                                                        };
+                                                        let cols = if props.more_tiles.get() { 3 } else { 2 };
                                                         view()
-                                                            .flex_row()
-                                                            .items_center()
-                                                            .justify_between()
+                                                            .absolute()
+                                                            .left_0()
+                                                            .right_0()
+                                                            .top(px(split_y))
+                                                            .h(px(drawer_h))
+                                                            .z_index(15)
+                                                            .bg(move || t.surface())
+                                                            .border_y(px(tokens::BORDER))
+                                                            .border_color(move || t.accent())
+                                                            .p(px(tokens::SPACE_3))
+                                                            .flex_col()
+                                                            .gap(px(tokens::SPACE_2))
+                                                            .pointer_events(move || folder_presence.pointer_events())
+                                                            .bind_opacity(&folder_presence.progress)
+                                                            .bind_translate_y(&folder_slide)
                                                             .child(
-                                                                typography::subtitle(text(
-                                                                    folder_item.title,
-                                                                ))
-                                                                .text_color(move || t.foreground()),
+                                                                view()
+                                                                    .flex_row()
+                                                                    .items_center()
+                                                                    .justify_between()
+                                                                    .child(
+                                                                        typography::subtitle(text(
+                                                                            folder_item.title,
+                                                                        ))
+                                                                        .text_color(move || t.foreground()),
+                                                                    )
+                                                                    .child(
+                                                                        view()
+                                                                            .role(AccessibilityRole::Button)
+                                                                            .label("Close folder")
+                                                                            .cursor_pointer()
+                                                                            .p(px(tokens::SPACE_1))
+                                                                            .on_press(move || {
+                                                                                trigger_wp_layout_spring();
+                                                                                open_folder_id.set(None);
+                                                                            })
+                                                                            .child(
+                                                                                icon(IconName::Close)
+                                                                                    .size(px(14.0))
+                                                                                    .text_color(move || {
+                                                                                        t.foreground()
+                                                                                    }),
+                                                                            ),
+                                                                    ),
                                                             )
                                                             .child(
                                                                 view()
-                                                                    .role(AccessibilityRole::Button)
-                                                                    .label("Close folder")
-                                                                    .cursor_pointer()
-                                                                    .p(px(tokens::SPACE_1))
-                                                                    .on_press(move || {
-                                                                        open_folder_id.set(None);
-                                                                    })
-                                                                    .child(
-                                                                        icon(IconName::Close)
-                                                                            .size(px(14.0))
-                                                                            .text_color(move || {
-                                                                                t.foreground()
-                                                                            }),
-                                                                    ),
-                                                            ),
-                                                    )
-                                                    .child(
-                                                        view()
-                                                            .grid()
-                                                            .grid_cols(cols)
-                                                            .gap(px(tokens::SPACE_2))
-                                                            .children(
-                                                                folder_item.children.into_iter().map(
-                                                                    move |child_item| {
-                                                                        let cid = child_item.id.clone();
-                                                                        let ch_accent = child_item.accent;
-                                                                        let bg = move || {
-                                                                            ch_accent
-                                                                                .map(|a| {
-                                                                                    let c = crate::theme::Theme::dark(a).accent;
-                                                                                    AdaptiveColor::new(c, c)
-                                                                                })
-                                                                                .unwrap_or_else(|| t.accent())
-                                                                        };
-                                                                        let fg = move || {
-                                                                            ch_accent
-                                                                                .map(|a| {
-                                                                                    let c = crate::theme::Theme::dark(a).on_accent;
-                                                                                    AdaptiveColor::new(c, c)
-                                                                                })
-                                                                                .unwrap_or_else(|| t.on_accent())
-                                                                        };
-                                                                        view()
-                                                                            .role(AccessibilityRole::Button)
-                                                                            .focusable(true)
-                                                                            .cursor_pointer()
-                                                                            .h(px(80.0))
-                                                                            .p(px(tokens::SPACE_2))
-                                                                            .bg(bg)
-                                                                            .text_color(fg)
-                                                                            .flex_col()
-                                                                            .justify_between()
-                                                                            .on_press(move || {
-                                                                                open_folder_id.set(None);
-                                                                                cx.emit(StartScreenEvent::Launch(cid.clone()));
-                                                                            })
-                                                                            .child(
-                                                                                icon(child_item.icon.unwrap_or(IconName::Grid))
-                                                                                    .size(px(24.0))
-                                                                                    .text_color(fg),
-                                                                            )
-                                                                            .child(
-                                                                                typography::caption(text(child_item.title))
+                                                                    .grid()
+                                                                    .grid_cols(cols)
+                                                                    .gap(px(tokens::SPACE_2))
+                                                                    .children(
+                                                                        folder_item.children.into_iter().map(
+                                                                            move |child_item| {
+                                                                                let cid = child_item.id.clone();
+                                                                                let ch_accent = child_item.accent;
+                                                                                let bg = move || {
+                                                                                    ch_accent
+                                                                                        .map(|a| {
+                                                                                            let c = crate::theme::Theme::dark(a).accent;
+                                                                                            AdaptiveColor::new(c, c)
+                                                                                        })
+                                                                                        .unwrap_or_else(|| t.accent())
+                                                                                };
+                                                                                let fg = move || {
+                                                                                    ch_accent
+                                                                                        .map(|a| {
+                                                                                            let c = crate::theme::Theme::dark(a).on_accent;
+                                                                                            AdaptiveColor::new(c, c)
+                                                                                        })
+                                                                                        .unwrap_or_else(|| t.on_accent())
+                                                                                };
+                                                                                view()
+                                                                                    .role(AccessibilityRole::Button)
+                                                                                    .focusable(true)
+                                                                                    .cursor_pointer()
+                                                                                    .h(px(80.0))
+                                                                                    .p(px(tokens::SPACE_2))
+                                                                                    .bg(bg)
                                                                                     .text_color(fg)
-                                                                                    .number_of_lines(1),
-                                                                            )
-                                                                    },
-                                                                ),
-                                                            ),
-                                                    )
-                                                    .into_element()
-                                            },
+                                                                                    .flex_col()
+                                                                                    .justify_between()
+                                                                                    .on_press(move || {
+                                                                                        trigger_wp_layout_spring();
+                                                                                        open_folder_id.set(None);
+                                                                                        cx.emit(StartScreenEvent::Launch(cid.clone()));
+                                                                                    })
+                                                                                    .child(
+                                                                                        icon(child_item.icon.unwrap_or(IconName::Grid))
+                                                                                            .size(px(24.0))
+                                                                                            .text_color(fg),
+                                                                                    )
+                                                                                    .child(
+                                                                                        typography::caption(text(child_item.title))
+                                                                                            .text_color(fg)
+                                                                                            .number_of_lines(1),
+                                                                                    )
+                                                                            },
+                                                                        ),
+                                                                    ),
+                                                            )
+                                                    },
+                                                )),
                                         )
-                                    })),
+                                        .child(
+                                            view()
+                                                .w_full()
+                                                .flex_row()
+                                                .flex_wrap()
+                                                .gap(px(tokens::SPACE_2))
+                                                .child(props.children),
+                                        ),
                                 ),
-                            )
-                            .child(
-                                view()
-                                    .w_full()
-                                    .flex_row()
-                                    .flex_wrap()
-                                    .gap(px(tokens::SPACE_2))
-                                    .child(props.children),
-                            ),
-                    ),
-            )
-            .child(
-                view()
-                    .w_full()
-                    .flex_shrink_0()
-                    .px(px(tokens::SPACE_4))
-                    .py(px(tokens::SPACE_2))
-                    .flex_row()
-                    .justify_end()
-                    .child(
-                        view()
-                            .role(AccessibilityRole::Button)
-                            .label("All apps")
-                            .focusable(true)
-                            .cursor_pointer()
-                            .flex_row()
-                            .items_center()
-                            .gap(px(tokens::SPACE_2))
-                            .on_press(move || switch_view(StartScreenView::AppList))
-                            .active(|s| press_tilt(s, || false))
-                            .child(
-                                typography::body(text("all apps"))
-                                    .text_color(move || t.subtle()),
-                            )
-                            .child(
-                                view()
-                                    .size(px(36.0))
-                                    .rounded_full()
-                                    .border_2()
-                                    .border_color(move || t.control_border())
-                                    .flex_row()
-                                    .items_center()
-                                    .justify_center()
-                                    .child(
-                                        icon(IconName::ArrowRight)
-                                            .size(px(18.0))
-                                            .text_color(move || t.foreground()),
-                                    ),
-                            ),
-                    ),
-            )
+                        )
+                        .child(
+                            view()
+                                .w_full()
+                                .flex_shrink_0()
+                                .py(px(tokens::SPACE_2))
+                                .flex_row()
+                                .justify_end()
+                                .child(
+                                    view()
+                                        .role(AccessibilityRole::Button)
+                                        .label("All apps")
+                                        .focusable(true)
+                                        .cursor_pointer()
+                                        .flex_row()
+                                        .items_center()
+                                        .gap(px(tokens::SPACE_2))
+                                        .on_press(move || switch_all_apps(StartScreenView::AppList, 0.0))
+                                        .active(|s| press_tilt(s, || false))
+                                        .child(
+                                            typography::body(text("all apps"))
+                                                .text_color(move || t.subtle()),
+                                        )
+                                        .child(
+                                            view()
+                                                .size(px(36.0))
+                                                .rounded_full()
+                                                .border_2()
+                                                .border_color(move || t.control_border())
+                                                .flex_row()
+                                                .items_center()
+                                                .justify_center()
+                                                .child(
+                                                    icon(IconName::ArrowRight)
+                                                        .size(px(18.0))
+                                                        .text_color(move || t.foreground()),
+                                                ),
+                                        ),
+                                ),
+                        ),
+                )
+        }
     };
 
-    let make_apps_pane = move || {
-        view()
-            .flex_1()
-            .min_h(px(0.0))
-            .overflow_hidden()
-            .flex_col()
-            .child(
-                view()
-                    .px(px(tokens::SPACE_4))
-                    .pt(px(tokens::SPACE_2))
-                    .flex_row()
-                    .items_center()
-                    .gap(px(tokens::SPACE_2))
-                    .child(
-                        view()
-                            .role(AccessibilityRole::Button)
-                            .label("Back to Start")
-                            .focusable(true)
-                            .cursor_pointer()
-                            .size(px(36.0))
-                            .rounded_full()
-                            .border_2()
-                            .border_color(move || t.control_border())
-                            .flex_row()
-                            .items_center()
-                            .justify_center()
-                            .on_press(move || switch_view(StartScreenView::Start))
-                            .child(
-                                icon(IconName::ArrowLeft)
-                                    .size(px(18.0))
-                                    .text_color(move || t.foreground()),
-                            ),
-                    )
-                    .child(typography::kicker(text("apps")).text_color(move || t.subtle())),
-            )
-            .child(dynamic(move || match props.app_list.get() {
-                Some(slot) => view()
-                    .flex_1()
-                    .min_h(px(0.0))
-                    .slot(Some(slot), |s| s)
-                    .into_element(),
-                None => app_list()
-                    .apps(move || props.apps.get())
-                    .on_launch(move |id: &SharedString| cx.emit(StartScreenEvent::Launch(id.clone())))
-                    .on_pin_to_start(move |id: &SharedString| {
-                        cx.emit(StartScreenEvent::Pin(id.clone()))
-                    })
-                    .into_element(),
-            }))
+    let make_apps_pane = {
+        let switch_view = switch_view.clone();
+        move || {
+            let switch_back = switch_view.clone();
+            view()
+                .w_full()
+                .flex_1()
+                .min_h(px(0.0))
+                .overflow_hidden()
+                .flex_col()
+                .child(
+                    view()
+                        .px(px(tokens::SPACE_4))
+                        .pt(px(tokens::SPACE_2))
+                        .flex_row()
+                        .items_center()
+                        .gap(px(tokens::SPACE_2))
+                        .child(
+                            view()
+                                .role(AccessibilityRole::Button)
+                                .label("Back to Start")
+                                .focusable(true)
+                                .cursor_pointer()
+                                .size(px(36.0))
+                                .rounded_full()
+                                .border_2()
+                                .border_color(move || t.control_border())
+                                .flex_row()
+                                .items_center()
+                                .justify_center()
+                                .on_press(move || switch_back(StartScreenView::Start, 0.0))
+                                .child(
+                                    icon(IconName::ArrowLeft)
+                                        .size(px(18.0))
+                                        .text_color(move || t.foreground()),
+                                ),
+                        )
+                        .child(typography::kicker(text("apps")).text_color(move || t.subtle())),
+                )
+                .child(dynamic(move || match props.app_list.get() {
+                    Some(slot) => view()
+                        .flex_1()
+                        .min_h(px(0.0))
+                        .slot(Some(slot), |s| s)
+                        .into_element(),
+                    None => app_list()
+                        .apps(move || props.apps.get())
+                        .on_launch(move |id: &SharedString| {
+                            cx.emit(StartScreenEvent::Launch(id.clone()))
+                        })
+                        .on_pin_to_start(move |id: &SharedString| {
+                            trigger_wp_layout_spring();
+                            cx.emit(StartScreenEvent::Pin(id.clone()))
+                        })
+                        .into_element(),
+                }))
+        }
     };
 
-    let finish_pan = Rc::new(move || {
-        let dx = pan_dx.get_untracked();
-        if dx == 0.0 {
-            return;
-        }
-        let cur = active_view.get_untracked();
-        if cur == StartScreenView::Start && dx < -72.0 {
-            switch_view(StartScreenView::AppList);
-        } else if cur == StartScreenView::AppList && dx > 72.0 {
-            switch_view(StartScreenView::Start);
-        } else {
-            pan_dx.set(0.0);
-        }
-    });
+    let finish_pan = {
+        let is_panning = is_panning.clone();
+        let switch_view = switch_view;
+        Rc::new(move |dx: f32, vx: f32, engaged: bool| {
+            is_panning.set(false);
+            let w = container_width.get_untracked().max(200.0);
+            let cur = active_view.get_untracked();
+            if cur == StartScreenView::Start && engaged && (dx < -w * 0.22 || vx < -320.0) {
+                switch_view(StartScreenView::AppList, vx);
+            } else if cur == StartScreenView::AppList && engaged && (dx > w * 0.22 || vx > 320.0) {
+                switch_view(StartScreenView::Start, vx);
+            } else {
+                spring_panes_to(cur, vx);
+            }
+        })
+    };
     let finish_pan_mouse = finish_pan.clone();
     let finish_pan_touch = finish_pan;
 
+    let is_panning_layout = is_panning.clone();
+    let is_panning_mm = is_panning.clone();
+    let is_panning_t = is_panning;
+    let tracker_md = tracker.clone();
+    let tracker_mm = tracker.clone();
+    let tracker_mu = tracker.clone();
+    let tracker_t = tracker;
+
     let start_pane = make_start_pane();
+    let apps_pane = make_apps_pane();
 
     view()
         .relative()
@@ -3826,39 +4373,65 @@ pub fn StartScreen(props: StartScreenProps, cx: Scope<StartScreenEvent>) -> impl
         .flex_col()
         .bg(move || t.background())
         .text_color(move || t.foreground())
-        .bind_motion(&pane_motion)
         .on_layout(move |b: &Bounds<Points>| {
             let w = b.size.width.0;
             if w > 40.0 && (w - container_width.get_untracked()).abs() > 0.5 {
                 container_width.set(w);
+                if !is_panning_layout.get() && !panning.get_untracked() {
+                    let (s_target, a_target) =
+                        if active_view.get_untracked() == StartScreenView::AppList {
+                            (-w, 0.0)
+                        } else {
+                            (0.0, w)
+                        };
+                    start_tx.set(s_target);
+                    apps_tx.set(a_target);
+                }
             }
         })
         .on_press_down(move |ev: &PressEvent| {
             if tile_drag.get_untracked().is_none() {
-                mouse_pan_start.set(Some((ev.page_position.x.0, ev.page_position.y.0)));
+                let x = ev.page_position.x.0;
+                let y = ev.page_position.y.0;
+                tracker_md.reset();
+                tracker_md.push(x, y, now_ms());
+                let base = match active_view.get_untracked() {
+                    StartScreenView::Start => 0.0,
+                    StartScreenView::AppList => -container_width.get_untracked().max(200.0),
+                };
+                mouse_pan_start.set(Some((x, y, base, false)));
             }
         })
         .on_mouse_move(move |ev: &MouseEvent| {
             if tile_drag.get_untracked().is_some() {
                 return;
             }
-            if let Some((sx, sy)) = mouse_pan_start.get_untracked() {
-                let dx = ev.page_position.x.0 - sx;
-                let dy = ev.page_position.y.0 - sy;
-                let max_w = container_width.get_untracked().max(260.0);
-                if dx.abs() > 14.0 && dx.abs() > dy.abs() * 1.2 {
-                    let clamped = match active_view.get_untracked() {
-                        StartScreenView::Start => dx.clamp(-max_w, 0.0),
-                        StartScreenView::AppList => dx.clamp(0.0, max_w),
-                    };
-                    pan_dx.set(clamped);
+            if let Some((sx, sy, base, mut engaged)) = mouse_pan_start.get_untracked() {
+                let x = ev.page_position.x.0;
+                let y = ev.page_position.y.0;
+                tracker_mm.push(x, y, now_ms());
+                let dx = x - sx;
+                let dy = y - sy;
+                let pane_w = container_width.get_untracked().max(200.0);
+                if !engaged && dx.abs() > 10.0 && dx.abs() > dy.abs() {
+                    engaged = true;
+                    is_panning_mm.set(true);
+                    panning.set(true);
+                    mouse_pan_start.set(Some((sx, sy, base, true)));
+                }
+                if engaged && !reduce_motion() {
+                    let next_x = (base + dx).clamp(-pane_w - 28.0, 28.0);
+                    start_tx.set(next_x);
+                    apps_tx.set(next_x + pane_w);
                 }
             }
         })
-        .on_press_up(move |_: &PressEvent| {
-            if mouse_pan_start.get_untracked().is_some() {
+        .on_press_up(move |ev: &PressEvent| {
+            if let Some((sx, _, _, engaged)) = mouse_pan_start.get_untracked() {
                 mouse_pan_start.set(None);
-                finish_pan_mouse();
+                let (vx, _) = tracker_mu.velocity();
+                let dx = ev.page_position.x.0 - sx;
+                finish_pan_mouse(dx, vx, engaged);
             }
         })
         .on_touch(move |ev: &TouchEvent| {
@@ -3868,28 +4441,49 @@ pub fn StartScreen(props: StartScreenProps, cx: Scope<StartScreenEvent>) -> impl
             let Some(pt) = ev.points.first() else {
                 return;
             };
+            let px_x = f32::from(pt.page.x);
+            let px_y = f32::from(pt.page.y);
             match ev.phase {
                 TouchPhase::Start => {
-                    touch_pan_start.set(Some((f32::from(pt.page.x), f32::from(pt.page.y))));
+                    tracker_t.reset();
+                    tracker_t.push(px_x, px_y, ev.timestamp);
+                    let base = match active_view.get_untracked() {
+                        StartScreenView::Start => 0.0,
+                        StartScreenView::AppList => -container_width.get_untracked().max(200.0),
+                    };
+                    touch_pan_start.set(Some((px_x, px_y, base, false)));
                 }
                 TouchPhase::Move => {
-                    if let Some((sx, sy)) = touch_pan_start.get_untracked() {
-                        let dx = f32::from(pt.page.x) - sx;
-                        let dy = f32::from(pt.page.y) - sy;
-                        let max_w = container_width.get_untracked().max(260.0);
-                        if dx.abs() > 14.0 && dx.abs() > dy.abs() * 1.2 {
-                            let clamped = match active_view.get_untracked() {
-                                StartScreenView::Start => dx.clamp(-max_w, 0.0),
-                                StartScreenView::AppList => dx.clamp(0.0, max_w),
-                            };
-                            pan_dx.set(clamped);
+                    if let Some((sx, sy, base, mut engaged)) = touch_pan_start.get_untracked() {
+                        tracker_t.push(px_x, px_y, ev.timestamp);
+                        let dx = px_x - sx;
+                        let dy = px_y - sy;
+                        let pane_w = container_width.get_untracked().max(200.0);
+                        if !engaged && dx.abs() > 10.0 && dx.abs() > dy.abs() {
+                            engaged = true;
+                            is_panning_t.set(true);
+                            panning.set(true);
+                            touch_pan_start.set(Some((sx, sy, base, true)));
+                        }
+                        if engaged && !reduce_motion() {
+                            let next_x = (base + dx).clamp(-pane_w - 28.0, 28.0);
+                            start_tx.set(next_x);
+                            apps_tx.set(next_x + pane_w);
                         }
                     }
                 }
-                TouchPhase::End | TouchPhase::Cancel => {
+                TouchPhase::End => {
+                    if let Some((sx, _, _, engaged)) = touch_pan_start.get_untracked() {
+                        touch_pan_start.set(None);
+                        let (vx, _) = tracker_t.velocity();
+                        let dx = px_x - sx;
+                        finish_pan_touch(dx, vx, engaged);
+                    }
+                }
+                TouchPhase::Cancel => {
                     if touch_pan_start.get_untracked().is_some() {
                         touch_pan_start.set(None);
-                        finish_pan_touch();
+                        finish_pan_touch(0.0, 0.0, false);
                     }
                 }
             }
@@ -3905,42 +4499,31 @@ pub fn StartScreen(props: StartScreenProps, cx: Scope<StartScreenEvent>) -> impl
                         .absolute()
                         .inset_0()
                         .flex_col()
-                        .translate_x(move || {
-                            let w = container_width.get().max(260.0);
-                            let dx = pan_dx.get();
-                            match active_view.get() {
-                                StartScreenView::Start => px(dx),
-                                StartScreenView::AppList => {
-                                    px(if dx == 0.0 { -w } else { -w + dx })
-                                }
-                            }
+                        .bind_translate_x(&start_tx)
+                        .accessibility_elements_hidden(move || {
+                            active_view.get() != StartScreenView::Start && !panning.get()
                         })
                         .style_when(
-                            move || {
-                                pan_dx.get() == 0.0 && active_view.get() != StartScreenView::Start
-                            },
+                            move || active_view.get() != StartScreenView::Start && !panning.get(),
                             |s| s.hidden(),
                         )
                         .child(start_pane),
                 )
-                .child(when(
-                    move || pan_dx.get() != 0.0 || active_view.get() == StartScreenView::AppList,
-                    move || {
-                        view()
-                            .absolute()
-                            .inset_0()
-                            .flex_col()
-                            .translate_x(move || {
-                                let w = container_width.get().max(260.0);
-                                let dx = pan_dx.get();
-                                match active_view.get() {
-                                    StartScreenView::Start => px(w + dx),
-                                    StartScreenView::AppList => px(dx),
-                                }
-                            })
-                            .child(make_apps_pane())
-                    },
-                )),
+                .child(
+                    view()
+                        .absolute()
+                        .inset_0()
+                        .flex_col()
+                        .bind_translate_x(&apps_tx)
+                        .accessibility_elements_hidden(move || {
+                            active_view.get() != StartScreenView::AppList && !panning.get()
+                        })
+                        .style_when(
+                            move || active_view.get() != StartScreenView::AppList && !panning.get(),
+                            |s| s.hidden(),
+                        )
+                        .child(apps_pane),
+                ),
         )
 }
 
@@ -4126,12 +4709,12 @@ pub fn WpShell(props: WpShellProps, cx: Scope<WpShellEvent>) -> impl IntoElement
         set_one_handed: set_oh.clone(),
     });
 
-    let ac_motion = motion();
-    effect(move || {
-        if ac_open.get() {
-            play_motion(&ac_motion, slide_in(SlideDirection::Top, 48.0));
-        }
-    });
+    let ac_presence =
+        WpPresence::with_default(move || ac_open.get() && props.action_center.get().is_some());
+    let ts_presence =
+        WpPresence::with_default(move || ts_open.get() && props.task_switcher.get().is_some());
+    let lock_presence = WpPresence::with_default(move || is_locked.get());
+    let oh_presence = WpPresence::with_default(move || is_one_handed.get());
 
     let ts_motion = motion();
     effect(move || {
@@ -4141,9 +4724,37 @@ pub fn WpShell(props: WpShellProps, cx: Scope<WpShellEvent>) -> impl IntoElement
     });
 
     let lock_motion = motion();
+    let prev_locked = signal(false);
     effect(move || {
-        if is_locked.get() {
+        let locked = is_locked.get();
+        let was = prev_locked.get_untracked();
+        prev_locked.set(locked);
+        if locked && !was {
             play_motion(&lock_motion, swivel_in());
+        } else if !locked && was && props.lock_screen.get_untracked().is_none() {
+            play_motion(&lock_motion, swivel_out());
+        }
+    });
+
+    let init_oh_y = if is_one_handed.get_untracked() && !reduce_motion() {
+        240.0
+    } else {
+        0.0
+    };
+    let one_handed_y = animated_value(init_oh_y);
+    let prev_oh = signal(is_one_handed.get_untracked());
+    effect(move || {
+        let oh = is_one_handed.get();
+        let prev = prev_oh.get_untracked();
+        if oh == prev {
+            return;
+        }
+        prev_oh.set(oh);
+        let target = if oh && !reduce_motion() { 240.0 } else { 0.0 };
+        if reduce_motion() {
+            one_handed_y.set(target);
+        } else {
+            let _ = one_handed_y.spring(target, wp_spring_snappy());
         }
     });
 
@@ -4156,24 +4767,15 @@ pub fn WpShell(props: WpShellProps, cx: Scope<WpShellEvent>) -> impl IntoElement
     let set_oh_restore = set_oh.clone();
     let set_locked_unlock = set_locked.clone();
 
-    let shell_surface = timing_normal(
-        view()
-            .relative()
-            .w_full()
-            .flex_1()
-            .min_h(px(0.0))
-            .flex_col()
-            .bg(move || t.background())
-            .text_color(move || t.foreground())
-            .translate_y(move || {
-                if is_one_handed.get() && !reduce_motion() {
-                    px(240.0)
-                } else {
-                    px(0.0)
-                }
-            })
-            .transition_transform(),
-    )
+    let shell_surface = view()
+        .relative()
+        .w_full()
+        .flex_1()
+        .min_h(px(0.0))
+        .flex_col()
+        .bg(move || t.background())
+        .text_color(move || t.foreground())
+        .bind_translate_y(&one_handed_y)
     .child(when(
         move || props.status_bar.get(),
         move || {
@@ -4195,25 +4797,26 @@ pub fn WpShell(props: WpShellProps, cx: Scope<WpShellEvent>) -> impl IntoElement
             .flex_col()
             .child(props.children)
             .child(when(
-                move || ac_open.get() && props.action_center.get().is_some(),
+                move || ac_presence.mounted.get(),
                 move || {
                     view()
                         .absolute()
                         .inset_0()
-                        .bg(move || t.scrim())
                         .flex_col()
-                        .bind_motion(&ac_motion)
+                        .pointer_events(move || ac_presence.pointer_events())
                         .slot(props.action_center.get(), |s| s)
                 },
             ))
             .child(when(
-                move || ts_open.get() && props.task_switcher.get().is_some(),
+                move || ts_presence.mounted.get(),
                 move || {
                     view()
                         .absolute()
                         .inset_0()
                         .bg(move || t.background())
                         .flex_col()
+                        .pointer_events(move || ts_presence.pointer_events())
+                        .bind_opacity(&ts_presence.progress)
                         .bind_motion(&ts_motion)
                         .slot(props.task_switcher.get(), |s| s)
                 },
@@ -4303,7 +4906,7 @@ pub fn WpShell(props: WpShellProps, cx: Scope<WpShellEvent>) -> impl IntoElement
                 .bg(move || t.background())
                 .child(shell_surface)
                 .child(when(
-                    move || is_one_handed.get(),
+                    move || oh_presence.mounted.get(),
                     move || {
                         let restore = set_oh_restore.clone();
                         view()
@@ -4314,6 +4917,8 @@ pub fn WpShell(props: WpShellProps, cx: Scope<WpShellEvent>) -> impl IntoElement
                             .h(px(240.0))
                             .z_index(30)
                             .bg(move || t.scrim())
+                            .pointer_events(move || oh_presence.pointer_events())
+                            .bind_opacity(&oh_presence.progress)
                             .role(AccessibilityRole::Button)
                             .label("Exit one-handed mode")
                             .cursor_pointer()
@@ -4334,48 +4939,55 @@ pub fn WpShell(props: WpShellProps, cx: Scope<WpShellEvent>) -> impl IntoElement
                     },
                 ))
                 .child(when(
-                    move || is_locked.get(),
+                    move || lock_presence.mounted.get(),
                     move || {
                         let set_locked_unlock = set_locked_unlock.clone();
-                        view()
-                            .absolute()
-                            .inset_0()
-                            .z_index(40)
-                            .bg(move || t.background())
-                            .flex_col()
-                            .bind_motion(&lock_motion)
-                            .child(dynamic(move || match props.lock_screen.get() {
-                                Some(slot) => view().size_full().slot(Some(slot), |s| s).into_element(),
-                                None => {
-                                    let set_locked_unlock = set_locked_unlock.clone();
+                        wp_perspective_stage(
+                            view()
+                                .absolute()
+                                .inset_0()
+                                .z_index(40)
+                                .flex_col()
+                                .pointer_events(move || lock_presence.pointer_events()),
+                        )
+                        .child(match props.lock_screen.get() {
+                            Some(slot) => view()
+                                .size_full()
+                                .origin_top()
+                                .bind_motion(&lock_motion)
+                                .slot(Some(slot), |s| s)
+                                .into_element(),
+                            None => view()
+                                .size_full()
+                                .origin_top()
+                                .bg(move || t.background())
+                                .p(px(tokens::SPACE_6))
+                                .flex_col()
+                                .justify_between()
+                                .bind_opacity(&lock_presence.progress)
+                                .bind_motion(&lock_motion)
+                                .role(AccessibilityRole::Button)
+                                .cursor_pointer()
+                                .on_press(move || set_locked_unlock(false))
+                                .child(
                                     view()
-                                        .size_full()
-                                        .p(px(tokens::SPACE_6))
                                         .flex_col()
-                                        .justify_between()
-                                        .role(AccessibilityRole::Button)
-                                        .cursor_pointer()
-                                        .on_press(move || set_locked_unlock(false))
+                                        .gap(px(tokens::SPACE_2))
                                         .child(
-                                            view()
-                                                .flex_col()
-                                                .gap(px(tokens::SPACE_2))
-                                                .child(
-                                                    text(move || default_clock_text())
-                                                        .font_family(FONT_DISPLAY)
-                                                        .font_weight(FontWeight::LIGHT)
-                                                        .text_size(px(tokens::TYPE_PANORAMA))
-                                                        .tabular_nums()
-                                                        .text_color(move || t.foreground()),
-                                                )
-                                                .child(
-                                                    typography::title(text("tap to unlock"))
-                                                        .text_color(move || t.subtle()),
-                                                ),
+                                            text(move || default_clock_text())
+                                                .font_family(FONT_DISPLAY)
+                                                .font_weight(FontWeight::LIGHT)
+                                                .text_size(px(tokens::TYPE_PANORAMA))
+                                                .tabular_nums()
+                                                .text_color(move || t.foreground()),
                                         )
-                                        .into_element()
-                                }
-                            }))
+                                        .child(
+                                            typography::title(text("tap to unlock"))
+                                                .text_color(move || t.subtle()),
+                                        ),
+                                )
+                                .into_element(),
+                        })
                     },
                 )),
         )
@@ -4413,4 +5025,140 @@ pub(crate) fn register(registry: &mut Registry) {
         .register::<StartScreen>()
         .register::<AppList>()
         .register::<WpShell>();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::body;
+    use nsh_core::Size as Viewport;
+    use nsh_engine::EngineConfig;
+    use nsh_testing::Headless;
+
+    #[test]
+    fn start_grid_float_math_fills_phone_widths_without_cracks() {
+        for avail in [336.0_f32, 366.0, 388.0, 560.0] {
+            for more_tiles in [false, true] {
+                let items = vec![
+                    StartTileItem::new("a", "A").size(StartTileSize::Small),
+                    StartTileItem::new("b", "B").size(StartTileSize::Small),
+                    StartTileItem::new("c", "C").size(StartTileSize::Medium),
+                    StartTileItem::new("d", "D").size(StartTileSize::Wide),
+                ];
+                let (placed, grid_w, total_h) = pack_start_grid(&items, more_tiles, avail);
+                assert!(
+                    (grid_w - avail).abs() < 1e-3,
+                    "grid_w={grid_w} != avail={avail} (more_tiles={more_tiles})"
+                );
+                assert!(total_h > 0.0);
+                // Adjacent 1x1 tiles `a` and `b` share exact `gap` spacing without rounding cracks.
+                let gap = tokens::SPACE_2;
+                assert!(
+                    ((placed[0].x + placed[0].w + gap) - placed[1].x).abs() < 1e-4,
+                    "crack between small tiles: right={} next_x={}",
+                    placed[0].x + placed[0].w + gap,
+                    placed[1].x
+                );
+            }
+        }
+    }
+
+    #[component]
+    fn ShellsHarness() -> impl IntoElement {
+        crate::init();
+        let active_pivot = signal(SharedString::from("first"));
+        let active_pano = signal(0u32);
+        let tiles = signal(vec![
+            StartTileItem::new("mail", "Mail")
+                .size(StartTileSize::Medium)
+                .icon(IconName::Mail)
+                .subtitle("3 unread"),
+            StartTileItem::new("folder", "Office")
+                .size(StartTileSize::Medium)
+                .children(vec![
+                    StartTileItem::new("word", "Word").icon(IconName::File),
+                    StartTileItem::new("excel", "Excel").icon(IconName::Grid),
+                ]),
+        ]);
+        let apps = signal(vec![
+            AppListItem::new("alarms", "Alarms").icon(IconName::Clock),
+            AppListItem::new("calc", "Calculator").icon(IconName::Calculator),
+        ]);
+
+        wp_shell()
+            .time(Some("10:25".into()))
+            .application_bar(
+                application_bar()
+                    .child(app_bar_button().icon(IconName::Add).label("add"))
+                    .child(app_bar_menu_item().label("settings")),
+            )
+            .child(
+                pivot()
+                    .title(Some("SHELL TEST".into()))
+                    .active(move || Some(active_pivot.get()))
+                    .on_change(move |v: &SharedString| active_pivot.set(v.clone()))
+                    .child(pivot_item().header("first").child(body("panel one")))
+                    .child(pivot_item().header("second").child(body("panel two")))
+                    .child(
+                        pivot_item().header("pano").child(
+                            panorama()
+                                .title("people")
+                                .active(move || Some(active_pano.get()))
+                                .on_change(move |i: &u32| active_pano.set(*i))
+                                .child(panorama_section().header("recent").child(body("recent body")))
+                                .child(panorama_section().header("rooms").child(body("rooms body"))),
+                        ),
+                    )
+                    .child(
+                        pivot_item().header("start").child(
+                            start_screen()
+                                .tiles(move || tiles.get())
+                                .apps(move || apps.get()),
+                        ),
+                    ),
+            )
+    }
+
+    #[test]
+    fn shells_appbar_pivot_panorama_and_start_screen_render_and_interact() {
+        let mut config = EngineConfig {
+            viewport: Viewport::new(px(390.0), px(844.0)),
+            clock: nsh_engine::Clock::manual(std::time::SystemTime::now()),
+            ..EngineConfig::new(nsh_testing::windowed_root::<ShellsHarness>())
+        };
+        config.environment.os = nsh_core::platform::Os::Linux;
+        let mut app = Headless::start(config).unwrap();
+        app.first_render().unwrap();
+
+        app.wait_for("text:10:25").unwrap();
+        app.wait_for("text:panel one").unwrap();
+
+        // ApplicationBar drawer opens and closes via WpPresence
+        app.press("label:More options").unwrap();
+        app.wait_for("text:settings").unwrap();
+        app.press("text:settings").unwrap();
+        app.wait_for_gone("text:settings", Duration::from_millis(500))
+            .unwrap();
+
+        // Pivot header click switches tabs
+        app.press("role:tab[second]").unwrap();
+        app.wait_for("text:panel two").unwrap();
+
+        // Panorama renders and switches section on header tap
+        app.press("role:tab[pano]").unwrap();
+        app.wait_for("text:recent body").unwrap();
+        app.press("text:rooms").unwrap();
+        app.wait_for("text:rooms body").unwrap();
+
+        // StartScreen folder toggle & AppList transition
+        app.press("role:tab[start]").unwrap();
+        app.wait_for("text:Mail").unwrap();
+        app.press("text:Office").unwrap();
+        app.wait_for("text:Word").unwrap();
+        app.press("label:Close folder").unwrap();
+        app.wait_for_gone("text:Word", Duration::from_millis(500))
+            .unwrap();
+        app.press("label:All apps").unwrap();
+        app.wait_for("text:Alarms").unwrap();
+    }
 }

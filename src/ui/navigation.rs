@@ -24,7 +24,8 @@ use crate::{
         icons::{IconName, icon},
         motion::{
             SlideDirection, continuum_in, play_motion, press_tilt, slide_in, swivel_in,
-            timing_fast, transition_colors, turnstile_in,
+            timing_fast, transition_colors, trigger_wp_layout_spring, turnstile_back_in,
+            turnstile_forward_in, wp_perspective_stage,
         },
         shorthand::ControlSize,
         typography,
@@ -41,7 +42,7 @@ use crate::{
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default, PropEnum)]
 #[non_exhaustive]
 pub enum WpTransition {
-    /// WP Turnstile 3D Y-axis hinge entrance (`-22deg -> 0deg`).
+    /// WP Turnstile 3D Y-axis hinge entrance (`-28deg -> 0deg` forward, `24deg -> 0deg` back).
     #[default]
     Turnstile,
     /// WP Continuum scale + vertical rise entrance.
@@ -174,7 +175,17 @@ pub fn NavigationFrame(
         if let Some(controlled) = props.route.get() {
             let matches_top = own_stack.with_untracked(|s| s.last() == Some(&controlled));
             if !matches_top {
-                own_stack.update(|s| s.push(controlled));
+                next_transition.set(None);
+                let back_pos = own_stack.with_untracked(|s| {
+                    s.iter().rposition(|r| r == &controlled)
+                });
+                if let Some(pos) = back_pos {
+                    forward_dir.set(false);
+                    own_stack.update(|s| s.truncate(pos + 1));
+                } else {
+                    forward_dir.set(true);
+                    own_stack.update(|s| s.push(controlled));
+                }
             }
         }
     });
@@ -195,10 +206,20 @@ pub fn NavigationFrame(
             .unwrap_or_else(|| props.default_route.get())
     });
 
+    let active_transition = computed(move || {
+        next_transition
+            .get()
+            .unwrap_or_else(|| props.transition.get())
+    });
+
     let frame_motion = motion();
     let play_for = move |tr: WpTransition, forward: bool| {
         let spec = match tr {
-            WpTransition::Turnstile => Some(turnstile_in()),
+            WpTransition::Turnstile => Some(if forward {
+                turnstile_forward_in()
+            } else {
+                turnstile_back_in()
+            }),
             WpTransition::Continuum => Some(continuum_in()),
             WpTransition::Swivel => Some(swivel_in()),
             WpTransition::Slide => Some(slide_in(
@@ -272,16 +293,34 @@ pub fn NavigationFrame(
 
     provide_context(WpNavContext(controller));
 
-    view()
-        .w_full()
-        .flex_1()
-        .min_h(px(0.0))
-        .flex_col()
-        .overflow_hidden()
-        .bg(move || t.background())
-        .text_color(move || t.foreground())
-        .bind_motion(&frame_motion)
-        .child(props.children)
+    wp_perspective_stage(
+        view()
+            .w_full()
+            .flex_1()
+            .min_w(px(0.0))
+            .min_h(px(0.0))
+            .flex_col()
+            .overflow_hidden()
+            .bg(move || t.background())
+            .text_color(move || t.foreground()),
+    )
+    .child(
+        view()
+            .w_full()
+            .flex_1()
+            .min_w(px(0.0))
+            .min_h(px(0.0))
+            .flex_col()
+            .style_with(move |s| match active_transition.get() {
+                WpTransition::Turnstile => s.origin_left(),
+                WpTransition::Swivel => s.origin_top(),
+                WpTransition::Continuum | WpTransition::Slide | WpTransition::None => {
+                    s.origin_center()
+                }
+            })
+            .bind_motion(&frame_motion)
+            .child(props.children),
+    )
 }
 
 // ============================================================================
@@ -328,6 +367,7 @@ impl TabsContext {
         if cur.as_ref() == Some(&next) {
             return;
         }
+        trigger_wp_layout_spring();
         if self.value.with_untracked(Option::is_none) {
             self.own.set(Some(next.clone()));
         }
@@ -377,6 +417,7 @@ pub fn Tabs(props: TabsProps, cx: Scope<TabsEvent>) -> impl IntoElement {
     provide_context(ctx);
     view()
         .w_full()
+        .min_w(px(0.0))
         .flex_col()
         .gap(px(tokens::SPACE_3))
         .optional_label(props.accessibility_label)
@@ -399,12 +440,16 @@ pub fn TabsList(props: TabsListProps, _cx: Scope<NoEvent>) -> impl IntoElement {
     let ctx = use_context::<TabsContext>();
     let segmented = move || ctx.is_some_and(|c| c.variant.get() == TabsVariant::Segmented);
     nsh_base::tabs()
+        .min_w(px(0.0))
+        .max_w(relative(1.0))
         .flex_row()
         .items_center()
         .accessibility_label(props.accessibility_label)
         .style_with(move |s| {
             if segmented() {
                 s.self_start()
+                    .max_w(relative(1.0))
+                    .min_w(px(0.0))
                     .p(px(2.0))
                     .gap(px(2.0))
                     .bg(move || t.surface())
@@ -412,6 +457,7 @@ pub fn TabsList(props: TabsListProps, _cx: Scope<NoEvent>) -> impl IntoElement {
                     .border_color(move || t.control_border())
             } else {
                 s.w_full()
+                    .min_w(px(0.0))
                     .gap(px(tokens::SPACE_1))
                     .border_b_1()
                     .border_color(move || t.border())
@@ -473,6 +519,7 @@ fn render_tab_item(
         .items_center()
         .justify_center()
         .gap(px(tokens::SPACE_2))
+        .min_w(px(0.0))
         .h(move || px(h()))
         .px(px(tokens::SPACE_3))
         .cursor_pointer()
@@ -508,7 +555,15 @@ fn render_tab_item(
             })
         }))
         .child(children)
-        .child(view().flex_row().items_center().slot(suffix.get(), |s| s))
+        .child(dynamic(move || {
+            suffix.get().map(|s| {
+                view()
+                    .flex_row()
+                    .items_center()
+                    .slot(Some(s), |el| el)
+                    .into_element()
+            })
+        }))
 }
 
 /// Props of [`TabsTrigger`].
@@ -590,6 +645,7 @@ pub fn TabsContent(props: TabsContentProps, _cx: Scope<NoEvent>) -> impl IntoEle
     view()
         .role(AccessibilityRole::TabPanel)
         .w_full()
+        .min_w(px(0.0))
         .accessibility_elements_hidden(move || !shown.get())
         .style_when(move || !shown.get(), |s| s.hidden())
         .child(props.children)
@@ -640,6 +696,7 @@ impl SidebarContext {
     }
 
     fn toggle_open(self) {
+        trigger_wp_layout_spring();
         let next = !self.open.get_untracked();
         if self.open_prop.get_untracked().is_none() {
             self.own_open.set(next);
@@ -652,6 +709,7 @@ impl SidebarContext {
         if cur.as_ref() == Some(&next) {
             return;
         }
+        trigger_wp_layout_spring();
         if self.value.with_untracked(Option::is_none) {
             self.own_value.set(Some(next.clone()));
         }
@@ -727,9 +785,12 @@ pub fn Sidebar(props: SidebarProps, cx: Scope<SidebarEvent>) -> impl IntoElement
                     px(props.compact_width.get())
                 }
             })
+            .min_w(px(0.0))
+            .max_w(relative(1.0))
             .flex_shrink_0()
             .h_full()
             .flex_col()
+            .overflow_hidden()
             .bg(move || t.chrome())
             .text_color(move || t.foreground())
             .border_r_1()
@@ -819,11 +880,17 @@ pub fn SidebarItem(props: SidebarItemProps, _cx: Scope<NoEvent>) -> impl IntoEle
         })
         .relative()
         .w_full()
+        .min_w(px(0.0))
         .min_h(px(tokens::TOUCH_TARGET))
-        .px(px(tokens::SPACE_3))
         .flex_row()
         .items_center()
-        .gap(px(tokens::SPACE_3))
+        .style_with(move |s| {
+            if open() {
+                s.px(px(tokens::SPACE_3)).gap(px(tokens::SPACE_3))
+            } else {
+                s.px(px(0.0)).justify_center()
+            }
+        })
         .cursor_pointer()
         .text_color(move || t.foreground())
         .hover(|s| s.bg(move || t.foreground().opacity(0.08)))
@@ -865,8 +932,18 @@ pub fn SidebarItem(props: SidebarItemProps, _cx: Scope<NoEvent>) -> impl IntoEle
                 .min_w(px(0.0))
                 .number_of_lines(1)
         }))
-        .child(when(open, move || {
-            view().flex_row().items_center().slot(props.suffix.get(), |s| s)
+        .child(dynamic(move || {
+            if open() {
+                props.suffix.get().map(|s| {
+                    view()
+                        .flex_row()
+                        .items_center()
+                        .slot(Some(s), |el| el)
+                        .into_element()
+                })
+            } else {
+                None
+            }
         }))
 }
 
@@ -1022,6 +1099,7 @@ pub fn MasterDetails(
     });
 
     let close_detail = move || {
+        trigger_wp_layout_spring();
         if props.detail_open.get_untracked().is_none() {
             own_open.set(false);
         }
@@ -1032,7 +1110,9 @@ pub fn MasterDetails(
     view()
         .w_full()
         .flex_1()
+        .min_w(px(0.0))
         .min_h(px(0.0))
+        .overflow_hidden()
         .on_layout(move |b: &Bounds<Points>| width.set(b.size.width.0))
         .bg(move || t.background())
         .text_color(move || t.foreground())
@@ -1040,10 +1120,13 @@ pub fn MasterDetails(
             if is_split.get() {
                 view()
                     .size_full()
+                    .min_w(px(0.0))
                     .flex_row()
                     .child(
                         view()
                             .w(move || px(props.master_width.get()))
+                            .max_w(relative(1.0))
+                            .min_w(px(0.0))
                             .flex_shrink_0()
                             .h_full()
                             .border_r_1()
@@ -1055,22 +1138,39 @@ pub fn MasterDetails(
                         view()
                             .flex_1()
                             .min_w(px(0.0))
+                            .min_h(px(0.0))
                             .h_full()
                             .flex_col()
                             .child(dynamic(move || match props.detail.get() {
-                                Some(slot) => view().flex_1().flex_col().slot(Some(slot), |s| s).into_element(),
-                                None => view().flex_1().flex_col().slot(props.empty_detail.get(), |s| s).into_element(),
+                                Some(slot) => view()
+                                    .w_full()
+                                    .flex_1()
+                                    .min_w(px(0.0))
+                                    .min_h(px(0.0))
+                                    .flex_col()
+                                    .slot(Some(slot), |s| s)
+                                    .into_element(),
+                                None => view()
+                                    .w_full()
+                                    .flex_1()
+                                    .min_w(px(0.0))
+                                    .min_h(px(0.0))
+                                    .flex_col()
+                                    .slot(props.empty_detail.get(), |s| s)
+                                    .into_element(),
                             })),
                     )
                     .into_element()
             } else if detail_open.get() {
                 view()
                     .size_full()
+                    .min_w(px(0.0))
                     .flex_col()
                     .bind_motion(&detail_motion)
                     .child(
                         view()
                             .w_full()
+                            .min_w(px(0.0))
                             .h(px(tokens::TOUCH_TARGET))
                             .px(px(tokens::SPACE_3))
                             .bg(move || t.chrome())
@@ -1086,6 +1186,7 @@ pub fn MasterDetails(
                                     .focusable(true)
                                     .cursor_pointer()
                                     .size(px(36.0))
+                                    .flex_shrink_0()
                                     .flex_row()
                                     .items_center()
                                     .justify_center()
@@ -1100,6 +1201,9 @@ pub fn MasterDetails(
                             .child(dynamic(move || {
                                 props.detail_title.get().map(|title| {
                                     typography::body(text(title))
+                                        .flex_1()
+                                        .min_w(px(0.0))
+                                        .number_of_lines(1)
                                         .font_weight(FontWeight::SEMIBOLD)
                                         .text_color(move || t.foreground())
                                         .into_element()
@@ -1108,7 +1212,9 @@ pub fn MasterDetails(
                     )
                     .child(
                         view()
+                            .w_full()
                             .flex_1()
+                            .min_w(px(0.0))
                             .min_h(px(0.0))
                             .flex_col()
                             .slot(props.detail.get(), |s| s),
@@ -1117,6 +1223,8 @@ pub fn MasterDetails(
             } else {
                 view()
                     .size_full()
+                    .min_w(px(0.0))
+                    .min_h(px(0.0))
                     .flex_col()
                     .slot(props.master.get(), |s| s)
                     .into_element()
@@ -1144,7 +1252,10 @@ pub struct TitleBarProps {
 #[component]
 pub fn TitleBar(props: TitleBarProps, _cx: Scope<NoEvent>) -> impl IntoElement {
     let t = scoped_theme();
+    let has_children = !props.children.get_untracked().is_empty();
     base_title_bar()
+        .w_full()
+        .min_w(px(0.0))
         .min_h(px(36.0))
         .px(px(tokens::SPACE_4))
         .flex_row()
@@ -1157,6 +1268,8 @@ pub fn TitleBar(props: TitleBarProps, _cx: Scope<NoEvent>) -> impl IntoElement {
         .border_color(move || t.border())
         .child(
             view()
+                .flex_1()
+                .min_w(px(0.0))
                 .flex_row()
                 .items_center()
                 .gap(px(tokens::SPACE_2))
@@ -1164,6 +1277,7 @@ pub fn TitleBar(props: TitleBarProps, _cx: Scope<NoEvent>) -> impl IntoElement {
                     props.icon.get().map(|name| {
                         icon(name)
                             .size(px(16.0))
+                            .flex_shrink_0()
                             .text_color(move || t.accent())
                             .into_element()
                     })
@@ -1171,18 +1285,25 @@ pub fn TitleBar(props: TitleBarProps, _cx: Scope<NoEvent>) -> impl IntoElement {
                 .child(dynamic(move || {
                     props.title.get().map(|title| {
                         typography::kicker(text(title))
+                            .flex_1()
+                            .min_w(px(0.0))
+                            .number_of_lines(1)
                             .text_color(move || t.foreground())
                             .into_element()
                     })
                 })),
         )
-        .child(
-            view()
-                .flex_row()
-                .items_center()
-                .gap(px(tokens::SPACE_2))
-                .child(props.children),
-        )
+        .child(when(
+            move || has_children,
+            move || {
+                view()
+                    .flex_shrink_0()
+                    .flex_row()
+                    .items_center()
+                    .gap(px(tokens::SPACE_2))
+                    .child(props.children)
+            },
+        ))
 }
 
 // ============================================================================
@@ -1200,6 +1321,8 @@ pub struct BreadcrumbPartProps {
 #[component]
 pub fn Breadcrumb(props: BreadcrumbPartProps, _cx: Scope<NoEvent>) -> impl IntoElement {
     view()
+        .w_full()
+        .min_w(px(0.0))
         .role(AccessibilityRole::Navigation)
         .label("breadcrumb")
         .child(props.children)
@@ -1210,6 +1333,8 @@ pub fn Breadcrumb(props: BreadcrumbPartProps, _cx: Scope<NoEvent>) -> impl IntoE
 pub fn BreadcrumbList(props: BreadcrumbPartProps, _cx: Scope<NoEvent>) -> impl IntoElement {
     let t = scoped_theme();
     view()
+        .w_full()
+        .min_w(px(0.0))
         .role(AccessibilityRole::List)
         .flex_row()
         .flex_wrap()
@@ -1223,6 +1348,7 @@ pub fn BreadcrumbList(props: BreadcrumbPartProps, _cx: Scope<NoEvent>) -> impl I
 #[component]
 pub fn BreadcrumbItem(props: BreadcrumbPartProps, _cx: Scope<NoEvent>) -> impl IntoElement {
     view()
+        .min_w(px(0.0))
         .flex_row()
         .items_center()
         .gap(px(tokens::SPACE_1))
@@ -1283,6 +1409,7 @@ pub struct BreadcrumbPageProps {
 pub fn BreadcrumbPage(props: BreadcrumbPageProps, _cx: Scope<NoEvent>) -> impl IntoElement {
     let t = scoped_theme();
     typography::body(text(move || props.label.get().unwrap_or_default()))
+        .min_w(px(0.0))
         .role(AccessibilityRole::Link)
         .accessibility_state(AccessibilityState {
             disabled: true,
@@ -1375,6 +1502,7 @@ impl PaginationContext {
         if clamped == untracked(|| self.page.get()) {
             return;
         }
+        trigger_wp_layout_spring();
         if self.page_prop.get_untracked().is_none() {
             self.own_page.set(clamped);
         }
@@ -1515,19 +1643,28 @@ pub fn Pagination(props: PaginationProps, cx: Scope<PaginationEvent>) -> impl In
                 .get()
                 .unwrap_or_else(|| "Pagination".into())
         })
+        .w_full()
+        .min_w(px(0.0))
         .flex_row()
+        .flex_wrap()
         .items_center()
         .gap(px(tokens::SPACE_1))
         .child(if has_children {
             view()
+                .w_full()
+                .min_w(px(0.0))
                 .flex_row()
+                .flex_wrap()
                 .items_center()
                 .gap(px(tokens::SPACE_1))
                 .child(props.children)
                 .into_element()
         } else {
             view()
+                .w_full()
+                .min_w(px(0.0))
                 .flex_row()
+                .flex_wrap()
                 .items_center()
                 .gap(px(tokens::SPACE_1))
                 .child(dynamic(move || {
@@ -1616,7 +1753,10 @@ pub struct PaginationPartProps {
 pub fn PaginationContent(props: PaginationPartProps, _cx: Scope<NoEvent>) -> impl IntoElement {
     view()
         .role(AccessibilityRole::List)
+        .w_full()
+        .min_w(px(0.0))
         .flex_row()
+        .flex_wrap()
         .items_center()
         .gap(px(tokens::SPACE_1))
         .child(props.children)
@@ -1778,6 +1918,7 @@ struct StepperContext {
 
 impl StepperContext {
     fn select(self, next: u32) {
+        trigger_wp_layout_spring();
         if self.step_prop.get_untracked().is_none() {
             self.own_step.set(next);
         }
@@ -1832,6 +1973,7 @@ pub fn Stepper(props: StepperProps, cx: Scope<StepperEvent>) -> impl IntoElement
     view()
         .role(AccessibilityRole::Group)
         .w_full()
+        .min_w(px(0.0))
         .style_with(move |s| {
             if props.orientation.get() == Axis::Vertical {
                 s.flex_col()
@@ -1968,9 +2110,17 @@ pub fn StepperItem(props: StepperItemProps, _cx: Scope<NoEvent>) -> impl IntoEle
                 Cursor::Default
             }
         })
+        .min_w(px(0.0))
         .flex_row()
         .items_start()
         .gap(px(tokens::SPACE_2))
+        .style_with(move |s| {
+            if is_vertical() {
+                s.w_full()
+            } else {
+                s.flex_shrink(1.0)
+            }
+        })
         .on_press(move || {
             if let Some(c) = ctx
                 && can_press()
@@ -1981,8 +2131,16 @@ pub fn StepperItem(props: StepperItemProps, _cx: Scope<NoEvent>) -> impl IntoEle
         .child(box_indicator)
         .child(
             view()
+                .min_w(px(0.0))
                 .flex_col()
                 .gap(px(2.0))
+                .style_with(move |s| {
+                    if is_vertical() {
+                        s.flex_1()
+                    } else {
+                        s.flex_shrink(1.0)
+                    }
+                })
                 .children_each(props.children, move |child, _| {
                     typography::label_or_as_is(child, move || {
                         typography::body(text(""))
@@ -2012,21 +2170,22 @@ pub fn StepperItem(props: StepperItemProps, _cx: Scope<NoEvent>) -> impl IntoEle
                             .my(px(tokens::SPACE_1))
                     } else {
                         s.flex_1()
-                            .min_w(px(16.0))
+                            .min_w(px(8.0))
                             .h(px(2.0))
                             .mt(px(13.0))
-                            .mx(px(tokens::SPACE_2))
+                            .mx(px(tokens::SPACE_1))
                     }
                 })
         },
     );
 
     view()
+        .min_w(px(0.0))
         .style_with(move |s| {
             if is_vertical() {
-                s.flex_col()
+                s.w_full().flex_col()
             } else if is_last() {
-                s.flex_row().items_start().flex_none()
+                s.max_w(relative(1.0)).flex_row().items_start().flex_shrink(1.0)
             } else {
                 s.flex_row().items_start().flex_1()
             }
@@ -2079,10 +2238,12 @@ pub fn Menubar(props: MenubarProps, _cx: Scope<NoEvent>) -> impl IntoElement {
     let t = scoped_theme();
     toolbar()
         .w_full()
-        .h(px(36.0))
+        .min_w(px(0.0))
+        .min_h(px(36.0))
         .px(px(tokens::SPACE_1))
         .gap(px(tokens::SPACE_1))
         .flex_row()
+        .flex_wrap()
         .items_center()
         .bg(move || t.chrome())
         .border_b_1()
@@ -2349,6 +2510,7 @@ pub fn MenubarItem(props: MenubarItemProps, cx: Scope<MenubarItemEvent>) -> impl
             props.label.get().map(|lbl| {
                 typography::body(text(lbl))
                     .flex_1()
+                    .min_w(px(0.0))
                     .text_color(move || {
                         if props.disabled.get() {
                             t.disabled()
@@ -2422,6 +2584,7 @@ pub fn MenubarCheckboxItem(
             props.label.get().map(|lbl| {
                 typography::body(text(lbl))
                     .flex_1()
+                    .min_w(px(0.0))
                     .text_color(move || t.foreground())
                     .into_element()
             })
@@ -2535,6 +2698,7 @@ pub fn MenubarRadioItem(
             props.label.get().map(|lbl| {
                 typography::body(text(lbl))
                     .flex_1()
+                    .min_w(px(0.0))
                     .text_color(move || t.foreground())
                     .into_element()
             })
@@ -2612,7 +2776,10 @@ pub struct NavigationMenuPartProps {
 pub fn NavigationMenu(props: NavigationMenuPartProps, _cx: Scope<NoEvent>) -> impl IntoElement {
     view()
         .role(AccessibilityRole::Navigation)
+        .max_w(relative(1.0))
+        .min_w(px(0.0))
         .flex_row()
+        .flex_wrap()
         .items_center()
         .child(props.children)
 }
@@ -2625,7 +2792,10 @@ pub fn NavigationMenuList(
 ) -> impl IntoElement {
     view()
         .role(AccessibilityRole::Menubar)
+        .max_w(relative(1.0))
+        .min_w(px(0.0))
         .flex_row()
+        .flex_wrap()
         .items_center()
         .gap(px(tokens::SPACE_1))
         .child(props.children)
@@ -2953,4 +3123,266 @@ pub(crate) fn register(registry: &mut Registry) {
         .register::<NavigationMenuTrigger>()
         .register::<NavigationMenuContent>()
         .register::<NavigationMenuLink>();
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use nsh_core::Size as Viewport;
+    use nsh_engine::EngineConfig;
+    use nsh_testing::Headless;
+
+    use super::*;
+    use crate::ui::actions::button;
+
+    fn start_phone(root: impl Into<nsh_engine::App>) -> Headless {
+        let mut config = EngineConfig {
+            viewport: Viewport::new(px(360.0), px(640.0)),
+            clock: nsh_engine::Clock::manual(std::time::SystemTime::now()),
+            ..EngineConfig::new(root)
+        };
+        config.environment.os = nsh_core::platform::Os::Linux;
+        let mut app = Headless::start(config).unwrap();
+        app.first_render().unwrap();
+        app.pause_clock().unwrap();
+        app
+    }
+
+    #[component]
+    fn NavFrameInner() -> impl IntoElement {
+        let nav = use_wp_nav().expect("NavigationFrame provides WpNavController");
+        let n_cur = nav.clone();
+        let n_push = nav.clone();
+        let n_swivel = nav.clone();
+        let n_replace = nav.clone();
+        let n_pop = nav.clone();
+        let n_home = nav.clone();
+        view()
+            .p(px(tokens::SPACE_3))
+            .gap(px(tokens::SPACE_2))
+            .child(text(move || {
+                format!("route={} depth={}", n_cur.current(), n_cur.depth())
+            }))
+            .child(
+                view()
+                    .flex_row()
+                    .flex_wrap()
+                    .gap(px(tokens::SPACE_2))
+                    .child(button("PushDetails").on_press(move || n_push.push("details")))
+                    .child(button("PushSwivel").on_press(move || {
+                        n_swivel.push_with("modal", WpTransition::Swivel);
+                    }))
+                    .child(button("ReplaceFinal").on_press(move || n_replace.replace("final")))
+                    .child(button("PopBack").on_press(move || {
+                        n_pop.pop();
+                    }))
+                    .child(button("GoHome").on_press(move || n_home.go_home())),
+            )
+    }
+
+    #[component]
+    fn ControlledNavView() -> impl IntoElement {
+        let nav = use_wp_nav().expect("NavigationFrame provides WpNavController");
+        text(move || format!("cview={}", nav.current()))
+    }
+
+    #[component]
+    fn NavFrameHarness() -> impl IntoElement {
+        crate::init();
+        let controlled = signal(SharedString::from("c_home"));
+        view()
+            .size_full()
+            .flex_col()
+            .child(
+                navigation_frame()
+                    .default_route("home")
+                    .transition(WpTransition::Turnstile)
+                    .child(nav_frame_inner()),
+            )
+            .child(
+                view()
+                    .p(px(tokens::SPACE_2))
+                    .gap(px(tokens::SPACE_2))
+                    .child(text(move || format!("ctrl={}", controlled.get())))
+                    .child(button("CtrlPush").on_press(move || controlled.set("c_next".into())))
+                    .child(button("CtrlBack").on_press(move || controlled.set("c_home".into())))
+                    .child(
+                        navigation_frame()
+                            .route(move || Some(controlled.get()))
+                            .transition(WpTransition::Turnstile)
+                            .child(controlled_nav_view()),
+                    ),
+            )
+    }
+
+    #[test]
+    fn navigation_frame_bidirectional_turnstile_and_swivel_transitions() {
+        let mut app = start_phone(nsh_testing::windowed_root::<NavFrameHarness>());
+        app.wait_for("text:route=home depth=1").unwrap();
+        app.wait_for("text:cview=c_home").unwrap();
+
+        // Forward push (Turnstile -> turnstile_forward_in, origin_left)
+        app.press("role:button[PushDetails]").unwrap();
+        app.wait_for("text:route=details depth=2").unwrap();
+        app.run_for(Duration::from_millis(350)).unwrap();
+
+        // Push with explicit Swivel transition (origin_top)
+        app.press("role:button[PushSwivel]").unwrap();
+        app.wait_for("text:route=modal depth=3").unwrap();
+        app.run_for(Duration::from_millis(280)).unwrap();
+
+        // Forward replace
+        app.press("role:button[ReplaceFinal]").unwrap();
+        app.wait_for("text:route=final depth=3").unwrap();
+        app.run_for(Duration::from_millis(350)).unwrap();
+
+        // Back pop (Turnstile -> turnstile_back_in)
+        app.press("role:button[PopBack]").unwrap();
+        app.wait_for("text:route=details depth=2").unwrap();
+        app.run_for(Duration::from_millis(320)).unwrap();
+
+        // Go home (Turnstile -> turnstile_back_in)
+        app.press("role:button[GoHome]").unwrap();
+        app.wait_for("text:route=home depth=1").unwrap();
+        app.run_for(Duration::from_millis(320)).unwrap();
+
+        // Controlled route push -> back
+        app.press("role:button[CtrlPush]").unwrap();
+        app.wait_for("text:cview=c_next").unwrap();
+        app.run_for(Duration::from_millis(350)).unwrap();
+        app.press("role:button[CtrlBack]").unwrap();
+        app.wait_for("text:cview=c_home").unwrap();
+        app.run_for(Duration::from_millis(320)).unwrap();
+    }
+
+    #[component]
+    fn PhoneWidthHarness() -> impl IntoElement {
+        crate::init();
+        let tab = signal(SharedString::from("one"));
+        let seg = signal(SharedString::from("all"));
+        let detail_open = signal(true);
+        let step = signal(1_u32);
+        let page = signal(1_u32);
+
+        view()
+            .w_full()
+            .flex_col()
+            .gap(px(tokens::SPACE_3))
+            .child(
+                title_bar()
+                    .test_id("phone-titlebar")
+                    .title("Very Long Windows Phone Application Workspace Title That Should Truncate")
+                    .icon(IconName::Grid)
+                    .child(button("TBAct").small()),
+            )
+            .child(
+                tabs()
+                    .value(move || Some(tab.get()))
+                    .on_change(move |v: &SharedString| tab.set(v.clone()))
+                    .child(
+                        tabs_list()
+                            .child(tabs_trigger().value("one").label("TabOne"))
+                            .child(tabs_trigger().value("two").label("TabTwo")),
+                    )
+                    .child(tabs_content().value("one").child(text("panel-one")))
+                    .child(tabs_content().value("two").child(text("panel-two"))),
+            )
+            .child(
+                tabs()
+                    .variant(TabsVariant::Segmented)
+                    .value(move || Some(seg.get()))
+                    .on_change(move |v: &SharedString| seg.set(v.clone()))
+                    .child(
+                        tabs_list()
+                            .child(tabs_trigger().value("all").label("SegAll"))
+                            .child(tabs_trigger().value("apps").label("SegApps")),
+                    ),
+            )
+            .child(
+                view().h(px(120.0)).w_full().child(
+                    master_details()
+                        .test_id("phone-md")
+                        .detail_open(move || Some(detail_open.get()))
+                        .on_detail_open_change(move |open: &bool| detail_open.set(*open))
+                        .detail_title("Extremely Long Contact Name That Must Not Overflow Phone")
+                        .master(text("MasterListPane"))
+                        .detail(text("DetailContentPane")),
+                ),
+            )
+            .child(
+                stepper()
+                    .test_id("phone-stepper")
+                    .step(move || Some(step.get()))
+                    .selectable(true)
+                    .on_change(move |s: &u32| step.set(*s))
+                    .child(
+                        stepper_item()
+                            .step(1)
+                            .description("Sign in")
+                            .child(text("Account")),
+                    )
+                    .child(
+                        stepper_item()
+                            .step(2)
+                            .description("Theme")
+                            .child(text("Accent")),
+                    )
+                    .child(
+                        stepper_item()
+                            .step(3)
+                            .description("Backup")
+                            .child(text("OneDrive")),
+                    ),
+            )
+            .child(
+                pagination()
+                    .test_id("phone-pagination")
+                    .page(move || Some(page.get()))
+                    .total_pages(10)
+                    .on_change(move |p: &u32| page.set(*p)),
+            )
+    }
+
+    #[test]
+    fn phone_width_navigation_controls_fit_360pt_viewport() {
+        let mut app = start_phone(nsh_testing::windowed_root::<PhoneWidthHarness>());
+        app.wait_for("text:panel-one").unwrap();
+        app.wait_for("text:DetailContentPane").unwrap();
+
+        // TitleBar stays within 360pt width
+        let tb = app.screen().layout("id:phone-titlebar").unwrap().unwrap();
+        assert!(tb.bounds.size.width.0 <= 360.5, "titlebar width={:?}", tb.bounds.size.width);
+
+        // Tabs switch cleanly with layout spring
+        app.press("role:tab[TabTwo]").unwrap();
+        app.wait_for("text:panel-two").unwrap();
+        app.press("role:tab[SegApps]").unwrap();
+        app.run_for(Duration::from_millis(300)).unwrap();
+
+        // MasterDetails is stacked at 360pt (<720pt) and Back returns to master
+        let md = app.screen().layout("id:phone-md").unwrap().unwrap();
+        assert!(md.bounds.size.width.0 <= 360.5, "md width={:?}", md.bounds.size.width);
+        app.press("role:button[Back]").unwrap();
+        app.wait_for("text:MasterListPane").unwrap();
+        app.run_for(Duration::from_millis(300)).unwrap();
+
+        // Horizontal Stepper fits inside 360pt phone viewport without overflow
+        let stepper_layout = app.screen().layout("id:phone-stepper").unwrap().unwrap();
+        assert!(
+            stepper_layout.bounds.size.width.0 <= 360.5,
+            "stepper width={:?}",
+            stepper_layout.bounds.size.width
+        );
+        let one_drive = app.screen().layout("text:OneDrive").unwrap().unwrap();
+        assert!(
+            one_drive.bounds.origin.x.0 + one_drive.bounds.size.width.0 <= 360.5,
+            "OneDrive right edge={}",
+            one_drive.bounds.origin.x.0 + one_drive.bounds.size.width.0
+        );
+
+        // Pagination fits inside 360pt phone viewport
+        let pag = app.screen().layout("id:phone-pagination").unwrap().unwrap();
+        assert!(pag.bounds.size.width.0 <= 360.5, "pagination width={:?}", pag.bounds.size.width);
+    }
 }

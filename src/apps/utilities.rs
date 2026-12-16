@@ -199,7 +199,7 @@ pub fn FilesApp(props: FilesAppProps, cx: Scope<FilesAppEvent>) -> impl IntoElem
                     .items_center()
                     .gap(px(tokens::SPACE_2))
                     .child(
-                        view().flex_1().child(
+                        view().flex_1().min_w(px(0.0)).child(
                             input()
                                 .accessibility_label("Folder name")
                                 .placeholder("New folder name...")
@@ -396,7 +396,7 @@ pub fn FilesApp(props: FilesAppProps, cx: Scope<FilesAppEvent>) -> impl IntoElem
                                 .flex_row()
                                 .gap(px(tokens::SPACE_2))
                                 .child(
-                                    view().flex_1().child(
+                                    view().flex_1().min_w(px(0.0)).child(
                                         input()
                                             .accessibility_label("Rename file")
                                             .value(move || Some(rename_draft.get()))
@@ -1214,6 +1214,7 @@ pub fn CalculatorApp(props: CalculatorAppProps, cx: Scope<CalculatorAppEvent>) -
         .text_color(move || t.foreground())
         .child(
             view()
+                .w_full()
                 .px(px(tokens::SPACE_6))
                 .pt(px(tokens::SPACE_3))
                 .pb(px(tokens::SPACE_2))
@@ -1250,31 +1251,37 @@ pub fn CalculatorApp(props: CalculatorAppProps, cx: Scope<CalculatorAppEvent>) -
         )
         .child(
             view()
-                .mx(px(tokens::SPACE_6))
-                .p(px(tokens::SPACE_4))
-                .bg(move || t.surface())
-                .border_2()
-                .border_color(move || t.border())
-                .flex_col()
-                .items_end()
-                .gap(px(tokens::SPACE_1))
+                .w_full()
+                .px(px(tokens::SPACE_6))
                 .child(
-                    typography::caption(text(move || expression.get()))
-                        .tabular_nums()
-                        .text_color(move || t.subtle())
-                        .number_of_lines(1),
-                )
-                .child(
-                    typography::header(text(move || display.get()))
-                        .tabular_nums()
-                        .text_color(move || t.foreground())
-                        .number_of_lines(1),
+                    view()
+                        .w_full()
+                        .p(px(tokens::SPACE_4))
+                        .bg(move || t.surface())
+                        .border_2()
+                        .border_color(move || t.border())
+                        .flex_col()
+                        .items_end()
+                        .gap(px(tokens::SPACE_1))
+                        .child(
+                            typography::caption(text(move || expression.get()))
+                                .tabular_nums()
+                                .text_color(move || t.subtle())
+                                .number_of_lines(1),
+                        )
+                        .child(
+                            typography::header(text(move || display.get()))
+                                .tabular_nums()
+                                .text_color(move || t.foreground())
+                                .number_of_lines(1),
+                        ),
                 ),
         )
         .child(when(
             move || scientific.get(),
             move || {
                 view()
+                    .w_full()
                     .px(px(tokens::SPACE_6))
                     .pt(px(tokens::SPACE_2))
                     .flex_row()
@@ -1313,6 +1320,7 @@ pub fn CalculatorApp(props: CalculatorAppProps, cx: Scope<CalculatorAppEvent>) -
         ))
         .child(
             view()
+                .w_full()
                 .px(px(tokens::SPACE_6))
                 .pt(px(tokens::SPACE_2))
                 .flex_col()
@@ -1402,6 +1410,7 @@ pub fn CalculatorApp(props: CalculatorAppProps, cx: Scope<CalculatorAppEvent>) -
         )
         .child(
             scroll()
+                .w_full()
                 .flex_1()
                 .min_h(px(48.0))
                 .scrollbar(false)
@@ -1967,6 +1976,7 @@ pub fn MapsApp(props: MapsAppProps, cx: Scope<MapsAppEvent>) -> impl IntoElement
         .text_color(move || t.foreground())
         .child(
             view()
+                .w_full()
                 .px(px(tokens::SPACE_6))
                 .pt(px(tokens::SPACE_3))
                 .pb(px(tokens::SPACE_2))
@@ -1978,7 +1988,7 @@ pub fn MapsApp(props: MapsAppProps, cx: Scope<MapsAppEvent>) -> impl IntoElement
                         .flex_row()
                         .gap(px(tokens::SPACE_2))
                         .child(
-                            view().flex_1().child(
+                            view().flex_1().min_w(px(0.0)).child(
                                 input()
                                     .accessibility_label("Search places")
                                     .placeholder("Search Seattle / Redmond places...")
@@ -2051,6 +2061,7 @@ pub fn MapsApp(props: MapsAppProps, cx: Scope<MapsAppEvent>) -> impl IntoElement
         )
         .child(
             view()
+                .w_full()
                 .flex_1()
                 .min_h(px(220.0))
                 .px(px(tokens::SPACE_6))
@@ -2076,6 +2087,7 @@ pub fn MapsApp(props: MapsAppProps, cx: Scope<MapsAppEvent>) -> impl IntoElement
         )
         .child(
             view()
+                .w_full()
                 .px(px(tokens::SPACE_6))
                 .py(px(tokens::SPACE_3))
                 .bg(move || t.surface())
@@ -2280,6 +2292,7 @@ pub fn BrowserApp(props: BrowserAppProps, cx: Scope<BrowserAppEvent>) -> impl In
                                     .p(px(tokens::SPACE_6))
                                     .child(
                                         view()
+                                            .w_full()
                                             .flex_col()
                                             .gap(px(tokens::SPACE_3))
                                             .child(
@@ -2374,6 +2387,7 @@ pub fn BrowserApp(props: BrowserAppProps, cx: Scope<BrowserAppEvent>) -> impl In
                                     .p(px(tokens::SPACE_6))
                                     .child(
                                         view()
+                                            .w_full()
                                             .flex_col()
                                             .gap(px(tokens::SPACE_3))
                                             .child(
@@ -2409,6 +2423,7 @@ pub fn BrowserApp(props: BrowserAppProps, cx: Scope<BrowserAppEvent>) -> impl In
                                     .p(px(tokens::SPACE_6))
                                     .child(
                                         view()
+                                            .w_full()
                                             .flex_col()
                                             .gap(px(tokens::SPACE_3))
                                             .child(

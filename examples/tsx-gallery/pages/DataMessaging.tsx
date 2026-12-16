@@ -309,7 +309,7 @@ export function DataMessagingPage() {
           </CollapsibleContent>
         </Collapsible>
 
-        <Carousel class="max-w-[420px]">
+        <Carousel class="w-full">
           <CarouselContent>
             <CarouselItem>
               <View class="h-[100px] items-center justify-center bg-wp-accent text-on-accent p-4">
@@ -419,7 +419,7 @@ export function DataMessagingPage() {
         title="Charts (LineChart, AreaChart, BarChart, PieChart, ChartContainer)"
         description="Accent + 5-color Metro series charts with interactive keyboard/pointer tooltips and legends."
       >
-        <View class="max-w-[560px] gap-4">
+        <View class="w-full gap-4">
           <LineChart data={MONTHS} name="Desktop" series={MOBILE_SERIES} curve="natural" height={150} />
           <AreaChart data={MONTHS} name="Desktop" height={140} />
           <BarChart data={MONTHS} name="Desktop" series={MOBILE_SERIES} stacked height={140} />

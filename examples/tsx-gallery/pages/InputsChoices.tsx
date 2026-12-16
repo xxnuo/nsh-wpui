@@ -119,7 +119,7 @@ export function InputsChoicesPage() {
         title="Choices: Checkbox, Switch (ToggleSwitch), RadioGroup, Slider & Rating"
         description="30x30 sharp Checkbox, 76x30 TapSlideToggle Switch, 30x30 circular Radio dots, Slider, and 5-star Rating."
       >
-        <Row>
+        <View class="w-full gap-3">
           <Checkbox
             label="Sync notifications across devices"
             checked={checked()}
@@ -131,13 +131,13 @@ export function InputsChoicesPage() {
             showStateLabel
             onChange={({ checked: next }) => wifi.set(next)}
           />
-        </Row>
+        </View>
         <RadioGroup value={ringMode()} onChange={({ value }) => ringMode.set(value)}>
           <Radio value="ring" label="Ring + Vibrate" />
           <Radio value="vibrate" label="Vibrate only" />
           <Radio value="silent" label="Silent" />
         </RadioGroup>
-        <View class="w-[320px] gap-3">
+        <View class="w-full gap-3">
           <Slider
             label="Media volume"
             value={volume()}
@@ -162,7 +162,7 @@ export function InputsChoicesPage() {
         title="Text Inputs: Input, Textarea, PasswordBox, InputGroup, NumberInput & OtpInput"
         description="High-contrast focused text boxes, hold-to-reveal PasswordBox, InputGroup addons, and segmented OTP boxes."
       >
-        <View class="max-w-[420px] gap-3">
+        <View class="w-full gap-3">
           <Field label="Account name" description="High-contrast WP input field.">
             <Input value={username()} onChange={({ value }) => username.set(value)} />
           </Field>
@@ -247,7 +247,7 @@ export function InputsChoicesPage() {
         title="Pickers: Select (ListPicker inline & full-screen), NativeSelect, Combobox, Calendar, DatePicker & TimePicker"
         description="<=5 items open inline; >5 items open full-screen Metro ListPicker overlay. DatePicker & TimePicker open looping 3-column overlays."
       >
-        <View class="max-w-[420px] gap-3">
+        <View class="w-full gap-3">
           <Select
             label="Inline ListPicker (<=5 items)"
             items={SHORT_LIST}
@@ -325,22 +325,22 @@ export function InputsChoicesPage() {
           <Button label="feedback: haptic" size="sm" onPress={() => WpFeedback.haptic("selection")} />
         </Row>
         <Status text={`WordFlow="${wfText()}" · Dial="${dialNumber()}" · PIN=${pinResult()}`} />
-        <View class="max-w-[520px] gap-4">
+        <View class="w-full gap-4">
           <WordFlowKeyboard
             open
             value={wfText()}
             onChange={({ value }) => wfText.set(value)}
             onSubmit={({ value }) => toast(`WordFlow submitted: ${value}`)}
           />
-          <View class="flex-row flex-wrap gap-4">
-            <View class="w-[280px] border border-border bg-background p-3">
+          <View class="w-full flex-row flex-wrap gap-4">
+            <View class="flex-1 min-w-[260px] border border-border bg-background p-3">
               <PhoneDialerPad
                 value={dialNumber()}
                 onChange={({ value }) => dialNumber.set(value)}
                 onCall={({ number }) => toast(`Dialing ${number}`)}
               />
             </View>
-            <View class="w-[280px] border border-border bg-background p-3">
+            <View class="flex-1 min-w-[260px] border border-border bg-background p-3">
               <PinPad
                 title="enter security PIN"
                 showCancel={false}

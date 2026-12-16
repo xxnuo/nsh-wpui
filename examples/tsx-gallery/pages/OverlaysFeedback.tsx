@@ -160,7 +160,7 @@ export function OverlaysFeedbackPage(props: {
           <Button label="+15%" size="sm" onPress={() => progressVal.update((v) => Math.min(100, v + 15))} />
           <ProgressRing active />
         </Row>
-        <View class="max-w-[420px] gap-3">
+        <View class="w-full gap-3">
           <Progress value={progressVal()} />
           <PerformanceProgressBar active />
           <Row>

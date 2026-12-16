@@ -15,6 +15,7 @@ use nsh_core::{
     AccessibilityState, Checked, MouseEvent, PressEvent, TouchEvent, TouchPhase,
     element::input,
     prelude::*,
+    time::unix_ms,
 };
 
 use crate::{
@@ -22,8 +23,9 @@ use crate::{
         feedback::{WpHaptic, WpSound, play_dtmf, play_sound, trigger_haptic},
         icons::{IconName, icon},
         motion::{
-            SlideDirection, loops_paused, play_motion, press_tilt, slide_in, transition_colors,
-            turnstile_in, wp_ease_out,
+            VelocityTracker, WpPresence, loops_paused, play_motion, press_tilt,
+            transition_colors, turnstile_back_in, turnstile_forward_in, wp_ease_out,
+            wp_perspective_stage, wp_spring_gesture, wp_spring_snappy,
         },
         shorthand::ButtonVariant,
         typography::{FONT_DISPLAY, body, caption, header, kicker, subtitle, title},
@@ -174,12 +176,8 @@ pub fn VolumeOverlay(
         }
     });
 
-    let slide_motion = motion();
-    effect(move || {
-        if is_open.get() {
-            play_motion(&slide_motion, slide_in(SlideDirection::Top, 40.0));
-        }
-    });
+    let presence = WpPresence::with_default(move || is_open.get());
+    let slide_y = presence.progress.interpolate(&[0.0, 1.0], &[-48.0, 0.0]);
 
     let set_ringer = Rc::new(move |next: u32| {
         let clamped = next.min(30);
@@ -307,7 +305,7 @@ pub fn VolumeOverlay(
     };
 
     when(
-        move || is_open.get(),
+        move || presence.mounted.get(),
         move || {
             let close_btn = set_open.clone();
             let toggle_vib = toggle_vibrate.clone();
@@ -321,7 +319,9 @@ pub fn VolumeOverlay(
                 .left_0()
                 .right_0()
                 .z_index(60)
-                .bind_motion(&slide_motion)
+                .pointer_events(move || presence.pointer_events())
+                .bind_opacity(&presence.progress)
+                .bind_translate_y(&slide_y)
                 .bg(move || t.chrome())
                 .text_color(move || t.foreground())
                 .border_b(px(tokens::BORDER))
@@ -605,12 +605,22 @@ pub fn OobeWizard(props: OobeWizardProps, cx: Scope<OobeWizardEvent>) -> impl In
     let sounds_on = signal(true);
 
     let is_open = computed(move || props.open.get().unwrap_or_else(|| own_open.get()));
+    let presence = WpPresence::with_default(move || is_open.get());
 
     let step_motion = motion();
+    let prev_step = stored(0_u32);
+    let was_open = stored(false);
     effect(move || {
-        let _s = step.get();
-        if is_open.get() {
-            play_motion(&step_motion, turnstile_in());
+        let open = is_open.get();
+        let s = step.get();
+        let opened_now = open && !was_open.replace(open);
+        let prev = prev_step.replace(s);
+        if open {
+            if opened_now || s >= prev {
+                play_motion(&step_motion, turnstile_forward_in());
+            } else {
+                play_motion(&step_motion, turnstile_back_in());
+            }
         }
     });
 
@@ -689,7 +699,7 @@ pub fn OobeWizard(props: OobeWizardProps, cx: Scope<OobeWizardEvent>) -> impl In
     };
 
     when(
-        move || is_open.get(),
+        move || presence.mounted.get(),
         move || {
             let go_step_next = go_step.clone();
             let go_step_prev = go_step.clone();
@@ -700,6 +710,8 @@ pub fn OobeWizard(props: OobeWizardProps, cx: Scope<OobeWizardEvent>) -> impl In
                 .absolute()
                 .inset_0()
                 .z_index(75)
+                .pointer_events(move || presence.pointer_events())
+                .bind_opacity(&presence.progress)
                 .bg(move || t.background())
                 .text_color(move || t.foreground())
                 .p(px(tokens::SPACE_6))
@@ -732,12 +744,19 @@ pub fn OobeWizard(props: OobeWizardProps, cx: Scope<OobeWizardEvent>) -> impl In
                         ),
                 )
                 .child(
-                    view()
-                        .flex_1()
-                        .min_h(px(0.0))
-                        .justify_center()
-                        .bind_motion(&step_motion)
-                        .child(dynamic(move || match step.get() {
+                    wp_perspective_stage(
+                        view()
+                            .flex_1()
+                            .min_h(px(0.0))
+                            .w_full()
+                            .justify_center(),
+                    )
+                    .child(
+                        view()
+                            .w_full()
+                            .origin_left()
+                            .bind_motion(&step_motion)
+                            .child(dynamic(move || match step.get() {
                             0 => view()
                                 .flex_col()
                                 .gap(px(tokens::SPACE_6))
@@ -874,6 +893,7 @@ pub fn OobeWizard(props: OobeWizardProps, cx: Scope<OobeWizardEvent>) -> impl In
                                 .child(toggle_switch_row("Metro UI sounds", sounds_on))
                                 .into_element(),
                         })),
+                    ),
                 )
                 .child(
                     view()
@@ -974,14 +994,45 @@ pub fn PowerOffCurtain(
     let t = scoped_theme();
     let own_open = signal(props.default_open.get_untracked());
     let is_open = computed(move || props.open.get().unwrap_or_else(|| own_open.get()));
-    let drag_y = signal(0.0_f32);
-    let mouse_start_y = signal(None::<f32>);
-    let touch_start_y = signal(None::<f32>);
+    let presence = WpPresence::with_default(move || is_open.get());
+    let curtain_y = animated_value(0.0);
+    let drag_y_val = stored(0.0_f32);
+    let viewport_h = signal(640.0_f32);
+    let tracker = VelocityTracker::new();
+    let mouse_start_y = stored(None::<f32>);
+    let touch_start_y = stored(None::<f32>);
     let goodbye = signal(false);
+    let prev_open = stored(false);
+
+    let reset_tracker = tracker.clone();
+    effect(move || {
+        let open = is_open.get();
+        let was_open = prev_open.replace(open);
+        if open && !was_open {
+            drag_y_val.replace(0.0);
+            goodbye.set(false);
+            mouse_start_y.replace(None);
+            touch_start_y.replace(None);
+            reset_tracker.reset();
+            if reduce_motion() {
+                curtain_y.set(0.0);
+            } else {
+                curtain_y.set(-48.0);
+                let _ = curtain_y.spring(0.0, wp_spring_snappy());
+            }
+        } else if !open && was_open {
+            mouse_start_y.replace(None);
+            touch_start_y.replace(None);
+            reset_tracker.reset();
+            if !reduce_motion() && !goodbye.get_untracked() {
+                let _ = curtain_y.spring(-48.0, wp_spring_snappy());
+            }
+        }
+    });
 
     let set_open = Rc::new(move |next: bool| {
         if !next {
-            drag_y.set(0.0);
+            drag_y_val.replace(0.0);
             goodbye.set(false);
         }
         if props.open.get_untracked().is_none() {
@@ -990,30 +1041,52 @@ pub fn PowerOffCurtain(
         cx.emit(PowerOffCurtainEvent::OpenChange(next));
     });
 
+    let finish_tracker = tracker.clone();
     let finish_drag = Rc::new(move || {
+        let dy = drag_y_val.get();
+        let (_, vy) = finish_tracker.velocity();
         let thresh = props.threshold.get_untracked().max(40.0);
-        if drag_y.get_untracked() >= thresh {
-            drag_y.set(220.0);
+        if dy >= thresh || (dy >= 48.0 && vy > 420.0) {
+            let rest_y = 220.0_f32.min((viewport_h.get_untracked() * 0.45).max(160.0));
+            drag_y_val.replace(rest_y);
+            if reduce_motion() {
+                curtain_y.set(rest_y);
+            } else {
+                let _ = curtain_y.spring(rest_y, wp_spring_gesture(vy));
+            }
             goodbye.set(true);
             play_sound(WpSound::Lock);
             trigger_haptic(WpHaptic::Heavy);
             cx.emit(PowerOffCurtainEvent::PowerOff);
         } else {
-            drag_y.set(0.0);
+            drag_y_val.replace(0.0);
+            if reduce_motion() {
+                curtain_y.set(0.0);
+            } else {
+                let _ = curtain_y.spring(0.0, wp_spring_gesture(vy));
+            }
         }
     });
 
     when(
-        move || is_open.get(),
+        move || presence.mounted.get(),
         move || {
             let cancel_btn = set_open.clone();
             let finish_mouse = finish_drag.clone();
             let finish_touch = finish_drag.clone();
+            let t_down = tracker.clone();
+            let t_move = tracker.clone();
+            let t_touch = tracker.clone();
 
             view()
                 .absolute()
                 .inset_0()
                 .z_index(70)
+                .pointer_events(move || presence.pointer_events())
+                .bind_opacity(&presence.progress)
+                .on_layout(move |b: &Bounds<Points>| {
+                    viewport_h.set(b.size.height.0.max(1.0));
+                })
                 .bg(move || t.scrim())
                 .pb(move || px(safe_area().bottom.0))
                 .flex_col()
@@ -1027,22 +1100,31 @@ pub fn PowerOffCurtain(
                         .border_color(move || t.accent())
                         .p(px(tokens::SPACE_6))
                         .pt(move || px(tokens::SPACE_6 + safe_area().top.0))
-                        .translate_y(move || px(drag_y.get()))
+                        .bind_translate_y(&curtain_y)
                         .flex_col()
                         .items_center()
                         .gap(px(tokens::SPACE_4))
                         .on_press_down(move |ev: &PressEvent| {
-                            mouse_start_y.set(Some(ev.page_position.y.0));
+                            if presence.closing.get_untracked() || goodbye.get_untracked() {
+                                return;
+                            }
+                            let y = ev.page_position.y.0;
+                            mouse_start_y.replace(Some(y));
+                            t_down.reset();
+                            t_down.push(0.0, y, unix_ms());
                         })
                         .on_mouse_move(move |ev: &MouseEvent| {
-                            if let Some(sy) = mouse_start_y.get_untracked() {
-                                let dy = (ev.page_position.y.0 - sy).clamp(0.0, 260.0);
-                                drag_y.set(dy);
+                            if let Some(sy) = mouse_start_y.get() {
+                                let y = ev.page_position.y.0;
+                                let max_drag = (viewport_h.get_untracked() * 0.65).max(260.0);
+                                let dy = (y - sy).clamp(0.0, max_drag);
+                                drag_y_val.replace(dy);
+                                curtain_y.set(dy);
+                                t_move.push(0.0, y, unix_ms());
                             }
                         })
                         .on_press_up(move |_: &PressEvent| {
-                            if mouse_start_y.get_untracked().is_some() {
-                                mouse_start_y.set(None);
+                            if mouse_start_y.replace(None).is_some() {
                                 finish_mouse();
                             }
                         })
@@ -1050,19 +1132,28 @@ pub fn PowerOffCurtain(
                             let Some(pt) = ev.points.first() else {
                                 return;
                             };
+                            let y = f32::from(pt.page.y);
                             match ev.phase {
                                 TouchPhase::Start => {
-                                    touch_start_y.set(Some(f32::from(pt.page.y)));
+                                    if presence.closing.get_untracked() || goodbye.get_untracked() {
+                                        return;
+                                    }
+                                    touch_start_y.replace(Some(y));
+                                    t_touch.reset();
+                                    t_touch.push(0.0, y, ev.timestamp);
                                 }
                                 TouchPhase::Move => {
-                                    if let Some(sy) = touch_start_y.get_untracked() {
-                                        let dy = (f32::from(pt.page.y) - sy).clamp(0.0, 260.0);
-                                        drag_y.set(dy);
+                                    if let Some(sy) = touch_start_y.get() {
+                                        let max_drag =
+                                            (viewport_h.get_untracked() * 0.65).max(260.0);
+                                        let dy = (y - sy).clamp(0.0, max_drag);
+                                        drag_y_val.replace(dy);
+                                        curtain_y.set(dy);
+                                        t_touch.push(0.0, y, ev.timestamp);
                                     }
                                 }
                                 TouchPhase::End | TouchPhase::Cancel => {
-                                    if touch_start_y.get_untracked().is_some() {
-                                        touch_start_y.set(None);
+                                    if touch_start_y.replace(None).is_some() {
                                         finish_touch();
                                     }
                                 }
@@ -1403,6 +1494,8 @@ pub fn CortanaOverlay(
     let local_answer = signal(None::<CortanaCard>);
 
     let is_open = computed(move || props.open.get().unwrap_or_else(|| own_open.get()));
+    let presence = WpPresence::with_default(move || is_open.get());
+    let slide_y = presence.progress.interpolate(&[0.0, 1.0], &[24.0, 0.0]);
     let active_state = computed(move || props.state.get().unwrap_or_else(|| own_state.get()));
     let active_query = computed(move || props.query.get().unwrap_or_else(|| own_query.get()));
 
@@ -1448,7 +1541,7 @@ pub fn CortanaOverlay(
     });
 
     when(
-        move || is_open.get(),
+        move || presence.mounted.get(),
         move || {
             let close_btn = set_open.clone();
             let submit_input = submit_query.clone();
@@ -1459,6 +1552,9 @@ pub fn CortanaOverlay(
                 .absolute()
                 .inset_0()
                 .z_index(65)
+                .pointer_events(move || presence.pointer_events())
+                .bind_opacity(&presence.progress)
+                .bind_translate_y(&slide_y)
                 .bg(move || t.background())
                 .text_color(move || t.foreground())
                 .p(px(tokens::SPACE_6))
@@ -1834,15 +1930,11 @@ pub fn IncomingCallBanner(
         cx.emit(IncomingCallBannerEvent::OpenChange(false));
     });
 
-    let slide_motion = motion();
-    effect(move || {
-        if is_open.get() {
-            play_motion(&slide_motion, slide_in(SlideDirection::Top, 48.0));
-        }
-    });
+    let presence = WpPresence::with_default(move || is_open.get());
+    let slide_y = presence.progress.interpolate(&[0.0, 1.0], &[-56.0, 0.0]);
 
     when(
-        move || is_open.get(),
+        move || presence.mounted.get(),
         move || {
             let close_ans = close_it.clone();
             let close_ign = close_it.clone();
@@ -1853,7 +1945,9 @@ pub fn IncomingCallBanner(
                 .left_0()
                 .right_0()
                 .z_index(65)
-                .bind_motion(&slide_motion)
+                .pointer_events(move || presence.pointer_events())
+                .bind_opacity(&presence.progress)
+                .bind_translate_y(&slide_y)
                 .bg(move || t.chrome())
                 .text_color(move || t.foreground())
                 .border_b(px(tokens::BORDER))
@@ -2038,9 +2132,12 @@ pub fn PhoneCallScreen(
     let t = scoped_theme();
     let own_keypad = signal(false);
     let show_keypad = computed(move || props.keypad_open.get() || own_keypad.get());
+    let is_open = computed(move || props.open.get().unwrap_or(false));
+    let presence = WpPresence::with_default(move || is_open.get());
+    let slide_y = presence.progress.interpolate(&[0.0, 1.0], &[24.0, 0.0]);
 
     when(
-        move || props.open.get().unwrap_or(false),
+        move || presence.mounted.get(),
         move || {
             let call_btn = |lbl: &'static str,
                             ic: IconName,
@@ -2055,6 +2152,7 @@ pub fn PhoneCallScreen(
                         .label(lbl)
                         .focusable(true)
                         .cursor_pointer()
+                        .w_full()
                         .h(px(72.0))
                         .p(px(tokens::SPACE_2))
                         .border(px(tokens::BORDER))
@@ -2094,6 +2192,9 @@ pub fn PhoneCallScreen(
                 .absolute()
                 .inset_0()
                 .z_index(68)
+                .pointer_events(move || presence.pointer_events())
+                .bind_opacity(&presence.progress)
+                .bind_translate_y(&slide_y)
                 .bg(move || t.background())
                 .text_color(move || t.foreground())
                 .p(px(tokens::SPACE_6))
@@ -2139,6 +2240,8 @@ pub fn PhoneCallScreen(
                     if show_keypad.get() {
                         view()
                             .flex_1()
+                            .w_full()
+                            .items_center()
                             .justify_center()
                             .child(
                                 phone_dialer_pad()
@@ -2181,9 +2284,9 @@ pub fn PhoneCallScreen(
                         .gap(px(tokens::SPACE_3))
                         .child(
                             view()
-                                .w_full()
                                 .grid()
                                 .grid_cols(3)
+                                .w_full()
                                 .gap(px(tokens::SPACE_2))
                                 .child(call_btn(
                                     "speaker",
@@ -2269,4 +2372,116 @@ pub(crate) fn register(registry: &mut Registry) {
         .register::<CortanaOverlay>()
         .register::<IncomingCallBanner>()
         .register::<PhoneCallScreen>();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use nsh_core::Size as Viewport;
+    use nsh_engine::EngineConfig;
+    use nsh_testing::{DragOptions, Headless};
+
+    #[component]
+    fn ShellHudMotionHarness() -> impl IntoElement {
+        crate::init();
+        let vol_open = signal(false);
+        let pwr_open = signal(false);
+        let oobe_open = signal(false);
+        let call_open = signal(false);
+        let pwr_count = signal(0_u32);
+
+        view()
+            .size_full()
+            .child(text(move || format!("pwr={}", pwr_count.get())))
+            .child(crate::button("OpenVol").on_press(move || vol_open.set(true)))
+            .child(crate::button("OpenPwr").on_press(move || pwr_open.set(true)))
+            .child(crate::button("OpenOobe").on_press(move || oobe_open.set(true)))
+            .child(crate::button("OpenCall").on_press(move || call_open.set(true)))
+            .child(
+                volume_overlay()
+                    .open(move || Some(vol_open.get()))
+                    .on_open_change(move |v: &bool| vol_open.set(*v))
+                    .auto_hide_ms(0),
+            )
+            .child(
+                power_off_curtain()
+                    .open(move || Some(pwr_open.get()))
+                    .on_open_change(move |v: &bool| pwr_open.set(*v))
+                    .on_power_off(move || pwr_count.update(|n| *n += 1)),
+            )
+            .child(
+                oobe_wizard()
+                    .open(move || Some(oobe_open.get()))
+                    .on_cancel(move || oobe_open.set(false)),
+            )
+            .child(
+                phone_call_screen()
+                    .open(move || Some(call_open.get()))
+                    .caller_name("Alex Mercer")
+                    .caller_number("+1 206 555 0142")
+                    .on_end_call(move || call_open.set(false)),
+            )
+    }
+
+    fn start_hud_app() -> Headless {
+        let mut config = EngineConfig {
+            viewport: Viewport::new(px(360.0), px(720.0)),
+            clock: nsh_engine::Clock::manual(std::time::SystemTime::now()),
+            ..EngineConfig::new(nsh_testing::windowed_root::<ShellHudMotionHarness>())
+        };
+        config.environment.os = nsh_core::platform::Os::Linux;
+        let mut app = Headless::start(config).unwrap();
+        app.first_render().unwrap();
+        app.pause_clock().unwrap();
+        app
+    }
+
+    #[test]
+    fn hud_presence_oobe_turnstile_power_drag_and_call_grid() {
+        let mut app = start_hud_app();
+
+        // VolumeOverlay plays smooth exit before unmounting
+        app.press("role:button[OpenVol]").unwrap();
+        app.wait_for("text:RINGER + NOTIFICATIONS").unwrap();
+        app.press("label:Dismiss volume overlay").unwrap();
+        assert!(app.shows("RINGER + NOTIFICATIONS"));
+        app.run_for(Duration::from_millis(220)).unwrap();
+        app.wait_for_gone("text:RINGER + NOTIFICATIONS", Duration::from_millis(500))
+            .unwrap();
+
+        // OobeWizard forward & back Turnstile
+        app.press("role:button[OpenOobe]").unwrap();
+        app.wait_for("text:hi there").unwrap();
+        app.press("role:button[next]").unwrap();
+        app.wait_for("text:who are you?").unwrap();
+        app.press("role:button[back]").unwrap();
+        app.wait_for("text:hi there").unwrap();
+        app.press("label:Skip setup").unwrap();
+        app.run_for(Duration::from_millis(220)).unwrap();
+        app.wait_for_gone("text:hi there", Duration::from_millis(500))
+            .unwrap();
+
+        // PhoneCallScreen 6-button grid + smooth exit
+        app.press("role:button[OpenCall]").unwrap();
+        for lbl in ["speaker", "mute", "hold", "add call", "keypad", "bluetooth"] {
+            app.wait_for(&format!("role:button[{lbl}]")).unwrap();
+        }
+        app.press("role:button[end call]").unwrap();
+        app.run_for(Duration::from_millis(220)).unwrap();
+        app.wait_for_gone("text:Alex Mercer", Duration::from_millis(500))
+            .unwrap();
+
+        // PowerOffCurtain velocity drag -> Goodbye
+        app.press("role:button[OpenPwr]").unwrap();
+        app.wait_for("text:slide down to power off").unwrap();
+        app.drag(
+            "text:slide down to power off",
+            Point::new(px(0.0), px(160.0)),
+            DragOptions::default(),
+        )
+        .unwrap();
+        app.run_for(Duration::from_millis(250)).unwrap();
+        app.wait_for("text:Goodbye").unwrap();
+        app.wait_for("text:pwr=1").unwrap();
+    }
 }

@@ -306,11 +306,11 @@ pub fn PhoneApp(props: PhoneAppProps, cx: Scope<PhoneAppEvent>) -> impl IntoElem
                                 .flex_1()
                                 .min_h(px(0.0))
                                 .w_full()
-                                .px(px(tokens::SPACE_4))
                                 .child(dynamic(move || {
                                     let items = history.get();
                                     let sc = sc_hist.clone();
                                     view()
+                                        .w_full()
                                         .flex_col()
                                         .gap(px(tokens::SPACE_2))
                                         .pb(px(tokens::SPACE_6))
@@ -405,9 +405,9 @@ pub fn PhoneApp(props: PhoneAppProps, cx: Scope<PhoneAppEvent>) -> impl IntoElem
                                 .flex_1()
                                 .min_h(px(0.0))
                                 .w_full()
-                                .px(px(tokens::SPACE_4))
                                 .child(
                                     view()
+                                        .w_full()
                                         .grid()
                                         .grid_cols(2)
                                         .gap(px(tokens::SPACE_2))
@@ -478,9 +478,9 @@ pub fn PhoneApp(props: PhoneAppProps, cx: Scope<PhoneAppEvent>) -> impl IntoElem
                                 .flex_1()
                                 .min_h(px(0.0))
                                 .w_full()
-                                .px(px(tokens::SPACE_4))
                                 .child(
                                     view()
+                                        .w_full()
                                         .flex_col()
                                         .gap(px(tokens::SPACE_2))
                                         .pb(px(tokens::SPACE_4))
@@ -488,7 +488,7 @@ pub fn PhoneApp(props: PhoneAppProps, cx: Scope<PhoneAppEvent>) -> impl IntoElem
                                             let matches = match_t9_contacts(&dialed.get());
                                             if matches.is_empty() {
                                                 return view()
-                                                    .px(px(tokens::SPACE_2))
+                                                    .w_full()
                                                     .py(px(tokens::SPACE_1))
                                                     .child(
                                                         typography::caption(text(
@@ -925,6 +925,7 @@ pub fn MessagingApp(props: MessagingAppProps, cx: Scope<MessagingAppEvent>) -> i
                     .flex_col()
                     .child(
                         view()
+                            .w_full()
                             .px(px(tokens::SPACE_6))
                             .pt(px(tokens::SPACE_6))
                             .pb(px(tokens::SPACE_2))
@@ -954,9 +955,10 @@ pub fn MessagingApp(props: MessagingAppProps, cx: Scope<MessagingAppEvent>) -> i
                             .flex_1()
                             .min_h(px(0.0))
                             .w_full()
-                            .px(px(tokens::SPACE_4))
+                            .px(px(tokens::SPACE_6))
                             .child(
                                 view()
+                                    .w_full()
                                     .py(px(tokens::SPACE_3))
                                     .child(message_group().children(
                                         thread.messages.into_iter().map(move |msg| {
@@ -1010,7 +1012,7 @@ pub fn MessagingApp(props: MessagingAppProps, cx: Scope<MessagingAppEvent>) -> i
                         move || attached_photo.with(Option::is_some),
                         move || {
                             view()
-                                .px(px(tokens::SPACE_4))
+                                .px(px(tokens::SPACE_6))
                                 .py(px(tokens::SPACE_1))
                                 .bg(move || t.surface())
                                 .border_t_1()
@@ -1098,10 +1100,10 @@ pub fn MessagingApp(props: MessagingAppProps, cx: Scope<MessagingAppEvent>) -> i
                                             .flex_1()
                                             .min_h(px(0.0))
                                             .w_full()
-                                            .px(px(tokens::SPACE_4))
                                             .child(dynamic(move || {
                                                 let open_fn = open_all.clone();
                                                 view()
+                                                    .w_full()
                                                     .flex_col()
                                                     .gap(px(tokens::SPACE_2))
                                                     .pb(px(tokens::SPACE_6))
@@ -1124,7 +1126,6 @@ pub fn MessagingApp(props: MessagingAppProps, cx: Scope<MessagingAppEvent>) -> i
                                             .flex_1()
                                             .min_h(px(0.0))
                                             .w_full()
-                                            .px(px(tokens::SPACE_4))
                                             .child(dynamic(move || {
                                                 let open_fn = open_unr.clone();
                                                 let unread_list: Vec<MessageThread> = threads
@@ -1134,6 +1135,7 @@ pub fn MessagingApp(props: MessagingAppProps, cx: Scope<MessagingAppEvent>) -> i
                                                     .collect();
                                                 if unread_list.is_empty() {
                                                     return view()
+                                                        .w_full()
                                                         .py(px(tokens::SPACE_6))
                                                         .child(
                                                             typography::body(text(
@@ -1144,6 +1146,7 @@ pub fn MessagingApp(props: MessagingAppProps, cx: Scope<MessagingAppEvent>) -> i
                                                         .into_element();
                                                 }
                                                 view()
+                                                    .w_full()
                                                     .flex_col()
                                                     .gap(px(tokens::SPACE_2))
                                                     .pb(px(tokens::SPACE_6))

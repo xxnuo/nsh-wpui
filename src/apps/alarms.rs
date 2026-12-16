@@ -481,11 +481,15 @@ pub fn AlarmsApp(props: AlarmsAppProps, cx: Scope<AlarmsAppEvent>) -> impl IntoE
                             )
                             .child(
                                 view()
+                                    .w_full()
                                     .flex_row()
                                     .items_center()
                                     .justify_between()
+                                    .gap(px(tokens::SPACE_3))
                                     .child(
                                         view()
+                                            .flex_1()
+                                            .min_w(px(0.0))
                                             .flex_col()
                                             .child(
                                                 typography::header(text(time_str))
@@ -507,26 +511,32 @@ pub fn AlarmsApp(props: AlarmsAppProps, cx: Scope<AlarmsAppEvent>) -> impl IntoE
                                             ),
                                     )
                                     .child(
-                                        switch()
-                                            .accessibility_label(format!("Toggle {}", alarm.label))
-                                            .show_state_label(false)
-                                            .checked(move || Some(alarm.enabled))
-                                            .on_change(move |next: &bool| {
-                                                alarms.update(|items| {
-                                                    if let Some(a) =
-                                                        items.iter_mut().find(|x| x.id == id_toggle)
-                                                    {
-                                                        a.enabled = *next;
-                                                    }
-                                                });
-                                                alarms.with_untracked(|items| {
-                                                    sync_alarms_tile(&k_tog, items, h24);
-                                                });
-                                                cx.emit(AlarmsAppEvent::AlarmToggled {
-                                                    id: id_toggle,
-                                                    enabled: *next,
-                                                });
-                                            }),
+                                        view().w(px(76.0)).flex_shrink_0().child(
+                                            switch()
+                                                .accessibility_label(format!(
+                                                    "Toggle {}",
+                                                    alarm.label
+                                                ))
+                                                .show_state_label(false)
+                                                .checked(move || Some(alarm.enabled))
+                                                .on_change(move |next: &bool| {
+                                                    alarms.update(|items| {
+                                                        if let Some(a) = items
+                                                            .iter_mut()
+                                                            .find(|x| x.id == id_toggle)
+                                                        {
+                                                            a.enabled = *next;
+                                                        }
+                                                    });
+                                                    alarms.with_untracked(|items| {
+                                                        sync_alarms_tile(&k_tog, items, h24);
+                                                    });
+                                                    cx.emit(AlarmsAppEvent::AlarmToggled {
+                                                        id: id_toggle,
+                                                        enabled: *next,
+                                                    });
+                                                }),
+                                        ),
                                     ),
                             )
                             .child(
@@ -564,7 +574,8 @@ pub fn AlarmsApp(props: AlarmsAppProps, cx: Scope<AlarmsAppEvent>) -> impl IntoE
                 .child(
                     view()
                         .w_full()
-                        .p(px(tokens::SPACE_6))
+                        .px(px(tokens::SPACE_4))
+                        .py(px(tokens::SPACE_6))
                         .bg(move || t.surface())
                         .border_2()
                         .border_color(move || {
@@ -672,7 +683,8 @@ pub fn AlarmsApp(props: AlarmsAppProps, cx: Scope<AlarmsAppEvent>) -> impl IntoE
                 .child(
                     view()
                         .w_full()
-                        .p(px(tokens::SPACE_6))
+                        .px(px(tokens::SPACE_4))
+                        .py(px(tokens::SPACE_6))
                         .bg(move || t.surface())
                         .border_2()
                         .border_color(move || {

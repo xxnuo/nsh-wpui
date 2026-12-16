@@ -353,7 +353,6 @@ fn section_row(
             .w_full()
             .min_h(px(58.0))
             .py(px(tokens::SPACE_2))
-            .px(px(tokens::SPACE_2))
             .border_b_1()
             .border_color(move || t.border())
             .flex_row()
@@ -1661,7 +1660,7 @@ pub fn SettingsApp(props: SettingsAppProps, cx: Scope<SettingsAppEvent>) -> impl
                     .min_h(px(0.0))
                     .w_full()
                     .px(px(tokens::SPACE_6))
-                    .child(view().py(px(tokens::SPACE_3)).child(body_content)),
+                    .child(view().w_full().py(px(tokens::SPACE_3)).child(body_content)),
             )
             .child(
                 application_bar().child(
@@ -1709,9 +1708,8 @@ pub fn SettingsApp(props: SettingsAppProps, cx: Scope<SettingsAppEvent>) -> impl
                                             .flex_1()
                                             .min_h(px(0.0))
                                             .w_full()
-                                            .px(px(tokens::SPACE_4))
                                             .child(
-                                                view().flex_col().pb(px(tokens::SPACE_6)).children(
+                                                view().w_full().flex_col().pb(px(tokens::SPACE_6)).children(
                                                     SYSTEM_CATEGORIES.iter().map(|cat| {
                                                         let k_row = k_sys.clone();
                                                         let cid = cat.id;
@@ -1745,9 +1743,8 @@ pub fn SettingsApp(props: SettingsAppProps, cx: Scope<SettingsAppEvent>) -> impl
                                             .flex_1()
                                             .min_h(px(0.0))
                                             .w_full()
-                                            .px(px(tokens::SPACE_4))
                                             .child(
-                                                view().flex_col().pb(px(tokens::SPACE_6)).children(
+                                                view().w_full().flex_col().pb(px(tokens::SPACE_6)).children(
                                                     APP_SETTINGS.iter().map(|entry| {
                                                         let k_launch = k_apps.clone();
                                                         let app_id = entry.id;

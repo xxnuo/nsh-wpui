@@ -1,6 +1,6 @@
 //! Official Windows Phone monochrome icons (`WindowsIcons` `appbar.*.svg`),
-//! normalized to `76x76` `viewBox` with `fill="currentColor"` so every icon
-//! inherits theme foreground, accent, or reverse-video press colors dynamically.
+//! normalized with optically centered square `viewBox` and `fill="currentColor"` so
+//! every icon inherits theme foreground, accent, or reverse-video press colors dynamically.
 //!
 //! Icons are decorative by default (`accessibility_elements_hidden(true)`); use
 //! [`labeled_icon`] when an icon stands alone with semantic meaning.
@@ -14,13 +14,15 @@ pub use super::icons_catalog::IconName;
 pub const ICON_SIZE: f32 = 20.0;
 
 impl IconName {
-    /// Complete `<svg viewBox="0 0 76 76" fill="currentColor">` markup for this icon.
+    /// Complete `<svg viewBox="..." fill="currentColor">` markup with an
+    /// optically centered square `viewBox` for this icon.
     pub fn svg_markup(self) -> String {
         format!(
             concat!(
                 r#"<svg xmlns="http://www.w3.org/2000/svg" width="76" height="76" "#,
-                r#"viewBox="0 0 76 76" fill="currentColor">{}</svg>"#
+                r#"viewBox="{}" fill="currentColor">{}</svg>"#
             ),
+            self.view_box(),
             self.body()
         )
     }
@@ -89,6 +91,7 @@ mod tests {
     fn catalog_covers_all_1260_svgs_with_unique_names() {
         let mut names = HashSet::new();
         let mut sources = HashSet::new();
+        let mut tightened_count = 0usize;
         for icon in IconName::ALL {
             assert!(
                 names.insert(icon.name()),
@@ -97,8 +100,62 @@ mod tests {
             );
             sources.insert(icon.source_file());
             assert!(icon.body().contains("currentColor"));
-            assert!(icon.svg_markup().contains(r#"viewBox="0 0 76 76""#));
+            let vb = icon.view_box();
+            assert!(
+                icon.svg_markup().contains(&format!(r#"viewBox="{}""#, vb)),
+                "svg_markup missing viewBox for {}",
+                icon.name()
+            );
+            let nums: Vec<f32> = vb
+                .split_whitespace()
+                .map(|part| {
+                    part.parse::<f32>().unwrap_or_else(|e| {
+                        panic!("invalid float `{part}` in viewBox `{vb}` for {}: {e}", icon.name())
+                    })
+                })
+                .collect();
+            assert_eq!(
+                nums.len(),
+                4,
+                "expected 4 floats in viewBox `{vb}` for {}",
+                icon.name()
+            );
+            let (vb_x, vb_y, vb_w, vb_h) = (nums[0], nums[1], nums[2], nums[3]);
+            assert!(
+                vb_x.is_finite() && vb_y.is_finite() && vb_w.is_finite() && vb_h.is_finite(),
+                "non-finite viewBox `{vb}` for {}",
+                icon.name()
+            );
+            assert!(
+                (vb_w - vb_h).abs() < 1e-3,
+                "non-square viewBox `{vb}` for {}",
+                icon.name()
+            );
+            assert!(
+                (38.0..=76.0).contains(&vb_w),
+                "viewBox side {vb_w} out of 38.0..=76.0 for {}",
+                icon.name()
+            );
+            let cx = vb_x + vb_w * 0.5;
+            let cy = vb_y + vb_h * 0.5;
+            assert!(
+                (0.0..=76.0).contains(&cx) && (0.0..=76.0).contains(&cy),
+                "viewBox `{vb}` center ({cx}, {cy}) outside 0..=76 for {}",
+                icon.name()
+            );
+            assert!(
+                vb_x >= -20.0 && vb_y >= -20.0 && vb_x + vb_w <= 96.0 && vb_y + vb_h <= 96.0,
+                "viewBox `{vb}` unexpectedly out of bounds for {}",
+                icon.name()
+            );
+            if vb_w < 76.0 {
+                tightened_count += 1;
+            }
         }
+        assert!(
+            tightened_count > 1200,
+            "expected almost all icons to have tightened optical viewBox (<76), got {tightened_count}"
+        );
         assert_eq!(sources.len(), 1260);
         assert_eq!(WpIcons::count() as usize, IconName::ALL.len());
         assert_eq!(WpIcons::all().len(), IconName::ALL.len());
