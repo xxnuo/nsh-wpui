@@ -1,0 +1,8 @@
+{
+  "name": "Windows Phone UI Gallery",
+  "id": "dev.wpui.nsh.tsx-gallery",
+  "theme": "../../themes/wpui.json",
+  "dependencies": {
+    "nsh-wpui": { "path": "../.." }
+  }
+}

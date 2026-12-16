@@ -20,3 +20,5 @@ target/
 # Local reference repositories and workspace temp directory
 /thirdparty/
 /.tmp/
+
+.nsh/

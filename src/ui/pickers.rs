@@ -1,0 +1,2010 @@
+//! Windows Phone (Metro) picker controls: [`Select`] ([`ListPicker`]),
+//! [`NativeSelect`], [`Calendar`], [`DatePicker`], and [`TimePicker`]
+//! ([`TimeField`]).
+
+use chrono::{Datelike, NaiveDate, NaiveTime, Timelike};
+use nsh_base::{
+    CalendarValue, SelectEvent as BaseSelectEvent, calendar as base_calendar,
+    select as base_select,
+};
+use nsh_core::{
+    element::{InputPartStyle, IntoProp, Style, StyleRefinement, TextPartStyle, locale_settings, overlay},
+    prelude::*,
+};
+
+use crate::{
+    foundation::{
+        icons::{IconName, icon},
+        motion,
+        shorthand::ControlSize,
+    },
+    theme::scoped_theme,
+    tokens,
+    ui::fields::{
+        Controllable, clear_field_context, current_field, input, spoken_label,
+    },
+};
+
+pub use crate::ui::fields::SelectItem;
+pub use nsh_base::{
+    CalendarEntry, CalendarItemKind, Date, DatePickerValue, DateTime, HourCycle, Matcher,
+    PickedDate, SelectValue, TimeOfDay, TimePrecision, YearRange,
+};
+
+const WEEKDAYS_WP: [&str; 7] = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
+const MONTHS_FULL: [&str; 12] = [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+];
+const MONTHS_SHORT: [&str; 12] = [
+    "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+];
+
+fn picker_height(size: ControlSize) -> f32 {
+    match size {
+        ControlSize::Small => 32.0,
+        ControlSize::Medium => tokens::TOUCH_TARGET,
+        ControlSize::Large => 48.0,
+    }
+}
+
+fn today_naive() -> NaiveDate {
+    let ms = nsh_core::time::unix_ms();
+    let utc = chrono::DateTime::from_timestamp_millis(ms as i64).unwrap_or_default();
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        use chrono::TimeZone;
+        chrono::Local
+            .from_utc_datetime(&utc.naive_utc())
+            .date_naive()
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        utc.date_naive()
+    }
+}
+
+fn days_in_month(year: i32, month: u32) -> u32 {
+    let (ny, nm) = if month >= 12 {
+        (year + 1, 1)
+    } else {
+        (year, month + 1)
+    };
+    NaiveDate::from_ymd_opt(ny, nm, 1)
+        .and_then(|d| d.pred_opt())
+        .map(|d| d.day())
+        .unwrap_or(30)
+}
+
+fn effective_hour_cycle(hc: Option<HourCycle>) -> HourCycle {
+    hc.unwrap_or_else(|| {
+        if locale_settings().hour_cycle.twelve_hour() {
+            HourCycle::H12
+        } else {
+            HourCycle::H23
+        }
+    })
+}
+
+/// Circular AppBar icon button used in full-screen Metro DatePicker / TimePicker / ListPicker.
+fn metro_appbar_circle_button(
+    t: crate::theme::WpThemeHandle,
+    icon_name: IconName,
+    label_str: &'static str,
+    on_click: impl Fn() + 'static,
+) -> View {
+    motion::transition_colors(
+        view()
+            .role(AccessibilityRole::Button)
+            .label(label_str)
+            .w(px(40.0))
+            .h(px(40.0))
+            .rounded_full()
+            .border(px(tokens::BORDER))
+            .border_color(move || t.control_border())
+            .text_color(move || t.foreground())
+            .items_center()
+            .justify_center()
+            .cursor(Cursor::Pointer)
+            .hover(move |s| {
+                s.bg(move || t.accent())
+                    .border_color(move || t.accent())
+                    .text_color(move || t.on_accent())
+            })
+            .active(move |s| {
+                s.bg(move || t.contrast_bg())
+                    .border_color(move || t.contrast_bg())
+                    .text_color(move || t.contrast_fg())
+            })
+            .on_press(on_click),
+    )
+    .child(icon(icon_name).size(px(20.0)))
+}
+
+// ===========================================================================
+// Select / ListPicker
+// ===========================================================================
+
+/// Presentation mode for [`Select`] (`ListPicker`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, PropEnum)]
+#[non_exhaustive]
+pub enum SelectMode {
+    /// Inline dropdown when `<= 5` items, full-screen Metro modal when `> 5` items.
+    #[default]
+    Auto,
+    /// Always open as an inline dropdown anchored to the trigger.
+    Inline,
+    /// Always open as a full-screen Windows Phone `ListPicker` overlay.
+    FullScreen,
+}
+
+/// Props for [`Select`] (`ListPicker`).
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct SelectProps {
+    /// Selectable options.
+    #[prop(default)]
+    pub items: Prop<Vec<SelectItem>>,
+    /// Controlled selected value (`null` for none; omit for uncontrolled).
+    #[prop(default)]
+    pub value: Prop<SelectValue>,
+    /// Initial selected value when uncontrolled.
+    pub default_value: Prop<Option<SharedString>>,
+    /// Controlled open state.
+    pub open: Prop<Option<bool>>,
+    /// Initial open state when uncontrolled.
+    #[prop(default)]
+    pub default_open: Prop<bool>,
+    /// Presentation mode (`auto`, `inline`, `full-screen`).
+    #[prop(default)]
+    pub mode: Prop<SelectMode>,
+    /// Optional header label shown above the trigger and in full-screen picker mode.
+    pub label: Prop<Option<SharedString>>,
+    /// Placeholder text shown when nothing is selected.
+    pub placeholder: Prop<Option<SharedString>>,
+    /// Adds a search input inside the dropdown or full-screen picker.
+    #[prop(default)]
+    pub searchable: Prop<bool>,
+    /// Size tier (`sm`, `md`, `lg`).
+    #[prop(default)]
+    pub size: Prop<ControlSize>,
+    /// Disables opening and selection.
+    #[prop(default)]
+    pub disabled: Prop<bool>,
+    /// Draws the `3px` red WP validation error bar.
+    #[prop(default)]
+    pub invalid: Prop<bool>,
+    /// Accessible name read by screen readers.
+    pub accessibility_label: Prop<Option<SharedString>>,
+}
+
+/// Events emitted by [`Select`] (`ListPicker`).
+#[derive(Debug, Clone, PartialEq, Event)]
+pub enum SelectEvent {
+    /// Fired when the selected option changes.
+    #[args(value)]
+    Change(Option<SharedString>),
+    /// Fired when the picker opens or closes.
+    #[args(open)]
+    OpenChange(bool),
+}
+
+/// Windows Phone `ListPicker` (`Select`): renders an inline Metro dropdown when
+/// `items.len() <= 5` (or `mode = Inline`) and a full-screen Metro picker overlay
+/// when `items.len() > 5` (or `mode = FullScreen`).
+#[component]
+pub fn Select(props: SelectProps, cx: Scope<SelectEvent>) -> impl IntoElement {
+    let t = scoped_theme();
+    let field_cx = current_field();
+    let disabled = computed(move || {
+        props.disabled.get() || field_cx.is_some_and(|f| f.disabled.get())
+    });
+    let invalid = computed(move || props.invalid.get() || field_cx.is_some_and(|f| f.invalid.get()));
+    let own_val = signal(props.default_value.get_untracked());
+    let current_val = computed(move || match props.value.get() {
+        SelectValue::Uncontrolled => own_val.get(),
+        SelectValue::Controlled(v) => v,
+    });
+    let own_open = signal(props.default_open.get_untracked());
+    let is_open = move || props.open.get().unwrap_or_else(|| own_open.get());
+
+    let set_open = move |next: bool| {
+        if next && disabled.get_untracked() {
+            return;
+        }
+        if props.open.get_untracked().is_none() {
+            own_open.set(next);
+        }
+        cx.emit(SelectEvent::OpenChange(next));
+    };
+
+    let choose_value = move |next: Option<SharedString>| {
+        if props.value.get_untracked() == SelectValue::Uncontrolled {
+            own_val.set(next.clone());
+        }
+        cx.emit(SelectEvent::Change(next));
+        set_open(false);
+    };
+
+    let shown_label = computed(move || {
+        let cur = current_val.get()?;
+        props.items.with(|items| {
+            items
+                .iter()
+                .find(|item| item.value == cur)
+                .map(|item| item.label.clone())
+        })
+    });
+
+    let use_fullscreen = move || match props.mode.get() {
+        SelectMode::Inline => false,
+        SelectMode::FullScreen => true,
+        SelectMode::Auto => props.items.with(|v| v.len() > 5),
+    };
+
+    let a11y_label = spoken_label(props.accessibility_label);
+    let size = props.size;
+
+    let build_trigger = move || {
+        let has_val = move || shown_label.with(Option::is_some);
+        motion::transition_colors(
+            view()
+                .flex_row()
+                .items_center()
+                .justify_between()
+                .gap(px(tokens::SPACE_2))
+                .w_full()
+                .h(move || px(picker_height(size.get())))
+                .px(px(tokens::SPACE_3))
+                .rounded(px(tokens::RADIUS))
+                .border(px(tokens::BORDER))
+                .border_l(move || {
+                    if invalid.get() {
+                        px(tokens::ACCENT_BAR)
+                    } else {
+                        px(tokens::BORDER)
+                    }
+                })
+                .border_color(move || {
+                    if invalid.get() {
+                        t.danger()
+                    } else if disabled.get() {
+                        t.border()
+                    } else if is_open() {
+                        t.accent()
+                    } else {
+                        t.control_border()
+                    }
+                })
+                .bg(move || {
+                    if disabled.get() {
+                        t.inset()
+                    } else if is_open() {
+                        t.surface()
+                    } else {
+                        t.background()
+                    }
+                })
+                .cursor(Cursor::Pointer)
+                .focus_visible(move |s| {
+                    s.border_color(move || if invalid.get() { t.danger() } else { t.accent() })
+                }),
+        )
+        .child(
+            text(move || {
+                shown_label
+                    .get()
+                    .or_else(|| props.placeholder.get())
+                    .unwrap_or_else(|| SharedString::from("Select an option"))
+            })
+            .flex_1()
+            .min_w(px(0.0))
+            .number_of_lines(1)
+            .font_family(tokens::font_body())
+            .text_size(px(tokens::TYPE_BODY))
+            .text_color(move || {
+                if disabled.get() {
+                    t.disabled()
+                } else if has_val() {
+                    t.foreground()
+                } else {
+                    t.subtle()
+                }
+            }),
+        )
+        .child(
+            icon(IconName::ChevronDown)
+                .size(px(16.0))
+                .text_color(move || {
+                    if disabled.get() {
+                        t.disabled()
+                    } else {
+                        t.foreground()
+                    }
+                }),
+        )
+    };
+
+    let search_query = signal(SharedString::default());
+
+    let inline_view = move || {
+        let base_items = computed(move || {
+            props
+                .items
+                .with(|list| list.iter().map(SelectItem::to_base).collect::<Vec<_>>())
+        });
+        let mut root = base_select()
+            .items(Prop::from(base_items))
+            .value(move || SelectValue::Controlled(current_val.get()))
+            .open(move || Some(is_open()))
+            .placeholder(props.placeholder)
+            .searchable(props.searchable)
+            .disabled(move || disabled.get())
+            .accessibility_label(move || a11y_label().or_else(|| props.label.get()))
+            .accessibility_described_by(move || field_cx.and_then(|f| f.described_by.get()))
+            .cover(Some(false))
+            .offset(px(tokens::SPACE_1))
+            .margin(px(tokens::SPACE_2))
+            .trigger(build_trigger())
+            .empty(
+                text("No matching items")
+                    .px(px(tokens::SPACE_3))
+                    .py(px(tokens::SPACE_2))
+                    .text_size(px(tokens::TYPE_BODY))
+                    .text_color(move || t.subtle()),
+            )
+            .on_change(move |next: &Option<SharedString>| {
+                if props.value.get_untracked() == SelectValue::Uncontrolled {
+                    own_val.set(next.clone());
+                }
+                cx.emit(SelectEvent::Change(next.clone()));
+            })
+            .on_open_change(move |e: &BaseSelectEvent| {
+                if let BaseSelectEvent::OpenChange(open, _) = e {
+                    set_open(*open);
+                }
+            })
+            .w_full();
+
+        let popup_style = move || {
+            Style::from(
+                StyleRefinement::default()
+                    .rounded(px(tokens::RADIUS))
+                    .border(px(tokens::BORDER))
+                    .border_color(t.control_border())
+                    .bg(t.chrome())
+                    .text_color(t.foreground()),
+            )
+        };
+        let item_style = move || {
+            Style::from(
+                StyleRefinement::default()
+                    .flex_row()
+                    .items_center()
+                    .min_h(px(tokens::TOUCH_TARGET))
+                    .px(px(tokens::SPACE_3))
+                    .text_size(px(tokens::TYPE_BODY))
+                    .text_color(t.foreground())
+                    .selected(|s| s.bg(t.accent()).text_color(t.on_accent())),
+            )
+        };
+        let group_style = move || {
+            Style::from(
+                StyleRefinement::default()
+                    .px(px(tokens::SPACE_3))
+                    .pt(px(tokens::SPACE_2))
+                    .pb(px(tokens::SPACE_1))
+                    .text_size(px(tokens::TYPE_CAPTION))
+                    .text_color(t.accent()),
+            )
+        };
+        let search_style = move || {
+            InputPartStyle::from(Style::from(
+                StyleRefinement::default()
+                    .h(px(40.0))
+                    .px(px(tokens::SPACE_3))
+                    .bg(t.input_bg())
+                    .text_size(px(tokens::TYPE_BODY))
+                    .text_color(t.input_fg())
+                    .placeholder_color(t.dim())
+                    .border_b(px(tokens::BORDER))
+                    .border_color(t.control_border()),
+            ))
+        };
+
+        {
+            let parts = root.__element().__props_mut();
+            parts.popup_style = Prop::from(IntoReactive::<Style>::into_reactive(popup_style));
+            parts.list_style = Prop::from(Style::from(StyleRefinement::default().max_h(px(260.0))));
+            parts.item_class = Prop::from(Some(SharedString::from(
+                "focus:bg-foreground/10 disabled:opacity-40",
+            )));
+            parts.item_style = Prop::from(IntoReactive::<TextPartStyle>::into_reactive(move || {
+                TextPartStyle::from(item_style())
+            }));
+            parts.group_style = Prop::from(IntoReactive::<Style>::into_reactive(group_style));
+            parts.search_style = Prop::from(IntoReactive::<InputPartStyle>::into_reactive(search_style));
+        }
+
+        root.into_element()
+    };
+
+    let fullscreen_view = move || {
+        view()
+            .w_full()
+            .child(
+                build_trigger()
+                    .role(AccessibilityRole::Combobox)
+                    .disabled(move || disabled.get())
+                    .optional_label(move || a11y_label().or_else(|| props.label.get()))
+                    .on_press(move || {
+                        if !untracked(|| disabled.get()) {
+                            search_query.set(SharedString::default());
+                            set_open(true);
+                        }
+                    }),
+            )
+            .child(when(is_open, move || {
+                clear_field_context();
+                overlay()
+                    .absolute()
+                    .inset_0()
+                    .on_cancel(move || set_open(false))
+                    .child(
+                        view()
+                            .w_full()
+                            .h_full()
+                            .flex_col()
+                            .bg(move || t.background())
+                            .child(
+                                view()
+                                    .flex_1()
+                                    .flex_col()
+                                    .p(px(tokens::SPACE_6))
+                                    .gap(px(tokens::SPACE_4))
+                                    .child(
+                                        text(move || {
+                                            props
+                                                .label
+                                                .get()
+                                                .or_else(|| a11y_label())
+                                                .unwrap_or_else(|| SharedString::from("CHOOSE AN ITEM"))
+                                        })
+                                        .uppercase()
+                                        .font_family(tokens::font_body())
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_size(px(tokens::TYPE_KICKER))
+                                        .text_color(move || t.subtle()),
+                                    )
+                                    .child(when(props.searchable, move || {
+                                        input()
+                                            .value(move || Some(search_query.get()))
+                                            .placeholder("Search items...")
+                                            .on_change(move |q: &SharedString| {
+                                                search_query.set(q.clone());
+                                            })
+                                    }))
+                                    .child(
+                                        scroll().flex_1().w_full().child(dynamic(move || {
+                                            let q = search_query.get().trim().to_lowercase();
+                                            let selected = current_val.get();
+                                            let filtered: Vec<SelectItem> = props.items.with(|all| {
+                                                all.iter()
+                                                    .filter(|i| {
+                                                        q.is_empty()
+                                                            || i.label.to_lowercase().contains(&q)
+                                                    })
+                                                    .cloned()
+                                                    .collect()
+                                            });
+                                            view()
+                                                .flex_col()
+                                                .gap(px(tokens::SPACE_1))
+                                                .children(filtered.into_iter().map(move |item| {
+                                                    let val = item.value.clone();
+                                                    let is_sel = selected.as_ref() == Some(&val);
+                                                    let item_disabled = item.disabled;
+                                                    view()
+                                                        .role(AccessibilityRole::Button)
+                                                        .disabled(item_disabled)
+                                                        .min_h(px(48.0))
+                                                        .px(px(tokens::SPACE_2))
+                                                        .flex_row()
+                                                        .items_center()
+                                                        .justify_between()
+                                                        .cursor(if item_disabled {
+                                                            Cursor::Default
+                                                        } else {
+                                                            Cursor::Pointer
+                                                        })
+                                                        .hover(move |s| {
+                                                            s.bg(move || {
+                                                                if item_disabled {
+                                                                    AdaptiveColor::TRANSPARENT
+                                                                } else {
+                                                                    t.surface()
+                                                                }
+                                                            })
+                                                        })
+                                                        .on_press(move || {
+                                                            if !item_disabled {
+                                                                choose_value(Some(val.clone()));
+                                                            }
+                                                        })
+                                                        .child(
+                                                            text(item.label)
+                                                                .font_family(tokens::font_display())
+                                                                .font_weight(FontWeight::LIGHT)
+                                                                .text_size(px(tokens::TYPE_TITLE))
+                                                                .text_color(move || {
+                                                                    if item_disabled {
+                                                                        t.disabled()
+                                                                    } else if is_sel {
+                                                                        t.accent()
+                                                                    } else {
+                                                                        t.foreground()
+                                                                    }
+                                                                }),
+                                                        )
+                                                        .child(when(
+                                                            move || is_sel,
+                                                            move || {
+                                                                icon(IconName::Check)
+                                                                    .size(px(18.0))
+                                                                    .text_color(move || t.accent())
+                                                            },
+                                                        ))
+                                                }))
+                                                .into_element()
+                                        })),
+                                    ),
+                            )
+                            .child(
+                                view()
+                                    .w_full()
+                                    .h(px(tokens::APPBAR_H))
+                                    .bg(move || t.chrome())
+                                    .flex_row()
+                                    .items_center()
+                                    .justify_center()
+                                    .gap(px(tokens::SPACE_6))
+                                    .child(metro_appbar_circle_button(
+                                        t,
+                                        IconName::Close,
+                                        "Cancel",
+                                        move || set_open(false),
+                                    )),
+                            ),
+                    )
+                    .into_element()
+            }))
+            .into_element()
+    };
+
+    view()
+        .w_full()
+        .flex_col()
+        .gap(px(tokens::SPACE_1))
+        .child(when(
+            move || props.label.with(Option::is_some),
+            move || {
+                text(move || props.label.get().unwrap_or_default())
+                    .font_family(tokens::font_body())
+                    .text_size(px(tokens::TYPE_BODY))
+                    .text_color(move || {
+                        if disabled.get() {
+                            t.disabled()
+                        } else if invalid.get() {
+                            t.danger()
+                        } else {
+                            t.subtle()
+                        }
+                    })
+            },
+        ))
+        .child(dynamic(move || {
+            if use_fullscreen() {
+                fullscreen_view()
+            } else {
+                inline_view()
+            }
+        }))
+}
+
+/// Rust alias for [`Select`] (Windows Phone `ListPicker`).
+pub type ListPicker = Select;
+/// Rust alias for [`SelectElement`].
+pub type ListPickerElement = SelectElement;
+
+/// Rust alias constructor for [`select`] (`ListPicker`).
+pub fn list_picker<M>(items: impl IntoProp<Vec<SelectItem>, M>) -> SelectElement {
+    select().items(items)
+}
+
+crate::wp_sizable!(SelectElement);
+
+// ===========================================================================
+// NativeSelect
+// ===========================================================================
+
+/// Props for [`NativeSelect`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct NativeSelectProps {
+    /// Selectable options (defaults to selecting the first option when uncontrolled).
+    #[prop(default)]
+    pub options: Prop<Vec<SelectItem>>,
+    /// Controlled selected option value.
+    pub value: Prop<Option<SharedString>>,
+    /// Initial selected option value when uncontrolled.
+    pub default_value: Prop<Option<SharedString>>,
+    /// Size tier (`sm`, `md`, `lg`).
+    #[prop(default)]
+    pub size: Prop<ControlSize>,
+    /// Disables opening and selection.
+    #[prop(default)]
+    pub disabled: Prop<bool>,
+    /// Draws the `3px` red WP validation error bar.
+    #[prop(default)]
+    pub invalid: Prop<bool>,
+    /// Accessible name read by screen readers.
+    pub accessibility_label: Prop<Option<SharedString>>,
+}
+
+/// Events emitted by [`NativeSelect`].
+#[derive(Debug, Clone, PartialEq, Event)]
+pub enum NativeSelectEvent {
+    /// Fired when an option is selected.
+    #[args(value)]
+    Change(SharedString),
+}
+
+/// Compact sharp-edged native-style select matching `nsh-shadcn` `NativeSelect`
+/// with Windows Phone `2px` border and `0px` corners.
+#[component]
+pub fn NativeSelect(props: NativeSelectProps, cx: Scope<NativeSelectEvent>) -> impl IntoElement {
+    let t = scoped_theme();
+    let field_cx = current_field();
+    let disabled = computed(move || {
+        props.disabled.get() || field_cx.is_some_and(|f| f.disabled.get())
+    });
+    let invalid = computed(move || props.invalid.get() || field_cx.is_some_and(|f| f.invalid.get()));
+
+    let first_val = props
+        .options
+        .get_untracked()
+        .first()
+        .map(|o| o.value.clone())
+        .unwrap_or_default();
+    let state = Controllable::new(
+        props.value,
+        props.default_value.get_untracked().unwrap_or(first_val),
+    );
+
+    let shown = computed(move || {
+        let cur = state.get();
+        props.options.with(|opts| {
+            opts.iter()
+                .find(|o| o.value == cur)
+                .map(|o| o.label.clone())
+                .unwrap_or(cur)
+        })
+    });
+
+    let base_items = computed(move || {
+        props
+            .options
+            .with(|opts| opts.iter().map(SelectItem::to_base).collect::<Vec<_>>())
+    });
+
+    let size = props.size;
+    let trigger = motion::transition_colors(
+        view()
+            .flex_row()
+            .items_center()
+            .justify_between()
+            .gap(px(tokens::SPACE_2))
+            .min_w(px(140.0))
+            .h(move || px(picker_height(size.get())))
+            .px(px(tokens::SPACE_3))
+            .rounded(px(tokens::RADIUS))
+            .border(px(tokens::BORDER))
+            .border_l(move || {
+                if invalid.get() {
+                    px(tokens::ACCENT_BAR)
+                } else {
+                    px(tokens::BORDER)
+                }
+            })
+            .border_color(move || {
+                if invalid.get() {
+                    t.danger()
+                } else if disabled.get() {
+                    t.border()
+                } else {
+                    t.control_border()
+                }
+            })
+            .bg(move || if disabled.get() { t.inset() } else { t.background() })
+            .cursor(Cursor::Pointer)
+            .focus_visible(move |s| {
+                s.border_color(move || if invalid.get() { t.danger() } else { t.accent() })
+            }),
+    )
+    .child(
+        text(move || shown.get())
+            .flex_1()
+            .min_w(px(0.0))
+            .number_of_lines(1)
+            .font_family(tokens::font_body())
+            .text_size(px(tokens::TYPE_BODY))
+            .text_color(move || {
+                if disabled.get() {
+                    t.disabled()
+                } else {
+                    t.foreground()
+                }
+            }),
+    )
+    .child(
+        icon(IconName::ChevronDown)
+            .size(px(14.0))
+            .text_color(move || {
+                if disabled.get() {
+                    t.disabled()
+                } else {
+                    t.subtle()
+                }
+            }),
+    );
+
+    let mut root = base_select()
+        .items(Prop::from(base_items))
+        .value(move || SelectValue::Controlled(Some(state.get())))
+        .disabled(move || disabled.get())
+        .accessibility_label(spoken_label(props.accessibility_label))
+        .accessibility_described_by(move || field_cx.and_then(|f| f.described_by.get()))
+        .offset(px(tokens::SPACE_1))
+        .trigger(trigger)
+        .on_change(move |next: &Option<SharedString>| {
+            if let Some(next) = next {
+                state.set(next.clone());
+                cx.emit(NativeSelectEvent::Change(next.clone()));
+            }
+        });
+
+    let popup_style = move || {
+        Style::from(
+            StyleRefinement::default()
+                .rounded(px(tokens::RADIUS))
+                .border(px(tokens::BORDER))
+                .border_color(t.control_border())
+                .bg(t.chrome())
+                .text_color(t.foreground()),
+        )
+    };
+    let item_style = move || {
+        Style::from(
+            StyleRefinement::default()
+                .flex_row()
+                .items_center()
+                .min_h(px(36.0))
+                .px(px(tokens::SPACE_3))
+                .text_size(px(tokens::TYPE_BODY))
+                .text_color(t.foreground())
+                .selected(|s| s.bg(t.accent()).text_color(t.on_accent())),
+        )
+    };
+
+    {
+        let parts = root.__element().__props_mut();
+        parts.popup_style = Prop::from(IntoReactive::<Style>::into_reactive(popup_style));
+        parts.item_class = Prop::from(Some(SharedString::from(
+            "focus:bg-foreground/10 disabled:opacity-40",
+        )));
+        parts.item_style = Prop::from(IntoReactive::<TextPartStyle>::into_reactive(move || {
+            TextPartStyle::from(item_style())
+        }));
+    }
+
+    root
+}
+
+crate::wp_sizable!(NativeSelectElement);
+
+// ===========================================================================
+// Calendar
+// ===========================================================================
+
+/// Props for [`Calendar`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct CalendarProps {
+    /// Controlled date or date range (accepts `chrono::NaiveDate` or ISO string).
+    #[prop(default)]
+    pub value: Prop<CalendarValue>,
+    /// Initial date when uncontrolled.
+    #[prop(default)]
+    pub default_value: Prop<Date>,
+    /// Enables picking a start/end range.
+    #[prop(default)]
+    pub range: Prop<bool>,
+    /// Earliest selectable date.
+    pub min: Prop<Option<Date>>,
+    /// Latest selectable date.
+    pub max: Prop<Option<Date>>,
+    /// Disables selecting days while keeping month navigation active.
+    #[prop(default)]
+    pub disabled: Prop<bool>,
+    /// First day of the week (`0` = Sunday .. `6` = Saturday).
+    pub first_day_of_week: Prop<Option<u32>>,
+    /// Number of adjacent months rendered side-by-side (default `1`).
+    #[prop(default = 1)]
+    pub number_of_months: Prop<u32>,
+    /// Allowed year span in the year view.
+    pub year_range: Prop<Option<YearRange>>,
+}
+
+/// Events emitted by [`Calendar`].
+#[derive(Debug, Clone, PartialEq, Event)]
+pub enum CalendarEvent {
+    /// Fired when a date or completed range is selected.
+    #[args(value)]
+    Change(Date),
+}
+
+/// Windows Phone sharp `0px` month/year [`Calendar`] grid with accent selected
+/// cell, `tabular_nums` day numbers, and controlled/uncontrolled `NaiveDate` support.
+#[component]
+pub fn Calendar(props: CalendarProps, cx: Scope<CalendarEvent>) -> impl IntoElement {
+    let t = scoped_theme();
+    let own = signal(props.default_value.get_untracked());
+    let current = computed(move || match props.value.get() {
+        CalendarValue::Uncontrolled => own.get(),
+        CalendarValue::Controlled(d) => d,
+    });
+
+    let all_disabled = Matcher::custom(|_| true);
+    let matcher = move || {
+        if props.disabled.get() {
+            return Some(all_disabled.clone());
+        }
+        let min_d = props.min.get().and_then(|d| d.start());
+        let max_d = props.max.get().and_then(|d| d.start());
+        (min_d.is_some() || max_d.is_some()).then(|| Matcher::interval(min_d, max_d))
+    };
+
+    let render_item = move |entry: &CalendarEntry| {
+        let kind = entry.kind;
+        let today = entry.today;
+        let outside = entry.outside;
+        let label_text: SharedString = match kind {
+            CalendarItemKind::Weekday => WEEKDAYS_WP[entry.value.rem_euclid(7) as usize].into(),
+            CalendarItemKind::MonthToggle => {
+                MONTHS_FULL[(entry.value - 1).clamp(0, 11) as usize].into()
+            }
+            CalendarItemKind::Month => {
+                MONTHS_SHORT[(entry.value - 1).clamp(0, 11) as usize].into()
+            }
+            CalendarItemKind::Previous | CalendarItemKind::Next => SharedString::default(),
+            _ => entry.value.to_string().into(),
+        };
+
+        let is_nav = matches!(kind, CalendarItemKind::Previous | CalendarItemKind::Next);
+        let is_toggle = matches!(
+            kind,
+            CalendarItemKind::MonthToggle | CalendarItemKind::YearToggle
+        );
+
+        view()
+            .when(is_nav, |v| v.w(px(40.0)).flex_shrink_0())
+            .when(is_toggle, |v| v.flex_shrink_0().px(px(tokens::SPACE_2)))
+            .when(!is_nav && !is_toggle, |v| v.flex_1())
+            .h(px(36.0))
+            .items_center()
+            .justify_center()
+            .rounded(px(tokens::RADIUS))
+            .border(px(if today && kind == CalendarItemKind::Day {
+                tokens::BORDER
+            } else {
+                0.0
+            }))
+            .border_color(move || t.accent())
+            .when(is_nav, |v| {
+                v.child(
+                    icon(if kind == CalendarItemKind::Previous {
+                        IconName::ChevronLeft
+                    } else {
+                        IconName::ChevronRight
+                    })
+                    .size(px(16.0))
+                    .text_color(move || t.foreground()),
+                )
+            })
+            .when(!is_nav, |v| {
+                v.child(
+                    text(label_text)
+                        .whitespace_nowrap()
+                        .number_of_lines(1)
+                        .tabular_nums()
+                        .font_family(tokens::font_body())
+                        .text_size(px(if kind == CalendarItemKind::Weekday {
+                            tokens::TYPE_CAPTION
+                        } else {
+                            tokens::TYPE_BODY
+                        }))
+                        .font_weight(if today || is_toggle {
+                            FontWeight::SEMIBOLD
+                        } else {
+                            FontWeight::NORMAL
+                        })
+                        .text_color(move || {
+                            if outside || kind == CalendarItemKind::Weekday {
+                                t.subtle()
+                            } else {
+                                t.foreground()
+                            }
+                        }),
+                )
+            })
+    };
+
+    let mut cal = base_calendar()
+        .value(move || CalendarValue::Controlled(current.get()))
+        .range(props.range)
+        .number_of_months(props.number_of_months)
+        .first_day_of_week(move || props.first_day_of_week.get().unwrap_or(0))
+        .year_range(props.year_range)
+        .disabled_matcher(matcher)
+        .previous_accessibility_label("Previous month")
+        .next_accessibility_label("Next month")
+        .on_change(move |picked: &Date| {
+            if props.value.get_untracked() == CalendarValue::Uncontrolled {
+                own.set(*picked);
+            }
+            cx.emit(CalendarEvent::Change(*picked));
+        })
+        .w(px(308.0))
+        .min_w(px(308.0))
+        .p(px(tokens::SPACE_3))
+        .gap(px(tokens::SPACE_2))
+        .rounded(px(tokens::RADIUS))
+        .border(px(tokens::BORDER))
+        .border_color(move || t.border())
+        .bg(move || t.surface())
+        .text_color(move || t.foreground())
+        .render_item(render_item);
+
+    let item_style = move || {
+        TextPartStyle::from(Style::from(
+            StyleRefinement::default()
+                .min_w(px(40.0))
+                .h(px(36.0))
+                .flex_row()
+                .items_stretch()
+                .rounded(px(tokens::RADIUS))
+                .selected(|s| s.bg(t.accent()).text_color(t.on_accent())),
+        ))
+    };
+
+    {
+        let parts = cal.__element().__props_mut();
+        parts.header_style = Prop::from(Style::from(
+            StyleRefinement::default()
+                .flex_row()
+                .items_center()
+                .justify_between()
+                .gap(px(tokens::SPACE_1)),
+        ));
+        parts.row_style = Prop::from(Style::from(StyleRefinement::default().flex_row()));
+        parts.item_class = Prop::from(Some(SharedString::from(
+            "hover:bg-foreground/10 selected:bg-wp-accent selected:text-on-accent disabled:opacity-40",
+        )));
+        parts.item_style = Prop::from(IntoReactive::<TextPartStyle>::into_reactive(item_style));
+    }
+
+    cal
+}
+
+// ===========================================================================
+// DatePicker (Trigger + 3-Column Looping Metro Overlay + AppBar Confirm/Cancel)
+// ===========================================================================
+
+/// Props for [`DatePicker`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct DatePickerProps {
+    /// Controlled selected date (accepts `chrono::NaiveDate` or ISO string).
+    #[prop(default)]
+    pub value: Prop<DatePickerValue>,
+    /// Initial date when uncontrolled.
+    #[prop(default)]
+    pub default_value: Prop<DateTime>,
+    /// Minimum selectable date.
+    pub min: Prop<Option<Date>>,
+    /// Maximum selectable date.
+    pub max: Prop<Option<Date>>,
+    /// Controlled open state of the Metro picker overlay.
+    pub open: Prop<Option<bool>>,
+    /// Initial open state when uncontrolled.
+    #[prop(default)]
+    pub default_open: Prop<bool>,
+    /// Optional header label shown above trigger and in the picker overlay.
+    pub label: Prop<Option<SharedString>>,
+    /// Placeholder text shown when no date is selected.
+    pub placeholder: Prop<Option<SharedString>>,
+    /// `chrono` format string for trigger display (default `"%b %-d, %Y"`).
+    pub date_format: Prop<Option<SharedString>>,
+    /// Size tier (`sm`, `md`, `lg`).
+    #[prop(default)]
+    pub size: Prop<ControlSize>,
+    /// Disables opening the picker.
+    #[prop(default)]
+    pub disabled: Prop<bool>,
+    /// Draws the `3px` red WP validation error bar.
+    #[prop(default)]
+    pub invalid: Prop<bool>,
+    /// Accessible name read by screen readers.
+    pub accessibility_label: Prop<Option<SharedString>>,
+}
+
+/// Events emitted by [`DatePicker`].
+#[derive(Debug, Clone, PartialEq, Event)]
+pub enum DatePickerEvent {
+    /// Fired when the user confirms a date in the Metro picker.
+    #[args(value)]
+    Change(PickedDate),
+    /// Fired when the Metro picker overlay opens or closes.
+    #[args(open)]
+    OpenChange(bool),
+}
+
+/// Renders one looping Metro wheel column (prev item, active accent center, next item).
+fn metro_loop_column(
+    t: crate::theme::WpThemeHandle,
+    prev_label: impl Fn() -> SharedString + Copy + 'static,
+    curr_label: impl Fn() -> SharedString + Copy + 'static,
+    next_label: impl Fn() -> SharedString + Copy + 'static,
+    on_prev: impl Fn() + Copy + 'static,
+    on_next: impl Fn() + Copy + 'static,
+    column_name: &'static str,
+) -> View {
+    view()
+        .flex_1()
+        .min_w(px(84.0))
+        .flex_col()
+        .items_stretch()
+        .gap(px(tokens::SPACE_1))
+        .child(
+            view()
+                .role(AccessibilityRole::Button)
+                .label(format!("Previous {column_name}"))
+                .h(px(36.0))
+                .items_center()
+                .justify_center()
+                .cursor(Cursor::Pointer)
+                .hover(move |s| s.bg(move || t.surface()))
+                .on_press(on_prev)
+                .child(
+                    icon(IconName::ChevronUp)
+                        .size(px(16.0))
+                        .text_color(move || t.subtle()),
+                ),
+        )
+        .child(
+            view()
+                .role(AccessibilityRole::Button)
+                .focusable(false)
+                .h(px(44.0))
+                .items_center()
+                .justify_center()
+                .border(px(tokens::HAIRLINE))
+                .border_color(move || t.border())
+                .cursor(Cursor::Pointer)
+                .on_press(on_prev)
+                .child(
+                    text(prev_label)
+                        .tabular_nums()
+                        .font_family(tokens::font_display())
+                        .font_weight(FontWeight::LIGHT)
+                        .text_size(px(tokens::TYPE_SUBTITLE))
+                        .text_color(move || t.dim()),
+                ),
+        )
+        .child(
+            view()
+                .h(px(64.0))
+                .items_center()
+                .justify_center()
+                .border(px(tokens::BORDER))
+                .border_color(move || t.accent())
+                .bg(move || t.accent())
+                .child(
+                    text(curr_label)
+                        .tabular_nums()
+                        .font_family(tokens::font_display())
+                        .font_weight(FontWeight::LIGHT)
+                        .text_size(px(tokens::TYPE_TITLE))
+                        .text_color(move || t.on_accent()),
+                ),
+        )
+        .child(
+            view()
+                .role(AccessibilityRole::Button)
+                .focusable(false)
+                .h(px(44.0))
+                .items_center()
+                .justify_center()
+                .border(px(tokens::HAIRLINE))
+                .border_color(move || t.border())
+                .cursor(Cursor::Pointer)
+                .on_press(on_next)
+                .child(
+                    text(next_label)
+                        .tabular_nums()
+                        .font_family(tokens::font_display())
+                        .font_weight(FontWeight::LIGHT)
+                        .text_size(px(tokens::TYPE_SUBTITLE))
+                        .text_color(move || t.dim()),
+                ),
+        )
+        .child(
+            view()
+                .role(AccessibilityRole::Button)
+                .label(format!("Next {column_name}"))
+                .h(px(36.0))
+                .items_center()
+                .justify_center()
+                .cursor(Cursor::Pointer)
+                .hover(move |s| s.bg(move || t.surface()))
+                .on_press(on_next)
+                .child(
+                    icon(IconName::ChevronDown)
+                        .size(px(16.0))
+                        .text_color(move || t.subtle()),
+                ),
+        )
+}
+
+/// Windows Phone `DatePicker`: trigger showing the formatted date and opening a
+/// full-screen looping 3-column Metro date picker with bottom AppBar confirm/cancel.
+#[component]
+pub fn DatePicker(props: DatePickerProps, cx: Scope<DatePickerEvent>) -> impl IntoElement {
+    let t = scoped_theme();
+    let field_cx = current_field();
+    let disabled = computed(move || {
+        props.disabled.get() || field_cx.is_some_and(|f| f.disabled.get())
+    });
+    let invalid = computed(move || props.invalid.get() || field_cx.is_some_and(|f| f.invalid.get()));
+
+    let own_val = signal(props.default_value.get_untracked());
+    let current_dt = computed(move || match props.value.get() {
+        DatePickerValue::Uncontrolled => own_val.get(),
+        DatePickerValue::Controlled(dt) => dt,
+    });
+
+    let own_open = signal(props.default_open.get_untracked());
+    let is_open = move || props.open.get().unwrap_or_else(|| own_open.get());
+
+    let fallback_date = move || {
+        current_dt
+            .get_untracked()
+            .start()
+            .map(|dt| dt.date())
+            .unwrap_or_else(today_naive)
+    };
+    let draft_year = signal(fallback_date().year());
+    let draft_month = signal(fallback_date().month());
+    let draft_day = signal(fallback_date().day());
+
+    let prev_open = signal(is_open());
+    effect(move || {
+        let cur_open = is_open();
+        if cur_open && !prev_open.get_untracked() {
+            let d = untracked(fallback_date);
+            draft_year.set(d.year());
+            draft_month.set(d.month());
+            draft_day.set(d.day());
+        }
+        prev_open.set(cur_open);
+    });
+
+    let set_open = move |next: bool| {
+        if next && disabled.get_untracked() {
+            return;
+        }
+        if next {
+            let d = fallback_date();
+            draft_year.set(d.year());
+            draft_month.set(d.month());
+            draft_day.set(d.day());
+        }
+        if props.open.get_untracked().is_none() {
+            own_open.set(next);
+        }
+        cx.emit(DatePickerEvent::OpenChange(next));
+    };
+
+    let clamp_date = move |y: i32, m: u32, d: u32| -> NaiveDate {
+        let max_d = days_in_month(y, m);
+        let mut date = NaiveDate::from_ymd_opt(y, m, d.min(max_d)).unwrap_or_else(today_naive);
+        if let Some(min_d) = props.min.get_untracked().and_then(|v| v.start()) {
+            date = date.max(min_d);
+        }
+        if let Some(max_d_bound) = props.max.get_untracked().and_then(|v| v.start()) {
+            date = date.min(max_d_bound);
+        }
+        date
+    };
+
+    let confirm_pick = move || {
+        let date = clamp_date(
+            draft_year.get_untracked(),
+            draft_month.get_untracked(),
+            draft_day.get_untracked(),
+        );
+        let dt = DateTime::from(date);
+        if props.value.get_untracked() == DatePickerValue::Uncontrolled {
+            own_val.set(dt);
+        }
+        let mut picked = PickedDate::default();
+        picked.value = dt;
+        cx.emit(DatePickerEvent::Change(picked));
+        set_open(false);
+    };
+
+    let date_fmt = move || {
+        props
+            .date_format
+            .get()
+            .unwrap_or_else(|| SharedString::from("%b %-d, %Y"))
+    };
+    let formatted = computed(move || current_dt.get().format(&date_fmt()));
+    let has_value = move || formatted.with(Option::is_some);
+    let a11y_label = spoken_label(props.accessibility_label);
+
+    let min_year = move || {
+        props
+            .min
+            .get()
+            .and_then(|d| d.start())
+            .map(|d| d.year())
+            .unwrap_or(1920)
+    };
+    let max_year = move || {
+        props
+            .max
+            .get()
+            .and_then(|d| d.start())
+            .map(|d| d.year())
+            .unwrap_or(2100)
+    };
+
+    let step_month = move |delta: i32| {
+        let cur = draft_month.get_untracked() as i32 - 1;
+        let next = (cur + delta).rem_euclid(12) as u32 + 1;
+        draft_month.set(next);
+        let max_d = days_in_month(draft_year.get_untracked(), next);
+        if draft_day.get_untracked() > max_d {
+            draft_day.set(max_d);
+        }
+    };
+
+    let step_day = move |delta: i32| {
+        let max_d = days_in_month(draft_year.get_untracked(), draft_month.get_untracked()) as i32;
+        let cur = draft_day.get_untracked() as i32 - 1;
+        let next = (cur + delta).rem_euclid(max_d) as u32 + 1;
+        draft_day.set(next);
+    };
+
+    let step_year = move |delta: i32| {
+        let lo = min_year();
+        let hi = max_year().max(lo);
+        let span = hi - lo + 1;
+        let cur = draft_year.get_untracked() - lo;
+        let next = lo + (cur + delta).rem_euclid(span);
+        draft_year.set(next);
+        let max_d = days_in_month(next, draft_month.get_untracked());
+        if draft_day.get_untracked() > max_d {
+            draft_day.set(max_d);
+        }
+    };
+
+    let size = props.size;
+
+    view()
+        .w_full()
+        .flex_col()
+        .gap(px(tokens::SPACE_1))
+        .child(when(
+            move || props.label.with(Option::is_some),
+            move || {
+                text(move || props.label.get().unwrap_or_default())
+                    .font_family(tokens::font_body())
+                    .text_size(px(tokens::TYPE_BODY))
+                    .text_color(move || {
+                        if disabled.get() {
+                            t.disabled()
+                        } else if invalid.get() {
+                            t.danger()
+                        } else {
+                            t.subtle()
+                        }
+                    })
+            },
+        ))
+        .child(
+            motion::transition_colors(
+                view()
+                    .role(AccessibilityRole::Button)
+                    .disabled(move || disabled.get())
+                    .optional_label(move || a11y_label().or_else(|| props.label.get()))
+                    .accessibility_described_by_target(move || field_cx.and_then(|f| f.described_by.get()))
+                    .flex_row()
+                    .items_center()
+                    .justify_between()
+                    .gap(px(tokens::SPACE_2))
+                    .w_full()
+                    .h(move || px(picker_height(size.get())))
+                    .px(px(tokens::SPACE_3))
+                    .rounded(px(tokens::RADIUS))
+                    .border(px(tokens::BORDER))
+                    .border_l(move || {
+                        if invalid.get() {
+                            px(tokens::ACCENT_BAR)
+                        } else {
+                            px(tokens::BORDER)
+                        }
+                    })
+                    .border_color(move || {
+                        if invalid.get() {
+                            t.danger()
+                        } else if disabled.get() {
+                            t.border()
+                        } else if is_open() {
+                            t.accent()
+                        } else {
+                            t.control_border()
+                        }
+                    })
+                    .bg(move || {
+                        if disabled.get() {
+                            t.inset()
+                        } else if is_open() {
+                            t.surface()
+                        } else {
+                            t.background()
+                        }
+                    })
+                    .cursor(Cursor::Pointer)
+                    .on_press(move || set_open(true)),
+            )
+            .child(
+                text(move || {
+                    formatted.get().unwrap_or_else(|| {
+                        props
+                            .placeholder
+                            .get()
+                            .unwrap_or_else(|| SharedString::from("Choose a date"))
+                    })
+                })
+                .tabular_nums()
+                .flex_1()
+                .min_w(px(0.0))
+                .number_of_lines(1)
+                .font_family(tokens::font_body())
+                .text_size(px(tokens::TYPE_BODY))
+                .text_color(move || {
+                    if disabled.get() {
+                        t.disabled()
+                    } else if has_value() {
+                        t.foreground()
+                    } else {
+                        t.subtle()
+                    }
+                }),
+            )
+            .child(
+                icon(IconName::Calendar)
+                    .size(px(18.0))
+                    .text_color(move || {
+                        if disabled.get() {
+                            t.disabled()
+                        } else {
+                            t.foreground()
+                        }
+                    }),
+            ),
+        )
+        .child(when(is_open, move || {
+            clear_field_context();
+            overlay()
+                .absolute()
+                .inset_0()
+                .on_cancel(move || set_open(false))
+                .child(
+                    view()
+                        .w_full()
+                        .h_full()
+                        .flex_col()
+                        .bg(move || t.background())
+                        .child(
+                            view()
+                                .flex_1()
+                                .flex_col()
+                                .p(px(tokens::SPACE_6))
+                                .gap(px(tokens::SPACE_4))
+                                .child(
+                                    text(move || {
+                                        props
+                                            .label
+                                            .get()
+                                            .or_else(|| a11y_label())
+                                            .unwrap_or_else(|| SharedString::from("CHOOSE DATE"))
+                                    })
+                                    .uppercase()
+                                    .font_family(tokens::font_body())
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_size(px(tokens::TYPE_KICKER))
+                                    .text_color(move || t.subtle()),
+                                )
+                                .child(
+                                    text(move || {
+                                        let d = clamp_date(
+                                            draft_year.get(),
+                                            draft_month.get(),
+                                            draft_day.get(),
+                                        );
+                                        SharedString::from(d.format("%A, %b %-d, %Y").to_string())
+                                    })
+                                    .tabular_nums()
+                                    .font_family(tokens::font_display())
+                                    .font_weight(FontWeight::LIGHT)
+                                    .text_size(px(tokens::TYPE_TITLE))
+                                    .text_color(move || t.accent()),
+                                )
+                                .child(
+                                    view()
+                                        .flex_1()
+                                        .flex_row()
+                                        .items_center()
+                                        .justify_center()
+                                        .gap(px(tokens::SPACE_3))
+                                        .child(metro_loop_column(
+                                            t,
+                                            move || {
+                                                let idx = ((draft_month.get() as i32 - 2).rem_euclid(12)) as usize;
+                                                MONTHS_SHORT[idx].into()
+                                            },
+                                            move || {
+                                                let idx = ((draft_month.get() as i32 - 1).rem_euclid(12)) as usize;
+                                                MONTHS_SHORT[idx].into()
+                                            },
+                                            move || {
+                                                let idx = (draft_month.get() as i32).rem_euclid(12) as usize;
+                                                MONTHS_SHORT[idx].into()
+                                            },
+                                            move || step_month(-1),
+                                            move || step_month(1),
+                                            "month",
+                                        ))
+                                        .child(metro_loop_column(
+                                            t,
+                                            move || {
+                                                let max_d = days_in_month(draft_year.get(), draft_month.get()) as i32;
+                                                let prev = (draft_day.get() as i32 - 2).rem_euclid(max_d) + 1;
+                                                format!("{prev:02}").into()
+                                            },
+                                            move || format!("{:02}", draft_day.get()).into(),
+                                            move || {
+                                                let max_d = days_in_month(draft_year.get(), draft_month.get()) as i32;
+                                                let next = (draft_day.get() as i32).rem_euclid(max_d) + 1;
+                                                format!("{next:02}").into()
+                                            },
+                                            move || step_day(-1),
+                                            move || step_day(1),
+                                            "day",
+                                        ))
+                                        .child(metro_loop_column(
+                                            t,
+                                            move || {
+                                                let lo = min_year();
+                                                let hi = max_year().max(lo);
+                                                let span = hi - lo + 1;
+                                                let prev = lo + (draft_year.get() - lo - 1).rem_euclid(span);
+                                                prev.to_string().into()
+                                            },
+                                            move || draft_year.get().to_string().into(),
+                                            move || {
+                                                let lo = min_year();
+                                                let hi = max_year().max(lo);
+                                                let span = hi - lo + 1;
+                                                let next = lo + (draft_year.get() - lo + 1).rem_euclid(span);
+                                                next.to_string().into()
+                                            },
+                                            move || step_year(-1),
+                                            move || step_year(1),
+                                            "year",
+                                        )),
+                                ),
+                        )
+                        .child(
+                            view()
+                                .w_full()
+                                .h(px(tokens::APPBAR_H))
+                                .bg(move || t.chrome())
+                                .flex_row()
+                                .items_center()
+                                .justify_center()
+                                .gap(px(tokens::SPACE_6))
+                                .child(metro_appbar_circle_button(
+                                    t,
+                                    IconName::Check,
+                                    "Confirm",
+                                    confirm_pick,
+                                ))
+                                .child(metro_appbar_circle_button(
+                                    t,
+                                    IconName::Close,
+                                    "Cancel",
+                                    move || set_open(false),
+                                )),
+                        ),
+                )
+                .into_element()
+        }))
+}
+
+crate::wp_sizable!(DatePickerElement);
+
+// ===========================================================================
+// TimePicker (plus Rust alias TimeField)
+// ===========================================================================
+
+/// Props for [`TimePicker`] (`TimeField`).
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct TimePickerProps {
+    /// Controlled time value (accepts `chrono::NaiveTime` or `"HH:MM"`).
+    pub value: Prop<Option<TimeOfDay>>,
+    /// Initial time when uncontrolled (default `00:00`).
+    #[prop(default)]
+    pub default_value: Prop<TimeOfDay>,
+    /// Time precision (`minute` or `second`).
+    #[prop(default)]
+    pub precision: Prop<TimePrecision>,
+    /// Hour cycle (`h12` or `h23`; defaults to user locale).
+    pub hour_cycle: Prop<Option<HourCycle>>,
+    /// Earliest selectable time.
+    pub min: Prop<Option<TimeOfDay>>,
+    /// Latest selectable time.
+    pub max: Prop<Option<TimeOfDay>>,
+    /// Controlled open state of the Metro time picker overlay.
+    pub open: Prop<Option<bool>>,
+    /// Initial open state when uncontrolled.
+    #[prop(default)]
+    pub default_open: Prop<bool>,
+    /// Optional header label shown above trigger and in the picker overlay.
+    pub label: Prop<Option<SharedString>>,
+    /// Size tier (`sm`, `md`, `lg`).
+    #[prop(default)]
+    pub size: Prop<ControlSize>,
+    /// Disables opening the picker.
+    #[prop(default)]
+    pub disabled: Prop<bool>,
+    /// Draws the `3px` red WP validation error bar.
+    #[prop(default)]
+    pub invalid: Prop<bool>,
+    /// Accessible name read by screen readers.
+    pub accessibility_label: Prop<Option<SharedString>>,
+}
+
+/// Events emitted by [`TimePicker`] (`TimeField`).
+#[derive(Debug, Clone, PartialEq, Event)]
+pub enum TimePickerEvent {
+    /// Fired when the user confirms a time in the Metro picker.
+    #[args(value)]
+    Change(TimeOfDay),
+    /// Fired when the Metro time picker overlay opens or closes.
+    #[args(open)]
+    OpenChange(bool),
+}
+
+/// Windows Phone `TimePicker` (`TimeField`): trigger showing the formatted time
+/// and opening a looping Hour / Minute (/ Second) / AM-PM Metro overlay with
+/// bottom AppBar confirm/cancel buttons.
+#[component]
+pub fn TimePicker(props: TimePickerProps, cx: Scope<TimePickerEvent>) -> impl IntoElement {
+    let t = scoped_theme();
+    let field_cx = current_field();
+    let disabled = computed(move || {
+        props.disabled.get() || field_cx.is_some_and(|f| f.disabled.get())
+    });
+    let invalid = computed(move || props.invalid.get() || field_cx.is_some_and(|f| f.invalid.get()));
+
+    let state = Controllable::new(props.value, props.default_value.get_untracked());
+    let own_open = signal(props.default_open.get_untracked());
+    let is_open = move || props.open.get().unwrap_or_else(|| own_open.get());
+
+    let initial_t = state.get_untracked().0;
+    let draft_hour24 = signal(initial_t.hour());
+    let draft_minute = signal(initial_t.minute());
+    let draft_second = signal(initial_t.second());
+
+    let prev_open = signal(is_open());
+    effect(move || {
+        let cur_open = is_open();
+        if cur_open && !prev_open.get_untracked() {
+            let cur = state.get_untracked().0;
+            draft_hour24.set(cur.hour());
+            draft_minute.set(cur.minute());
+            draft_second.set(cur.second());
+        }
+        prev_open.set(cur_open);
+    });
+
+    let set_open = move |next: bool| {
+        if next && disabled.get_untracked() {
+            return;
+        }
+        if next {
+            let cur = state.get_untracked().0;
+            draft_hour24.set(cur.hour());
+            draft_minute.set(cur.minute());
+            draft_second.set(cur.second());
+        }
+        if props.open.get_untracked().is_none() {
+            own_open.set(next);
+        }
+        cx.emit(TimePickerEvent::OpenChange(next));
+    };
+
+    let clamp_time = move |h: u32, m: u32, s: u32| -> NaiveTime {
+        let mut nt = NaiveTime::from_hms_opt(h % 24, m % 60, s % 60).unwrap_or(NaiveTime::MIN);
+        nt = props.precision.get_untracked().truncate(nt);
+        if let Some(min_t) = props.min.get_untracked() {
+            nt = nt.max(min_t.0);
+        }
+        if let Some(max_t) = props.max.get_untracked() {
+            nt = nt.min(max_t.0);
+        }
+        nt
+    };
+
+    let confirm_pick = move || {
+        let nt = clamp_time(
+            draft_hour24.get_untracked(),
+            draft_minute.get_untracked(),
+            draft_second.get_untracked(),
+        );
+        let tod = TimeOfDay(nt);
+        state.set(tod);
+        cx.emit(TimePickerEvent::Change(tod));
+        set_open(false);
+    };
+
+    let cycle = move || effective_hour_cycle(props.hour_cycle.get());
+    let is_12h = move || cycle() == HourCycle::H12;
+    let show_sec = move || props.precision.get() == TimePrecision::Second;
+
+    let display_time = move |nt: NaiveTime| -> SharedString {
+        let fmt = props.precision.get().format(cycle());
+        SharedString::from(nt.format(fmt).to_string())
+    };
+
+    let step_hour = move |delta: i32| {
+        if is_12h() {
+            let h24 = draft_hour24.get_untracked();
+            let pm = h24 >= 12;
+            let h12 = (h24 % 12) as i32;
+            let next_h12 = (h12 + delta).rem_euclid(12) as u32;
+            draft_hour24.set(next_h12 + if pm { 12 } else { 0 });
+        } else {
+            let cur = draft_hour24.get_untracked() as i32;
+            draft_hour24.set((cur + delta).rem_euclid(24) as u32);
+        }
+    };
+
+    let step_minute = move |delta: i32| {
+        let cur = draft_minute.get_untracked() as i32;
+        draft_minute.set((cur + delta).rem_euclid(60) as u32);
+    };
+
+    let step_second = move |delta: i32| {
+        let cur = draft_second.get_untracked() as i32;
+        draft_second.set((cur + delta).rem_euclid(60) as u32);
+    };
+
+    let toggle_ampm = move || {
+        let h24 = draft_hour24.get_untracked();
+        draft_hour24.set(if h24 >= 12 { h24 - 12 } else { h24 + 12 });
+    };
+
+    let a11y_label = spoken_label(props.accessibility_label);
+    let size = props.size;
+
+    view()
+        .w_full()
+        .flex_col()
+        .gap(px(tokens::SPACE_1))
+        .child(when(
+            move || props.label.with(Option::is_some),
+            move || {
+                text(move || props.label.get().unwrap_or_default())
+                    .font_family(tokens::font_body())
+                    .text_size(px(tokens::TYPE_BODY))
+                    .text_color(move || {
+                        if disabled.get() {
+                            t.disabled()
+                        } else if invalid.get() {
+                            t.danger()
+                        } else {
+                            t.subtle()
+                        }
+                    })
+            },
+        ))
+        .child(
+            motion::transition_colors(
+                view()
+                    .role(AccessibilityRole::Button)
+                    .disabled(move || disabled.get())
+                    .optional_label(move || a11y_label().or_else(|| props.label.get()))
+                    .accessibility_described_by_target(move || field_cx.and_then(|f| f.described_by.get()))
+                    .flex_row()
+                    .items_center()
+                    .justify_between()
+                    .gap(px(tokens::SPACE_2))
+                    .w_full()
+                    .h(move || px(picker_height(size.get())))
+                    .px(px(tokens::SPACE_3))
+                    .rounded(px(tokens::RADIUS))
+                    .border(px(tokens::BORDER))
+                    .border_l(move || {
+                        if invalid.get() {
+                            px(tokens::ACCENT_BAR)
+                        } else {
+                            px(tokens::BORDER)
+                        }
+                    })
+                    .border_color(move || {
+                        if invalid.get() {
+                            t.danger()
+                        } else if disabled.get() {
+                            t.border()
+                        } else if is_open() {
+                            t.accent()
+                        } else {
+                            t.control_border()
+                        }
+                    })
+                    .bg(move || {
+                        if disabled.get() {
+                            t.inset()
+                        } else if is_open() {
+                            t.surface()
+                        } else {
+                            t.background()
+                        }
+                    })
+                    .cursor(Cursor::Pointer)
+                    .on_press(move || set_open(true)),
+            )
+            .child(
+                text(move || display_time(state.get().0))
+                    .tabular_nums()
+                    .flex_1()
+                    .min_w(px(0.0))
+                    .number_of_lines(1)
+                    .font_family(tokens::font_body())
+                    .text_size(px(tokens::TYPE_BODY))
+                    .text_color(move || {
+                        if disabled.get() {
+                            t.disabled()
+                        } else {
+                            t.foreground()
+                        }
+                    }),
+            )
+            .child(
+                icon(IconName::Clock)
+                    .size(px(18.0))
+                    .text_color(move || {
+                        if disabled.get() {
+                            t.disabled()
+                        } else {
+                            t.foreground()
+                        }
+                    }),
+            ),
+        )
+        .child(when(is_open, move || {
+            clear_field_context();
+            overlay()
+                .absolute()
+                .inset_0()
+                .on_cancel(move || set_open(false))
+                .child(
+                    view()
+                        .w_full()
+                        .h_full()
+                        .flex_col()
+                        .bg(move || t.background())
+                        .child(
+                            view()
+                                .flex_1()
+                                .flex_col()
+                                .p(px(tokens::SPACE_6))
+                                .gap(px(tokens::SPACE_4))
+                                .child(
+                                    text(move || {
+                                        props
+                                            .label
+                                            .get()
+                                            .or_else(|| a11y_label())
+                                            .unwrap_or_else(|| SharedString::from("CHOOSE TIME"))
+                                    })
+                                    .uppercase()
+                                    .font_family(tokens::font_body())
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_size(px(tokens::TYPE_KICKER))
+                                    .text_color(move || t.subtle()),
+                                )
+                                .child(
+                                    text(move || {
+                                        let nt = clamp_time(
+                                            draft_hour24.get(),
+                                            draft_minute.get(),
+                                            draft_second.get(),
+                                        );
+                                        display_time(nt)
+                                    })
+                                    .tabular_nums()
+                                    .font_family(tokens::font_display())
+                                    .font_weight(FontWeight::LIGHT)
+                                    .text_size(px(tokens::TYPE_TITLE))
+                                    .text_color(move || t.accent()),
+                                )
+                                .child(
+                                    view()
+                                        .flex_1()
+                                        .flex_row()
+                                        .items_center()
+                                        .justify_center()
+                                        .gap(px(tokens::SPACE_3))
+                                        .child(metro_loop_column(
+                                            t,
+                                            move || {
+                                                let h = draft_hour24.get() as i32;
+                                                if is_12h() {
+                                                    let p = ((h % 12 - 1).rem_euclid(12) + 11) % 12 + 1;
+                                                    format!("{p:02}").into()
+                                                } else {
+                                                    format!("{:02}", (h - 1).rem_euclid(24)).into()
+                                                }
+                                            },
+                                            move || {
+                                                let h = draft_hour24.get();
+                                                if is_12h() {
+                                                    let h12 = (h + 11) % 12 + 1;
+                                                    format!("{h12:02}").into()
+                                                } else {
+                                                    format!("{h:02}").into()
+                                                }
+                                            },
+                                            move || {
+                                                let h = draft_hour24.get() as i32;
+                                                if is_12h() {
+                                                    let n = ((h % 12 + 1).rem_euclid(12) + 11) % 12 + 1;
+                                                    format!("{n:02}").into()
+                                                } else {
+                                                    format!("{:02}", (h + 1).rem_euclid(24)).into()
+                                                }
+                                            },
+                                            move || step_hour(-1),
+                                            move || step_hour(1),
+                                            "hour",
+                                        ))
+                                        .child(metro_loop_column(
+                                            t,
+                                            move || {
+                                                let p = (draft_minute.get() as i32 - 1).rem_euclid(60);
+                                                format!("{p:02}").into()
+                                            },
+                                            move || format!("{:02}", draft_minute.get()).into(),
+                                            move || {
+                                                let n = (draft_minute.get() as i32 + 1).rem_euclid(60);
+                                                format!("{n:02}").into()
+                                            },
+                                            move || step_minute(-1),
+                                            move || step_minute(1),
+                                            "minute",
+                                        ))
+                                        .child(when(show_sec, move || {
+                                            metro_loop_column(
+                                                t,
+                                                move || {
+                                                    let p = (draft_second.get() as i32 - 1).rem_euclid(60);
+                                                    format!("{p:02}").into()
+                                                },
+                                                move || format!("{:02}", draft_second.get()).into(),
+                                                move || {
+                                                    let n = (draft_second.get() as i32 + 1).rem_euclid(60);
+                                                    format!("{n:02}").into()
+                                                },
+                                                move || step_second(-1),
+                                                move || step_second(1),
+                                                "second",
+                                            )
+                                        }))
+                                        .child(when(is_12h, move || {
+                                            let is_pm = move || draft_hour24.get() >= 12;
+                                            metro_loop_column(
+                                                t,
+                                                move || if is_pm() { "AM" } else { "PM" }.into(),
+                                                move || if is_pm() { "PM" } else { "AM" }.into(),
+                                                move || if is_pm() { "AM" } else { "PM" }.into(),
+                                                toggle_ampm,
+                                                toggle_ampm,
+                                                "period",
+                                            )
+                                        })),
+                                ),
+                        )
+                        .child(
+                            view()
+                                .w_full()
+                                .h(px(tokens::APPBAR_H))
+                                .bg(move || t.chrome())
+                                .flex_row()
+                                .items_center()
+                                .justify_center()
+                                .gap(px(tokens::SPACE_6))
+                                .child(metro_appbar_circle_button(
+                                    t,
+                                    IconName::Check,
+                                    "Confirm",
+                                    confirm_pick,
+                                ))
+                                .child(metro_appbar_circle_button(
+                                    t,
+                                    IconName::Close,
+                                    "Cancel",
+                                    move || set_open(false),
+                                )),
+                        ),
+                )
+                .into_element()
+        }))
+}
+
+/// Rust alias for [`TimePicker`] (`TimeField`).
+pub type TimeField = TimePicker;
+/// Rust alias for [`TimePickerElement`].
+pub type TimeFieldElement = TimePickerElement;
+
+/// Rust alias constructor for [`time_picker`] (`TimeField`).
+pub fn time_field() -> TimePickerElement {
+    time_picker()
+}
+
+crate::wp_sizable!(TimePickerElement);
+
+// ===========================================================================
+// TSX Registration
+// ===========================================================================
+
+/// Registers all picker components for TSX.
+pub(crate) fn register(registry: &mut Registry) {
+    registry
+        .register::<Select>()
+        .register::<NativeSelect>()
+        .register::<Calendar>()
+        .register::<DatePicker>()
+        .register::<TimePicker>();
+}

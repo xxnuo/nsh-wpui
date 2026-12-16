@@ -1,0 +1,4339 @@
+//! Windows Phone Live Tiles, data presentation, layout containers, and Metro
+//! messaging components:
+//! - [`Tile`] (aliased as [`LiveTile`]) & [`TileGrid`]
+//! - [`JumpList`] & [`JumpListGroup`] (WP `LongListSelector` with A–Z overlay)
+//! - [`ListItem`], [`Item*`], [`DescriptionList*`]
+//! - [`Table*`] & [`DataTable`]
+//! - [`Tree`], [`Accordion*`], [`Collapsible*`]
+//! - [`Carousel`] (aliased as [`FlipView`]), [`CarouselContent`], [`CarouselItem`], [`CarouselPrevious`], [`CarouselNext`]
+//! - [`ResizablePanelGroup`], [`ResizablePanel`], [`ResizableHandle`], [`ScrollArea`], [`Scrollbar`]
+//! - Chat/Messaging & Direction: [`MessageGroup`], [`Message*`], [`MessageScroller*`], [`Bubble*`], [`Attachment*`], [`Marker*`], [`DirectionProvider`].
+
+use std::{
+    collections::HashMap,
+    rc::Rc,
+    time::Duration,
+};
+
+use nsh_base::{
+    DataTableAlign, DataTableClasses, DataTableColumn, DataTablePress, DataTableRows,
+    DataTableSelection, DataTableSort, DataTableSortDirection, DataTableStyles, ScrollbarMode,
+    ScrollbarTarget, SelectValue, TreeEntry,
+    accordion as base_accordion, accordion_header as base_acc_header,
+    accordion_item as base_acc_item, accordion_panel as base_acc_panel,
+    accordion_trigger as base_acc_trigger,
+    text_view::PartStyle,
+};
+use nsh_core::{
+    AccessibilityState,
+    element::{
+        ImageSrc, JsHost, JsIn, JsKind, JsOwned, JsPrimitive, JsValue, PropError, StyleRefinement,
+        TsTypes,
+    },
+    geometry::Axis,
+    prelude::*,
+};
+
+use crate::{
+    foundation::{
+        icons::{IconName, icon},
+        motion::{
+            SlideDirection, loops_paused, play_motion, press_tilt, slide_in, tile_tilt,
+            timing_fast, transition_colors,
+        },
+        typography,
+    },
+    theme::{Theme, WpAccent, scoped_theme},
+    tokens,
+};
+
+// ============================================================================
+// Tile (LiveTile) & TileGrid
+// ============================================================================
+
+/// Footprint size of a Windows Phone [`Tile`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, PropEnum)]
+#[non_exhaustive]
+pub enum TileSize {
+    /// Small `1x1` square tile (`84x84pt`).
+    Small,
+    /// Medium `2x2` square tile (`176x176pt`).
+    #[default]
+    Medium,
+    /// Wide `4x2` panoramic tile (`360x176pt`).
+    Wide,
+}
+
+impl TileSize {
+    /// Width and height in points for this tile size.
+    pub const fn dimensions(self) -> (f32, f32) {
+        match self {
+            Self::Small => (84.0, 84.0),
+            Self::Medium => (176.0, 176.0),
+            Self::Wide => (360.0, 176.0),
+        }
+    }
+}
+
+/// Live animation / presentation mode of a Windows Phone [`Tile`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, PropEnum)]
+#[non_exhaustive]
+pub enum TileMode {
+    /// Static tile showing icon, optional count, and title.
+    #[default]
+    Static,
+    /// Two-sided tile flipping between front icon/title and `backTitle`/`backContent`.
+    Flip,
+    /// Vertical peek drawer sliding up `backTitle`/`backContent` over the front.
+    Peek,
+    /// Cycles periodically between front and back faces when `autoCycle` is enabled.
+    Cycle,
+    /// WP8 Iconic tile emphasizing centered icon + large `tabular_nums` count.
+    Iconic,
+}
+
+/// Props of [`Tile`] (and [`LiveTile`]).
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct TileProps {
+    /// Primary label shown at the bottom-left corner (hidden on `Small` `1x1` unless flipped).
+    pub title: Prop<Option<SharedString>>,
+    /// Tile footprint (`"small"` 1x1, `"medium"` 2x2, `"wide"` 4x2).
+    #[prop(default)]
+    pub size: Prop<TileSize>,
+    /// Live tile mode (`"static"`, `"flip"`, `"peek"`, `"cycle"`, `"iconic"`).
+    #[prop(default)]
+    pub mode: Prop<TileMode>,
+    /// Centered or leading Windows Phone icon.
+    pub icon: Prop<Option<IconName>>,
+    /// Optional numeric badge rendered with `tabular_nums`.
+    pub count: Prop<Option<u32>>,
+    /// Optional short subtitle shown below or beside the count.
+    pub subtitle: Prop<Option<SharedString>>,
+    /// Back-face header text for `Flip` / `Peek` / `Cycle` modes.
+    pub back_title: Prop<Option<SharedString>>,
+    /// Back-face body text for `Flip` / `Peek` / `Cycle` modes.
+    pub back_content: Prop<Option<SharedString>>,
+    /// Optional WP8 accent override for this tile (defaults to the active theme accent).
+    pub accent: Prop<Option<WpAccent>>,
+    /// Controlled back-face / flipped state.
+    pub flipped: Prop<Option<bool>>,
+    /// Initial flipped state when uncontrolled (default `false`).
+    #[prop(default)]
+    pub default_flipped: Prop<bool>,
+    /// Enables periodic front/back cycling for `Flip`/`Peek`/`Cycle` modes.
+    #[prop(default)]
+    pub auto_cycle: Prop<bool>,
+    /// Disables presses and tilt feedback when `true`.
+    #[prop(default)]
+    pub disabled: Prop<bool>,
+    /// Custom content overlaid inside the tile.
+    pub children: Prop<Children>,
+}
+
+/// Events emitted by [`Tile`] (and [`LiveTile`]).
+#[derive(Debug, Clone, PartialEq, Event)]
+pub enum TileEvent {
+    /// Tile was pressed.
+    Press,
+    /// Tile flipped between front and back faces.
+    #[args(flipped)]
+    FlipChange(bool),
+}
+
+/// Windows Phone Live Tile supporting `Small` (1x1), `Medium` (2x2), and `Wide` (4x2)
+/// sizes, `Flip`/`Peek`/`Cycle`/`Iconic` modes, `tabular_nums` count badge,
+/// accent override, and pointer-aware 2.5D [`tile_tilt`] feedback.
+#[component]
+pub fn Tile(props: TileProps, cx: Scope<TileEvent>) -> impl IntoElement {
+    let t = scoped_theme();
+    let own_flipped = signal(props.default_flipped.get_untracked());
+    let is_flipped = computed(move || props.flipped.get().unwrap_or_else(|| own_flipped.get()));
+    let norm = signal((0.0_f32, 0.0_f32));
+
+    let tick_gen = signal(0u64);
+    effect(move || {
+        let should_cycle = props.auto_cycle.get()
+            && matches!(props.mode.get(), TileMode::Flip | TileMode::Peek | TileMode::Cycle)
+            && !loops_paused()
+            && !reduce_motion();
+        if should_cycle {
+            let generation = tick_gen.with_untracked(|g| g.wrapping_add(1));
+            tick_gen.set(generation);
+            set_timeout(Duration::from_millis(3200), move || {
+                if tick_gen.try_get() == Some(generation) && props.flipped.get_untracked().is_none() {
+                    let next = !own_flipped.get_untracked();
+                    own_flipped.set(next);
+                    cx.emit(TileEvent::FlipChange(next));
+                }
+            });
+        }
+    });
+
+    let tile_bg = move || match props.accent.get() {
+        Some(a) => {
+            let h = Theme::dark(a).accent;
+            AdaptiveColor::new(h, h)
+        }
+        None => t.accent(),
+    };
+    let tile_fg = move || match props.accent.get() {
+        Some(a) => {
+            let h = Theme::dark(a).on_accent;
+            AdaptiveColor::new(h, h)
+        }
+        None => t.on_accent(),
+    };
+
+    let dims = move || props.size.get().dimensions();
+    let face_motion = motion();
+    effect(move || {
+        let flipped = is_flipped.get();
+        let mode = props.mode.get();
+        if mode == TileMode::Peek {
+            play_motion(
+                &face_motion,
+                slide_in(
+                    if flipped {
+                        SlideDirection::Bottom
+                    } else {
+                        SlideDirection::Top
+                    },
+                    48.0,
+                ),
+            );
+        } else if matches!(mode, TileMode::Flip | TileMode::Cycle) {
+            play_motion(&face_motion, slide_in(SlideDirection::Bottom, 16.0));
+        }
+    });
+
+    let front_face = view().size_full().child(dynamic(move || {
+        let sz = props.size.get();
+        let mode = props.mode.get();
+        if sz == TileSize::Small {
+            view()
+                .relative()
+                .size_full()
+                .p(px(tokens::SPACE_2))
+                .flex_col()
+                .items_center()
+                .justify_center()
+                .child(dynamic(move || {
+                    props.icon.get().map(|ic| {
+                        icon(ic)
+                            .size(px(30.0))
+                            .text_color(tile_fg)
+                            .into_element()
+                    })
+                }))
+                .child(dynamic(move || {
+                    props.count.get().map(|n| {
+                        typography::caption(text(n.to_string()))
+                            .font_weight(FontWeight::BOLD)
+                            .tabular_nums()
+                            .text_color(tile_fg)
+                            .into_element()
+                    })
+                }))
+                .into_element()
+        } else {
+            let ic_sz = if mode == TileMode::Iconic { 42.0 } else { 36.0 };
+            view()
+                .size_full()
+                .p(px(tokens::SPACE_3))
+                .flex_col()
+                .justify_between()
+                .child(
+                    view()
+                        .flex_row()
+                        .items_start()
+                        .justify_between()
+                        .child(dynamic(move || {
+                            props.icon.get().map(|ic| {
+                                icon(ic)
+                                    .size(px(ic_sz))
+                                    .text_color(tile_fg)
+                                    .into_element()
+                            })
+                        }))
+                        .child(dynamic(move || {
+                            props.count.get().map(|n| {
+                                typography::header(text(n.to_string()))
+                                    .text_size(px(32.0))
+                                    .line_height(px(34.0))
+                                    .tabular_nums()
+                                    .text_color(tile_fg)
+                                    .into_element()
+                            })
+                        })),
+                )
+                .child(
+                    view()
+                        .flex_col()
+                        .gap(px(2.0))
+                        .child(dynamic(move || {
+                            props.subtitle.get().map(|sub| {
+                                typography::caption(text(sub))
+                                    .opacity(0.85)
+                                    .text_color(tile_fg)
+                                    .number_of_lines(1)
+                                    .into_element()
+                            })
+                        }))
+                        .child(dynamic(move || {
+                            props.title.get().map(|lbl| {
+                                typography::body(text(lbl))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(tile_fg)
+                                    .number_of_lines(1)
+                                    .into_element()
+                            })
+                        })),
+                )
+                .into_element()
+        }
+    }));
+
+    let back_face = view()
+        .size_full()
+        .p(px(tokens::SPACE_3))
+        .flex_col()
+        .justify_between()
+        .child(
+            view()
+                .flex_col()
+                .gap(px(tokens::SPACE_1))
+                .child(dynamic(move || {
+                    props.back_title.get().map(|bt| {
+                        typography::body(text(bt))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(tile_fg)
+                            .number_of_lines(1)
+                            .into_element()
+                    })
+                }))
+                .child(dynamic(move || {
+                    props.back_content.get().map(|bc| {
+                        typography::caption(text(bc))
+                            .text_color(tile_fg)
+                            .opacity(0.9)
+                            .number_of_lines(3)
+                            .into_element()
+                    })
+                })),
+        )
+        .child(dynamic(move || {
+            props.title.get().map(|lbl| {
+                typography::caption(text(lbl))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(tile_fg)
+                    .number_of_lines(1)
+                    .into_element()
+            })
+        }));
+
+    view()
+        .role(AccessibilityRole::Button)
+        .focusable(move || !props.disabled.get())
+        .disabled(props.disabled)
+        .label(move || props.title.get().unwrap_or_default())
+        .cursor_pointer()
+        .relative()
+        .overflow_hidden()
+        .w(move || px(dims().0))
+        .h(move || px(dims().1))
+        .bg(tile_bg)
+        .text_color(tile_fg)
+        .on_mouse_move(move |ev: &MouseEvent| {
+            let (w, h) = dims();
+            let nx = ((ev.position.x.0 / w) * 2.0 - 1.0).clamp(-1.0, 1.0);
+            let ny = ((ev.position.y.0 / h) * 2.0 - 1.0).clamp(-1.0, 1.0);
+            norm.set((nx, ny));
+        })
+        .active(move |s| tile_tilt(s, move || norm.get(), move || props.disabled.get()))
+        .on_press(move || {
+            if props.disabled.get_untracked() {
+                return;
+            }
+            if matches!(
+                props.mode.get_untracked(),
+                TileMode::Flip | TileMode::Peek | TileMode::Cycle
+            ) {
+                let next = !is_flipped.get_untracked();
+                if props.flipped.get_untracked().is_none() {
+                    own_flipped.set(next);
+                }
+                cx.emit(TileEvent::FlipChange(next));
+            }
+            cx.emit(TileEvent::Press);
+        })
+        .child(
+            view()
+                .size_full()
+                .bind_motion(&face_motion)
+                .child(dynamic(move || {
+                    let show_back = is_flipped.get()
+                        && matches!(
+                            props.mode.get(),
+                            TileMode::Flip | TileMode::Peek | TileMode::Cycle
+                        )
+                        && (props.back_title.get().is_some() || props.back_content.get().is_some());
+                    if show_back {
+                        back_face.clone().into_element()
+                    } else {
+                        front_face.clone().into_element()
+                    }
+                })),
+        )
+        .child(props.children)
+}
+
+/// Rust alias for [`Tile`].
+pub type LiveTile = Tile;
+/// Rust alias for [`TileProps`].
+pub type LiveTileProps = TileProps;
+/// Rust alias for [`TileEvent`].
+pub type LiveTileEvent = TileEvent;
+/// Rust alias for [`TileElement`].
+pub type LiveTileElement = TileElement;
+
+/// Creates a [`LiveTile`] element (alias for [`tile`]).
+pub fn live_tile() -> LiveTileElement {
+    tile()
+}
+
+/// Props of [`TileGrid`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct TileGridProps {
+    /// Explicit column count; when omitted, switches responsively (`4` cols `<640px`, `6` cols `>=640px`).
+    pub columns: Prop<Option<u32>>,
+    /// Gap between tiles in points (default `8pt`).
+    #[prop(default = 8.0)]
+    pub gap: Prop<f32>,
+    /// [`Tile`] children arranged in the Windows Phone Start grid.
+    pub children: Prop<Children>,
+}
+
+/// Responsive 4/6-column Windows Phone Start Screen tile grid container.
+#[component]
+pub fn TileGrid(props: TileGridProps, _cx: Scope<NoEvent>) -> impl IntoElement {
+    let width = signal(420.0_f32);
+    let cols = computed(move || {
+        props
+            .columns
+            .get()
+            .unwrap_or_else(|| if width.get() >= 640.0 { 6 } else { 4 })
+            .max(1)
+    });
+    view()
+        .w_full()
+        .on_layout(move |b: &Bounds<Points>| width.set(b.size.width.0))
+        .flex_row()
+        .flex_wrap()
+        .max_w(move || px((cols.get() as f32) * 92.0))
+        .gap(move || px(props.gap.get()))
+        .child(props.children)
+}
+
+// ============================================================================
+// JumpList & JumpListGroup (WP LongListSelector)
+// ============================================================================
+
+#[derive(Clone, Copy)]
+struct JumpListContext {
+    keys: Signal<Vec<SharedString>>,
+    active: Memo<Option<SharedString>>,
+    overlay_open_prop: Prop<Option<bool>>,
+    own_open: Signal<bool>,
+    cx: Scope<JumpListEvent>,
+}
+
+impl JumpListContext {
+    fn open_overlay(self) {
+        if self.overlay_open_prop.get_untracked().is_none() {
+            self.own_open.set(true);
+        }
+        self.cx.emit(JumpListEvent::OverlayOpenChange(true));
+    }
+}
+
+/// Props of [`JumpList`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct JumpListProps {
+    /// Custom index keys shown in the 4-column JumpList overlay (defaults to `#` + `a..=z`).
+    pub alphabet: Prop<Option<Vec<SharedString>>>,
+    /// Controlled active group letter/key.
+    pub active_key: Prop<Option<SharedString>>,
+    /// Controlled open state of the 4-column A–Z JumpList overlay.
+    pub overlay_open: Prop<Option<bool>>,
+    /// [`JumpListGroup`] children.
+    pub children: Prop<Children>,
+}
+
+/// Events emitted by [`JumpList`].
+#[derive(Debug, Clone, PartialEq, Event)]
+pub enum JumpListEvent {
+    /// User picked a group key from the 4-column A–Z JumpList grid overlay.
+    #[args(key)]
+    Jump(SharedString),
+    /// JumpList overlay open state changed.
+    #[args(open)]
+    OverlayOpenChange(bool),
+}
+
+/// Windows Phone `LongListSelector`: grouped list with accent-bordered square
+/// letter headers; tapping any header opens the 4-column A–Z JumpList overlay.
+#[component]
+pub fn JumpList(props: JumpListProps, cx: Scope<JumpListEvent>) -> impl IntoElement {
+    let t = scoped_theme();
+    let keys = signal(Vec::<SharedString>::new());
+    let own_active = signal(None::<SharedString>);
+    let own_open = signal(false);
+
+    let active = computed(move || props.active_key.get().or_else(|| own_active.get()));
+    let is_open = computed(move || props.overlay_open.get().unwrap_or_else(|| own_open.get()));
+
+    let set_open = move |next: bool| {
+        if props.overlay_open.get_untracked().is_none() {
+            own_open.set(next);
+        }
+        cx.emit(JumpListEvent::OverlayOpenChange(next));
+    };
+
+    provide_context(JumpListContext {
+        keys,
+        active,
+        overlay_open_prop: props.overlay_open,
+        own_open,
+        cx,
+    });
+
+    let overlay_motion = motion();
+    effect(move || {
+        if is_open.get() {
+            play_motion(&overlay_motion, slide_in(SlideDirection::Bottom, 24.0));
+        }
+    });
+
+    let grid_overlay = when(
+        move || is_open.get(),
+        move || {
+            let available = keys.get();
+            let letters = props.alphabet.get().unwrap_or_else(|| {
+                let mut v: Vec<SharedString> = vec!["#".into()];
+                for ch in 'a'..='z' {
+                    v.push(ch.to_string().into());
+                }
+                v
+            });
+            view()
+                .absolute()
+                .inset_0()
+                .bg(move || t.scrim())
+                .p(px(tokens::SPACE_4))
+                .flex_col()
+                .justify_center()
+                .bind_motion(&overlay_motion)
+                .child(
+                    view()
+                        .w_full()
+                        .max_w(px(360.0))
+                        .self_center()
+                        .bg(move || t.background())
+                        .border_2()
+                        .border_color(move || t.control_border())
+                        .p(px(tokens::SPACE_4))
+                        .flex_col()
+                        .gap(px(tokens::SPACE_3))
+                        .child(
+                            view()
+                                .flex_row()
+                                .items_center()
+                                .justify_between()
+                                .child(
+                                    typography::kicker(text("jump to"))
+                                        .text_color(move || t.subtle()),
+                                )
+                                .child(
+                                    view()
+                                        .role(AccessibilityRole::Button)
+                                        .label("Close JumpList")
+                                        .focusable(true)
+                                        .cursor_pointer()
+                                        .size(px(32.0))
+                                        .flex_row()
+                                        .items_center()
+                                        .justify_center()
+                                        .on_press(move || set_open(false))
+                                        .child(
+                                            icon(IconName::Close)
+                                                .size(px(16.0))
+                                                .text_color(move || t.foreground()),
+                                        ),
+                                ),
+                        )
+                        .child(
+                            view()
+                                .grid()
+                                .grid_cols(4)
+                                .gap(px(tokens::SPACE_2))
+                                .children(
+                                    letters
+                                        .into_iter()
+                                        .map(move |letter| {
+                                            let enabled = available
+                                                .iter()
+                                                .any(|k| k.eq_ignore_ascii_case(&letter));
+                                            let k_sel = letter.clone();
+                                            let k_lbl = letter.clone();
+                                            view()
+                                                .role(AccessibilityRole::Button)
+                                                .focusable(enabled)
+                                                .disabled(!enabled)
+                                                .cursor_pointer()
+                                                .h(px(48.0))
+                                                .border_2()
+                                                .border_color(move || {
+                                                    if enabled {
+                                                        t.accent()
+                                                    } else {
+                                                        t.border()
+                                                    }
+                                                })
+                                                .bg(move || {
+                                                    if enabled {
+                                                        t.accent()
+                                                    } else {
+                                                        t.surface()
+                                                    }
+                                                })
+                                                .flex_row()
+                                                .items_center()
+                                                .justify_center()
+                                                .on_press(move || {
+                                                    if enabled {
+                                                        if props.active_key.get_untracked().is_none()
+                                                        {
+                                                            own_active.set(Some(k_sel.clone()));
+                                                        }
+                                                        set_open(false);
+                                                        cx.emit(JumpListEvent::Jump(k_sel.clone()));
+                                                    }
+                                                })
+                                                .child(
+                                                    typography::title(text(k_lbl)).text_color(
+                                                        move || {
+                                                            if enabled {
+                                                                t.on_accent()
+                                                            } else {
+                                                                t.dim()
+                                                            }
+                                                        },
+                                                    ),
+                                                )
+                                                .into_element()
+                                        })
+                                        .collect::<Vec<_>>(),
+                                ),
+                        ),
+                )
+        },
+    );
+
+    view()
+        .relative()
+        .w_full()
+        .flex_1()
+        .min_h(px(0.0))
+        .overflow_hidden()
+        .flex_col()
+        .child(
+            scroll()
+                .flex_1()
+                .min_h(px(0.0))
+                .overflow_hidden()
+                .scrollbar(false)
+                .child(
+                    view()
+                        .w_full()
+                        .flex_col()
+                        .gap(px(tokens::SPACE_4))
+                        .child(props.children),
+                ),
+        )
+        .child(grid_overlay)
+}
+
+/// Props of [`JumpListGroup`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct JumpListGroupProps {
+    /// Short letter or symbol rendered inside the accent-bordered square box.
+    pub letter: Prop<SharedString>,
+    /// Optional descriptive group title beside the letter square.
+    pub title: Prop<Option<SharedString>>,
+    /// Items belonging to this JumpList group.
+    pub children: Prop<Children>,
+}
+
+/// Grouped section inside [`JumpList`] whose accent-bordered square header opens
+/// the A–Z JumpList overlay when tapped.
+#[component]
+pub fn JumpListGroup(props: JumpListGroupProps, _cx: Scope<NoEvent>) -> impl IntoElement {
+    let t = scoped_theme();
+    let ctx = use_context::<JumpListContext>();
+    let key = props.letter.get_untracked();
+    if let Some(c) = ctx {
+        let reg = key.clone();
+        c.keys.update(|list| {
+            if !list.iter().any(|k| k.eq_ignore_ascii_case(&reg)) {
+                list.push(reg);
+            }
+        });
+        let rm_keys = c.keys;
+        let rm = key.clone();
+        cleanup(move || {
+            if let Some(mut list) = untracked(|| rm_keys.try_get()) {
+                list.retain(|k| k != &rm);
+                rm_keys.try_set(list);
+            }
+        });
+    }
+
+    let is_active = computed(move || {
+        ctx.is_some_and(|c| {
+            c.active
+                .get()
+                .is_some_and(|a| a.eq_ignore_ascii_case(&key))
+        })
+    });
+
+    view()
+        .w_full()
+        .flex_col()
+        .gap(px(tokens::SPACE_2))
+        .child(
+            view()
+                .flex_row()
+                .items_center()
+                .gap(px(tokens::SPACE_3))
+                .child(
+                    view()
+                        .role(AccessibilityRole::Button)
+                        .label(move || format!("Jump group {}", props.letter.get()))
+                        .focusable(true)
+                        .cursor_pointer()
+                        .size(px(44.0))
+                        .border_2()
+                        .border_color(move || t.accent())
+                        .bg(move || {
+                            if is_active.get() {
+                                t.accent()
+                            } else {
+                                AdaptiveColor::TRANSPARENT
+                            }
+                        })
+                        .active(|s| press_tilt(s, || false))
+                        .flex_row()
+                        .items_center()
+                        .justify_center()
+                        .on_press(move || {
+                            if let Some(c) = ctx {
+                                c.open_overlay();
+                            }
+                        })
+                        .child(
+                            typography::title(text(move || props.letter.get().to_lowercase()))
+                                .text_color(move || {
+                                    if is_active.get() {
+                                        t.on_accent()
+                                    } else {
+                                        t.accent()
+                                    }
+                                }),
+                        ),
+                )
+                .child(dynamic(move || {
+                    props.title.get().map(|lbl| {
+                        typography::subtitle(text(lbl))
+                            .text_color(move || t.subtle())
+                            .into_element()
+                    })
+                })),
+        )
+        .child(view().flex_col().gap(px(tokens::SPACE_1)).child(props.children))
+}
+
+// ============================================================================
+// ListItem, Item*, DescriptionList*
+// ============================================================================
+
+/// Props of [`ListItem`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct ListItemProps {
+    /// Primary WP `24pt` Light title (`PhoneTextExtraLargeStyle`).
+    pub title: Prop<Option<SharedString>>,
+    /// Secondary subtle subtitle line below the title.
+    pub subtitle: Prop<Option<SharedString>>,
+    /// Optional leading Windows Phone icon.
+    pub icon: Prop<Option<IconName>>,
+    /// Optional trailing metadata string.
+    pub meta: Prop<Option<SharedString>>,
+    /// Marks the row as selected with accent text/bar.
+    #[prop(default)]
+    pub selected: Prop<bool>,
+    /// Disables presses and dims text when `true`.
+    #[prop(default)]
+    pub disabled: Prop<bool>,
+    /// Accessible label overriding `title`.
+    pub accessibility_label: Prop<Option<SharedString>>,
+    /// Custom content appended after the text column.
+    pub children: Prop<Children>,
+}
+
+/// Events emitted by [`ListItem`].
+#[derive(Debug, Clone, PartialEq, Event)]
+pub enum ListItemEvent {
+    /// Row was pressed.
+    Press,
+}
+
+/// Windows Phone primary `24pt` Light + subtle subtitle list row with [`press_tilt`] feedback.
+#[component]
+pub fn ListItem(props: ListItemProps, cx: Scope<ListItemEvent>) -> impl IntoElement {
+    let t = scoped_theme();
+    let is_disabled = move || props.disabled.get();
+    let is_selected = move || props.selected.get();
+    transition_colors(
+        view()
+            .role(AccessibilityRole::Button)
+            .focusable(move || !is_disabled())
+            .disabled(is_disabled)
+            .label(move || {
+                props
+                    .accessibility_label
+                    .get()
+                    .or_else(|| props.title.get())
+                    .unwrap_or_default()
+            })
+            .cursor_pointer()
+            .w_full()
+            .min_h(px(tokens::TOUCH_TARGET))
+            .py(px(tokens::SPACE_2))
+            .px(px(tokens::SPACE_2))
+            .flex_row()
+            .items_center()
+            .gap(px(tokens::SPACE_3))
+            .bg(move || {
+                if is_selected() {
+                    t.accent().opacity(0.22)
+                } else {
+                    AdaptiveColor::TRANSPARENT
+                }
+            })
+            .hover(|s| s.bg(move || t.foreground().opacity(0.08)))
+            .active(move |s| press_tilt(s, is_disabled))
+            .focus_visible(|s| {
+                s.outline(px(tokens::BORDER))
+                    .outline_color(move || t.accent())
+            })
+            .on_press(move || {
+                if !is_disabled() {
+                    cx.emit(ListItemEvent::Press);
+                }
+            }),
+    )
+    .child(dynamic(move || {
+        props.icon.get().map(|ic| {
+            icon(ic)
+                .size(px(22.0))
+                .text_color(move || {
+                    if is_disabled() {
+                        t.disabled()
+                    } else if is_selected() {
+                        t.accent()
+                    } else {
+                        t.foreground()
+                    }
+                })
+                .into_element()
+        })
+    }))
+    .child(
+        view()
+            .flex_1()
+            .min_w(px(0.0))
+            .flex_col()
+            .gap(px(2.0))
+            .child(dynamic(move || {
+                props.title.get().map(|title| {
+                    typography::title(text(title))
+                        .number_of_lines(1)
+                        .text_color(move || {
+                            if is_disabled() {
+                                t.disabled()
+                            } else if is_selected() {
+                                t.accent()
+                            } else {
+                                t.foreground()
+                            }
+                        })
+                        .into_element()
+                })
+            }))
+            .child(dynamic(move || {
+                props.subtitle.get().map(|sub| {
+                    typography::body(text(sub))
+                        .number_of_lines(1)
+                        .text_color(move || {
+                            if is_disabled() {
+                                t.disabled()
+                            } else {
+                                t.subtle()
+                            }
+                        })
+                        .into_element()
+                })
+            })),
+    )
+    .child(dynamic(move || {
+        props.meta.get().map(|m| {
+            typography::caption(text(m))
+                .tabular_nums()
+                .text_color(move || t.subtle())
+                .into_element()
+        })
+    }))
+    .child(props.children)
+}
+
+/// Visual surface variant of [`Item`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PropEnum)]
+#[non_exhaustive]
+pub enum ItemVariant {
+    /// Transparent surface.
+    #[default]
+    Default,
+    /// `2px` Metro outline border.
+    Outline,
+    /// Flat `surface` background fill.
+    Muted,
+}
+
+/// Padding density tier of [`Item`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PropEnum)]
+#[non_exhaustive]
+pub enum ItemSize {
+    /// Standard comfortable spacing (`16pt`).
+    #[default]
+    Default,
+    /// Compact spacing (`12pt`).
+    Sm,
+}
+
+/// Media box style of [`ItemMedia`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PropEnum)]
+#[non_exhaustive]
+pub enum ItemMediaVariant {
+    /// Plain media slot.
+    #[default]
+    Default,
+    /// `36x36pt` icon tile on `surface` with `1px` border.
+    Icon,
+    /// `44x44pt` square cropped image thumbnail.
+    Image,
+}
+
+/// Props of [`Item`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct ItemProps {
+    /// Surface variant (`"default"`, `"outline"`, `"muted"`).
+    #[prop(default)]
+    pub variant: Prop<ItemVariant>,
+    /// Spacing tier (`"default"`, `"sm"`).
+    #[prop(default)]
+    pub size: Prop<ItemSize>,
+    /// Optional navigation href making the item an interactive Metro link row.
+    pub href: Prop<Option<SharedString>>,
+    /// [`ItemMedia`], [`ItemContent`], [`ItemActions`], [`ItemHeader`], [`ItemFooter`] children.
+    pub children: Prop<Children>,
+}
+
+/// Events emitted by [`Item`].
+#[derive(Debug, Clone, PartialEq, Event)]
+pub enum ItemEvent {
+    /// Link item was pressed.
+    Press,
+}
+
+/// Composable sharp `0px` Metro item row.
+#[component]
+pub fn Item(props: ItemProps, cx: Scope<ItemEvent>) -> impl IntoElement {
+    let t = scoped_theme();
+    let style_item = move |v: View| {
+        v.w_full()
+            .flex_row()
+            .flex_wrap()
+            .items_center()
+            .gap(move || {
+                if props.size.get() == ItemSize::Sm {
+                    px(tokens::SPACE_2)
+                } else {
+                    px(tokens::SPACE_3)
+                }
+            })
+            .p(move || {
+                if props.size.get() == ItemSize::Sm {
+                    px(tokens::SPACE_2)
+                } else {
+                    px(tokens::SPACE_3)
+                }
+            })
+            .bg(move || match props.variant.get() {
+                ItemVariant::Muted => t.surface(),
+                _ => AdaptiveColor::TRANSPARENT,
+            })
+            .style_when(
+                move || props.variant.get() == ItemVariant::Outline,
+                move |s| s.border_2().border_color(move || t.control_border()),
+            )
+            .text_color(move || t.foreground())
+    };
+
+    match props.href.get_untracked() {
+        Some(_) => nsh_base::link()
+            .href(props.href)
+            .w_full()
+            .flex_row()
+            .flex_wrap()
+            .items_center()
+            .gap(px(tokens::SPACE_3))
+            .p(px(tokens::SPACE_3))
+            .cursor_pointer()
+            .hover(|s| s.bg(move || t.foreground().opacity(0.08)))
+            .active(|s| press_tilt(s, || false))
+            .on_press(move || cx.emit(ItemEvent::Press))
+            .child(props.children)
+            .into_element(),
+        None => style_item(view()).child(props.children).into_element(),
+    }
+}
+
+/// Props of structural item parts ([`ItemGroup`], [`ItemContent`], [`ItemActions`], [`ItemHeader`], [`ItemFooter`]).
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct ItemPartProps {
+    /// Child elements.
+    pub children: Prop<Children>,
+}
+
+/// Vertical list container for [`Item`] entries.
+#[component]
+pub fn ItemGroup(props: ItemPartProps, _cx: Scope<NoEvent>) -> impl IntoElement {
+    view()
+        .role(AccessibilityRole::List)
+        .w_full()
+        .flex_col()
+        .child(props.children)
+}
+
+/// Props of [`ItemSeparator`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct ItemSeparatorProps {}
+
+/// Sharp `1px` hairline divider between [`Item`] rows inside an [`ItemGroup`].
+#[component]
+pub fn ItemSeparator(_props: ItemSeparatorProps, _cx: Scope<NoEvent>) -> impl IntoElement {
+    let t = scoped_theme();
+    view()
+        .accessibility_elements_hidden(true)
+        .w_full()
+        .h(px(tokens::HAIRLINE))
+        .bg(move || t.border())
+}
+
+/// Props of [`ItemMedia`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct ItemMediaProps {
+    /// Media style (`"default"`, `"icon"`, `"image"`).
+    #[prop(default)]
+    pub variant: Prop<ItemMediaVariant>,
+    /// Optional Windows Phone icon.
+    pub icon: Prop<Option<IconName>>,
+    /// Optional image source.
+    pub src: Prop<Option<ImageSrc>>,
+    /// Custom media children.
+    pub children: Prop<Children>,
+}
+
+/// Leading icon, thumbnail, or avatar slot inside [`Item`].
+#[component]
+pub fn ItemMedia(props: ItemMediaProps, _cx: Scope<NoEvent>) -> impl IntoElement {
+    let t = scoped_theme();
+    view()
+        .flex_shrink_0()
+        .flex_row()
+        .items_center()
+        .justify_center()
+        .style_with(move |s| match props.variant.get() {
+            ItemMediaVariant::Default => s,
+            ItemMediaVariant::Icon => s
+                .size(px(36.0))
+                .bg(move || t.surface())
+                .border_1()
+                .border_color(move || t.border()),
+            ItemMediaVariant::Image => s.size(px(44.0)).overflow_hidden(),
+        })
+        .child(dynamic(move || {
+            props.icon.get().map(|ic| {
+                icon(ic)
+                    .size(px(18.0))
+                    .text_color(move || t.foreground())
+                    .into_element()
+            })
+        }))
+        .child(dynamic(move || {
+            props
+                .src
+                .get()
+                .map(|src| image(src).size_full().into_element())
+        }))
+        .child(props.children)
+}
+
+/// Main title/description column inside [`Item`].
+#[component]
+pub fn ItemContent(props: ItemPartProps, _cx: Scope<NoEvent>) -> impl IntoElement {
+    view()
+        .flex_1()
+        .min_w(px(0.0))
+        .flex_col()
+        .gap(px(2.0))
+        .child(props.children)
+}
+
+/// Props of [`ItemTitle`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct ItemTitleProps {
+    /// Title text.
+    pub title: Prop<Option<SharedString>>,
+    /// Additional inline badges or content.
+    pub children: Prop<Children>,
+}
+
+/// Primary title row inside [`ItemContent`].
+#[component]
+pub fn ItemTitle(props: ItemTitleProps, _cx: Scope<NoEvent>) -> impl IntoElement {
+    let t = scoped_theme();
+    view()
+        .flex_row()
+        .items_center()
+        .gap(px(tokens::SPACE_2))
+        .child(dynamic(move || {
+            props.title.get().map(|lbl| {
+                typography::body(text(lbl))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(move || t.foreground())
+                    .into_element()
+            })
+        }))
+        .child(props.children)
+}
+
+/// Props of [`ItemDescription`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct ItemDescriptionProps {
+    /// Secondary description text.
+    pub description: Prop<Option<SharedString>>,
+    /// Custom description content.
+    pub children: Prop<Children>,
+}
+
+/// Secondary subtle description inside [`ItemContent`].
+#[component]
+pub fn ItemDescription(props: ItemDescriptionProps, _cx: Scope<NoEvent>) -> impl IntoElement {
+    let t = scoped_theme();
+    typography::caption(text(move || props.description.get().unwrap_or_default()))
+        .text_color(move || t.subtle())
+        .number_of_lines(2)
+        .child(props.children)
+}
+
+/// Trailing action container inside [`Item`].
+#[component]
+pub fn ItemActions(props: ItemPartProps, _cx: Scope<NoEvent>) -> impl IntoElement {
+    view()
+        .flex_row()
+        .items_center()
+        .gap(px(tokens::SPACE_2))
+        .child(props.children)
+}
+
+/// Full-width header row inside [`Item`].
+#[component]
+pub fn ItemHeader(props: ItemPartProps, _cx: Scope<NoEvent>) -> impl IntoElement {
+    view()
+        .w_full()
+        .flex_row()
+        .items_center()
+        .justify_between()
+        .gap(px(tokens::SPACE_2))
+        .child(props.children)
+}
+
+/// Full-width footer row inside [`Item`].
+#[component]
+pub fn ItemFooter(props: ItemPartProps, _cx: Scope<NoEvent>) -> impl IntoElement {
+    view()
+        .w_full()
+        .flex_row()
+        .items_center()
+        .justify_between()
+        .gap(px(tokens::SPACE_2))
+        .child(props.children)
+}
+
+#[derive(Clone, Copy)]
+struct DescriptionListContext {
+    orientation: Prop<Axis>,
+}
+
+/// Props of [`DescriptionList`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct DescriptionListProps {
+    /// Term beside details (`"horizontal"`, default) or stacked (`"vertical"`).
+    #[prop(default = Axis::Horizontal)]
+    pub orientation: Prop<Axis>,
+    /// Number of columns (default `1`).
+    #[prop(default = 1)]
+    pub columns: Prop<u32>,
+    /// [`DescriptionItem`], [`DescriptionTerm`], and [`DescriptionDetails`] children.
+    pub children: Prop<Children>,
+}
+
+/// Metro read-only definition list displaying term/details pairs in 1 or more columns.
+#[component]
+pub fn DescriptionList(props: DescriptionListProps, _cx: Scope<NoEvent>) -> impl IntoElement {
+    let t = scoped_theme();
+    provide_context(DescriptionListContext {
+        orientation: props.orientation,
+    });
+    view()
+        .role(AccessibilityRole::Group)
+        .w_full()
+        .grid()
+        .grid_template_columns(move || {
+            let n = props.columns.get().max(1) as usize;
+            SharedString::from(vec!["minmax(0, 1fr)"; n].join(" "))
+        })
+        .gap_x(px(tokens::SPACE_6))
+        .gap_y(px(tokens::SPACE_3))
+        .text_color(move || t.foreground())
+        .child(props.children)
+}
+
+/// Props of [`DescriptionItem`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct DescriptionItemProps {
+    /// [`DescriptionTerm`] and [`DescriptionDetails`] pair.
+    pub children: Prop<Children>,
+}
+
+/// Single term + details row inside [`DescriptionList`].
+#[component]
+pub fn DescriptionItem(props: DescriptionItemProps, _cx: Scope<NoEvent>) -> impl IntoElement {
+    let ctx = use_context::<DescriptionListContext>();
+    let vertical = move || ctx.is_some_and(|c| c.orientation.get() == Axis::Vertical);
+    view()
+        .min_w(px(0.0))
+        .style_with(move |s| {
+            if vertical() {
+                s.flex_col().gap(px(tokens::SPACE_1))
+            } else {
+                s.flex_row().items_baseline().gap(px(tokens::SPACE_4))
+            }
+        })
+        .child(props.children)
+}
+
+/// Props of [`DescriptionTerm`] and [`DescriptionDetails`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct DescriptionPartProps {
+    /// Term or details content.
+    pub children: Prop<Children>,
+}
+
+/// Term label inside [`DescriptionList`] / [`DescriptionItem`].
+#[component]
+pub fn DescriptionTerm(props: DescriptionPartProps, _cx: Scope<NoEvent>) -> impl IntoElement {
+    let t = scoped_theme();
+    let ctx = use_context::<DescriptionListContext>();
+    let vertical = move || ctx.is_some_and(|c| c.orientation.get() == Axis::Vertical);
+    view()
+        .style_when(
+            move || !vertical(),
+            |s| s.w(px(140.0)).flex_shrink_0(),
+        )
+        .children_each(props.children, move |child, _| {
+            typography::caption(text("")).text_color(move || t.subtle()).pipe(|lbl| {
+                typography::label_or_as_is(child, || lbl)
+            })
+        })
+}
+
+/// Value details inside [`DescriptionList`] / [`DescriptionItem`].
+#[component]
+pub fn DescriptionDetails(props: DescriptionPartProps, _cx: Scope<NoEvent>) -> impl IntoElement {
+    let t = scoped_theme();
+    view()
+        .flex_1()
+        .min_w(px(0.0))
+        .children_each(props.children, move |child, _| {
+            typography::body(text("")).text_color(move || t.foreground()).pipe(|lbl| {
+                typography::label_or_as_is(child, || lbl)
+            })
+        })
+}
+
+trait PipeExt: Sized {
+    fn pipe<R>(self, f: impl FnOnce(Self) -> R) -> R {
+        f(self)
+    }
+}
+impl<T> PipeExt for T {}
+
+// ============================================================================
+// Table* & DataTable
+// ============================================================================
+
+#[derive(Clone, Copy)]
+struct TableHeaderContext(bool);
+
+/// Props of [`Table`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct TableProps {
+    /// Accessible table label.
+    pub accessibility_label: Prop<Option<SharedString>>,
+    /// [`TableHeader`], [`TableBody`], [`TableFooter`], [`TableCaption`] children.
+    pub children: Prop<Children>,
+}
+
+/// Borderless sharp Metro static table with hairline row dividers.
+#[component]
+pub fn Table(props: TableProps, _cx: Scope<NoEvent>) -> impl IntoElement {
+    let t = scoped_theme();
+    view()
+        .role(AccessibilityRole::Table)
+        .optional_label(props.accessibility_label)
+        .w_full()
+        .flex_col()
+        .bg(move || t.background())
+        .text_color(move || t.foreground())
+        .child(props.children)
+}
+
+/// Props of [`TableHeader`], [`TableBody`], [`TableFooter`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct TableGroupProps {
+    /// [`TableRow`] children.
+    pub children: Prop<Children>,
+}
+
+/// Header row group of a [`Table`].
+#[component]
+pub fn TableHeader(props: TableGroupProps, _cx: Scope<NoEvent>) -> impl IntoElement {
+    let t = scoped_theme();
+    provide_context(TableHeaderContext(true));
+    view()
+        .role(AccessibilityRole::RowGroup)
+        .w_full()
+        .border_b(px(tokens::BORDER))
+        .border_color(move || t.control_border())
+        .child(props.children)
+}
+
+/// Body row group of a [`Table`].
+#[component]
+pub fn TableBody(props: TableGroupProps, _cx: Scope<NoEvent>) -> impl IntoElement {
+    provide_context(TableHeaderContext(false));
+    view()
+        .role(AccessibilityRole::RowGroup)
+        .w_full()
+        .flex_col()
+        .child(props.children)
+}
+
+/// Summary footer row group of a [`Table`].
+#[component]
+pub fn TableFooter(props: TableGroupProps, _cx: Scope<NoEvent>) -> impl IntoElement {
+    let t = scoped_theme();
+    provide_context(TableHeaderContext(false));
+    view()
+        .role(AccessibilityRole::RowGroup)
+        .w_full()
+        .bg(move || t.surface())
+        .border_t(px(tokens::BORDER))
+        .border_color(move || t.control_border())
+        .child(props.children)
+}
+
+/// Props of [`TableRow`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct TableRowProps {
+    /// Highlights the row as selected.
+    #[prop(default)]
+    pub selected: Prop<bool>,
+    /// Accessible row label.
+    pub accessibility_label: Prop<Option<SharedString>>,
+    /// [`TableHead`] or [`TableCell`] children.
+    pub children: Prop<Children>,
+}
+
+/// Events emitted by [`TableRow`].
+#[derive(Debug, Clone, PartialEq, Event)]
+pub enum TableRowEvent {
+    /// Body row was pressed.
+    Press,
+}
+
+/// Header or interactive body row inside [`Table`].
+#[component]
+pub fn TableRow(props: TableRowProps, cx: Scope<TableRowEvent>) -> impl IntoElement {
+    let t = scoped_theme();
+    let in_header = use_context::<TableHeaderContext>().is_some_and(|c| c.0);
+    if in_header {
+        view()
+            .role(AccessibilityRole::Row)
+            .optional_label(props.accessibility_label)
+            .w_full()
+            .min_h(px(36.0))
+            .flex_row()
+            .items_center()
+            .child(props.children)
+            .into_element()
+    } else {
+        transition_colors(
+            view()
+                .role(AccessibilityRole::Row)
+                .focusable(true)
+                .optional_label(props.accessibility_label)
+                .cursor_pointer()
+                .w_full()
+                .min_h(px(40.0))
+                .flex_row()
+                .items_center()
+                .border_b_1()
+                .border_color(move || t.border())
+                .bg(move || {
+                    if props.selected.get() {
+                        t.accent().opacity(0.22)
+                    } else {
+                        AdaptiveColor::TRANSPARENT
+                    }
+                })
+                .hover(|s| s.bg(move || t.foreground().opacity(0.08)))
+                .active(|s| press_tilt(s, || false))
+                .on_press(move || cx.emit(TableRowEvent::Press)),
+        )
+        .child(props.children)
+        .into_element()
+    }
+}
+
+/// Props of [`TableHead`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct TableHeadProps {
+    /// Column title text.
+    pub title: Prop<Option<SharedString>>,
+    /// Fixed column width in points (shares row evenly when omitted).
+    pub width: Prop<Option<f32>>,
+    /// Right-aligns header text for numeric columns.
+    #[prop(default)]
+    pub numeric: Prop<bool>,
+    /// Custom header content.
+    pub children: Prop<Children>,
+}
+
+/// Column header cell inside [`TableHeader`].
+#[component]
+pub fn TableHead(props: TableHeadProps, _cx: Scope<NoEvent>) -> impl IntoElement {
+    let t = scoped_theme();
+    view()
+        .role(AccessibilityRole::ColumnHeader)
+        .px(px(tokens::SPACE_2))
+        .py(px(tokens::SPACE_2))
+        .style_with(move |s| {
+            let s = match props.width.get() {
+                Some(w) => s.w(px(w)).flex_none(),
+                None => s.flex_1().min_w(px(0.0)),
+            };
+            if props.numeric.get() {
+                s.items_end()
+            } else {
+                s.items_start()
+            }
+        })
+        .child(dynamic(move || {
+            props.title.get().map(|lbl| {
+                typography::kicker(text(lbl))
+                    .text_color(move || t.subtle())
+                    .number_of_lines(1)
+                    .into_element()
+            })
+        }))
+        .child(props.children)
+}
+
+/// Props of [`TableCell`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct TableCellProps {
+    /// Cell text value.
+    pub text: Prop<Option<SharedString>>,
+    /// Fixed column width matching [`TableHead::width`].
+    pub width: Prop<Option<f32>>,
+    /// Right-aligns cell with `tabular_nums` monospace font.
+    #[prop(default)]
+    pub numeric: Prop<bool>,
+    /// Custom cell content.
+    pub children: Prop<Children>,
+}
+
+/// Data cell inside a [`TableRow`].
+#[component]
+pub fn TableCell(props: TableCellProps, _cx: Scope<NoEvent>) -> impl IntoElement {
+    let t = scoped_theme();
+    view()
+        .role(AccessibilityRole::Cell)
+        .px(px(tokens::SPACE_2))
+        .py(px(tokens::SPACE_2))
+        .style_with(move |s| {
+            let s = match props.width.get() {
+                Some(w) => s.w(px(w)).flex_none(),
+                None => s.flex_1().min_w(px(0.0)),
+            };
+            if props.numeric.get() {
+                s.items_end()
+            } else {
+                s.items_start()
+            }
+        })
+        .child(dynamic(move || {
+            props.text.get().map(|val| {
+                let lbl = typography::body(text(val))
+                    .number_of_lines(1)
+                    .text_color(move || t.foreground());
+                if props.numeric.get() {
+                    lbl.font_family(tokens::font_mono())
+                        .tabular_nums()
+                        .into_element()
+                } else {
+                    lbl.into_element()
+                }
+            })
+        }))
+        .child(props.children)
+}
+
+/// Props of [`TableCaption`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct TableCaptionProps {
+    /// Caption text displayed below or above the table.
+    pub text: Prop<Option<SharedString>>,
+    /// Custom caption children.
+    pub children: Prop<Children>,
+}
+
+/// Caption describing a [`Table`].
+#[component]
+pub fn TableCaption(props: TableCaptionProps, _cx: Scope<NoEvent>) -> impl IntoElement {
+    let t = scoped_theme();
+    typography::caption(text(move || props.text.get().unwrap_or_default()))
+        .py(px(tokens::SPACE_2))
+        .text_color(move || t.subtle())
+        .child(props.children)
+}
+
+// ---- DataTable -------------------------------------------------------------
+
+/// Column definition for [`DataTable`].
+#[derive(Debug, Clone, Default, PartialEq, JsObject)]
+#[non_exhaustive]
+pub struct TableColumn {
+    /// Field key matching [`DataRow`] cells.
+    pub key: SharedString,
+    /// Display title in the header strip.
+    pub title: SharedString,
+    /// Optional fixed width in points.
+    pub width: Option<f32>,
+    /// Right-aligned `tabular_nums` numeric column.
+    #[prop(default)]
+    pub numeric: bool,
+    /// Enables column sorting header button.
+    #[prop(default)]
+    pub sortable: bool,
+}
+
+impl TableColumn {
+    /// Creates a new column for `key` with heading `title`.
+    pub fn new(key: impl Into<SharedString>, title: impl Into<SharedString>) -> Self {
+        Self {
+            key: key.into(),
+            title: title.into(),
+            ..Self::default()
+        }
+    }
+
+    /// Sets a fixed width in points.
+    pub fn width(mut self, width: f32) -> Self {
+        self.width = Some(width);
+        self
+    }
+
+    /// Formats cells right-aligned with `tabular_nums`.
+    pub fn numeric(mut self) -> Self {
+        self.numeric = true;
+        self
+    }
+
+    /// Enables column header sorting.
+    pub fn sortable(mut self) -> Self {
+        self.sortable = true;
+        self
+    }
+
+    fn to_base(&self) -> DataTableColumn {
+        let mut col = DataTableColumn::default();
+        col.key = self.key.clone();
+        col.title = Some(self.title.clone());
+        col.width = self.width.map(px);
+        col.sortable = self.sortable;
+        if self.numeric {
+            col.align = DataTableAlign::End;
+            col.cell_class = Some("font-mono tabular-nums".into());
+        }
+        col
+    }
+}
+
+/// Row model for [`DataTable`].
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct DataRow {
+    id: SharedString,
+    cells: Vec<(SharedString, SharedString)>,
+}
+
+impl DataRow {
+    /// Creates a row with unique `id`.
+    pub fn new(id: impl Into<SharedString>) -> Self {
+        Self {
+            id: id.into(),
+            cells: Vec::new(),
+        }
+    }
+
+    /// Sets the cell value for `key`.
+    pub fn cell(mut self, key: impl Into<SharedString>, value: impl std::fmt::Display) -> Self {
+        let key = key.into();
+        let val = SharedString::from(value.to_string());
+        match self.cells.iter_mut().find(|(k, _)| *k == key) {
+            Some(c) => c.1 = val,
+            None => self.cells.push((key, val)),
+        }
+        self
+    }
+
+    /// Returns this row's unique identifier.
+    pub fn id(&self) -> &SharedString {
+        &self.id
+    }
+
+    /// Returns the cell text for `key`, if present.
+    pub fn get(&self, key: &str) -> Option<&SharedString> {
+        self.cells.iter().find(|(k, _)| k == key).map(|(_, v)| v)
+    }
+}
+
+fn js_number(n: f64) -> String {
+    if n.is_nan() {
+        String::new()
+    } else if n.fract() == 0.0 && n.abs() < 1e15 {
+        format!("{}", n as i64)
+    } else {
+        format!("{n}")
+    }
+}
+
+impl JsValue for DataRow {
+    fn ts_type(_types: &mut TsTypes) -> String {
+        "{ id: string; [key: string]: string | number | boolean | null | undefined }".into()
+    }
+
+    fn from_js(value: JsIn<'_>) -> Result<Self, PropError> {
+        if value.kind() != JsKind::Object {
+            return Err(value.expected("a row object with an `id`"));
+        }
+        let mut row = DataRow::default();
+        let mut id = None;
+        for (key, cell) in value.primitive_entries()? {
+            let text = match cell {
+                JsPrimitive::String(s) => s,
+                JsPrimitive::Number(n) | JsPrimitive::Date(n) => js_number(n),
+                JsPrimitive::Bool(b) => b.to_string(),
+                JsPrimitive::Other => continue,
+            };
+            if key == "id" {
+                id = Some(SharedString::from(text.clone()));
+            }
+            row.cells.push((key.into(), text.into()));
+        }
+        row.id = id.ok_or_else(|| value.expected("a row with an `id`"))?;
+        Ok(row)
+    }
+
+    fn to_js<'a>(&self, host: &'a dyn JsHost) -> Result<JsOwned<'a>, PropError> {
+        let obj = JsOwned::new(host, host.new_object()?);
+        host.set_field(obj.get().raw(), "id", host.new_string(&self.id)?)?;
+        for (key, value) in &self.cells {
+            if key != "id" {
+                host.set_field(obj.get().raw(), key, host.new_string(value)?)?;
+            }
+        }
+        Ok(obj)
+    }
+}
+
+/// Column sort direction in [`DataTable`].
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, PropEnum)]
+#[non_exhaustive]
+pub enum SortDirection {
+    /// Ascending (`A -> Z`, `0 -> 9`).
+    #[default]
+    Ascending,
+    /// Descending (`Z -> A`, `9 -> 0`).
+    Descending,
+}
+
+/// Active sort key and direction in [`DataTable`].
+#[derive(Debug, Clone, Default, PartialEq, JsObject)]
+pub struct TableSort {
+    /// Sorted column key.
+    pub key: SharedString,
+    /// Sort direction.
+    #[prop(default)]
+    pub direction: SortDirection,
+}
+
+impl TableSort {
+    /// Creates a [`TableSort`] on `key` in `direction`.
+    pub fn new(key: impl Into<SharedString>, direction: SortDirection) -> Self {
+        Self {
+            key: key.into(),
+            direction,
+        }
+    }
+
+    fn to_base(&self) -> DataTableSort {
+        let mut s = DataTableSort::default();
+        s.key = self.key.clone();
+        s.direction = match self.direction {
+            SortDirection::Descending => DataTableSortDirection::Descending,
+            _ => DataTableSortDirection::Ascending,
+        };
+        s
+    }
+
+    fn from_base(s: &DataTableSort) -> Self {
+        Self::new(
+            s.key.clone(),
+            match s.direction {
+                DataTableSortDirection::Descending => SortDirection::Descending,
+                _ => SortDirection::Ascending,
+            },
+        )
+    }
+}
+
+fn base_rows(rows: &[DataRow], columns: &[TableColumn]) -> DataTableRows {
+    columns.iter().fold(DataTableRows::new(rows.len()), |data, col| {
+        let key = col.key.as_ref();
+        data.texts(key, rows.iter().map(|r| r.get(key).map_or("", |v| v.as_ref())))
+    })
+}
+
+/// Props of [`DataTable`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct DataTableProps {
+    /// Column definitions.
+    pub columns: Prop<Vec<TableColumn>>,
+    /// Row records.
+    pub rows: Prop<Vec<DataRow>>,
+    /// Controlled selected row ID.
+    #[prop(default)]
+    pub selected: Prop<SelectValue>,
+    /// Controlled active sort configuration (uncontrolled sorting works automatically when omitted).
+    pub sort: Prop<Option<TableSort>>,
+    /// Optional substring filter query applied across row cells.
+    pub filter: Prop<Option<SharedString>>,
+    /// Optional page size enabling built-in row pagination (`None` shows all rows).
+    pub page_size: Prop<Option<u32>>,
+    /// Controlled current page (`1`-based) when `pageSize` is set.
+    pub page: Prop<Option<u32>>,
+    /// Accessible label for the table.
+    pub accessibility_label: Prop<Option<SharedString>>,
+}
+
+/// Events emitted by [`DataTable`].
+#[derive(Debug, Clone, PartialEq, Event)]
+pub enum DataTableEvent {
+    /// Selected row ID changed.
+    #[args(selected)]
+    SelectedChange(SharedString),
+    /// Sort column or direction changed.
+    #[args(sort)]
+    SortChange(TableSort),
+    /// A row was pressed.
+    #[args(id)]
+    RowPress(SharedString),
+    /// Current page changed when pagination is active.
+    #[args(page)]
+    PageChange(u32),
+}
+
+/// Virtualized Metro data table supporting column sorting, substring filtering,
+/// optional pagination, and keyboard/pointer row selection.
+#[component]
+pub fn DataTable(props: DataTableProps, cx: Scope<DataTableEvent>) -> impl IntoElement {
+    let t = scoped_theme();
+    let own_selected = signal(None::<SharedString>);
+    let own_sort = signal(None::<TableSort>);
+    let own_page = signal(1u32);
+
+    let selected = move || match props.selected.get() {
+        SelectValue::Controlled(id) => id,
+        _ => own_selected.get(),
+    };
+    let active_sort = move || props.sort.get().or_else(|| own_sort.get());
+
+    let processed_rows = computed(move || {
+        let q = props
+            .filter
+            .get()
+            .map(|s| s.trim().to_lowercase())
+            .unwrap_or_default();
+        let mut list: Vec<DataRow> = props.rows.with(|rows| {
+            if q.is_empty() {
+                rows.clone()
+            } else {
+                rows.iter()
+                    .filter(|r| {
+                        r.id.to_lowercase().contains(&q)
+                            || r.cells.iter().any(|(_, v)| v.to_lowercase().contains(&q))
+                    })
+                    .cloned()
+                    .collect()
+            }
+        });
+        if props.sort.get().is_none()
+            && let Some(sort) = own_sort.get()
+        {
+            list.sort_by(|a, b| {
+                let va = a.get(&sort.key).map_or("", |s| s.as_ref());
+                let vb = b.get(&sort.key).map_or("", |s| s.as_ref());
+                let cmp = match (va.parse::<f64>(), vb.parse::<f64>()) {
+                    (Ok(na), Ok(nb)) => na.partial_cmp(&nb).unwrap_or(std::cmp::Ordering::Equal),
+                    _ => va.to_lowercase().cmp(&vb.to_lowercase()),
+                };
+                match sort.direction {
+                    SortDirection::Ascending => cmp,
+                    SortDirection::Descending => cmp.reverse(),
+                }
+            });
+        }
+        list
+    });
+
+    let total_pages = computed(move || match props.page_size.get() {
+        Some(ps) if ps > 0 => ((processed_rows.with(Vec::len) as u32).max(1) + ps - 1) / ps,
+        _ => 1,
+    });
+    let active_page = computed(move || {
+        props
+            .page
+            .get()
+            .unwrap_or_else(|| own_page.get())
+            .clamp(1, total_pages.get())
+    });
+
+    let paged_rows = computed(move || match props.page_size.get() {
+        Some(ps) if ps > 0 => {
+            let p = active_page.get().saturating_sub(1) as usize;
+            let start = p * (ps as usize);
+            processed_rows.with(|rows| {
+                rows.iter()
+                    .skip(start)
+                    .take(ps as usize)
+                    .cloned()
+                    .collect::<Vec<_>>()
+            })
+        }
+        _ => processed_rows.get(),
+    });
+
+    let ids = computed(move || {
+        paged_rows.with(|rows| rows.iter().map(|r| r.id.clone()).collect::<Vec<_>>())
+    });
+    let id_at = move |row: Option<u32>| -> Option<SharedString> {
+        ids.with_untracked(|ids| ids.get(row? as usize).cloned())
+    };
+    let data = computed(move || paged_rows.with(|rows| props.columns.with(|c| base_rows(rows, c))));
+
+    let mut classes = DataTableClasses::default();
+    classes.header_cell = Some("px-2 text-[12px] font-semibold uppercase".into());
+    classes.cell = Some("px-2".into());
+
+    fn part(f: impl FnOnce(StyleRefinement) -> StyleRefinement) -> Option<PartStyle> {
+        Some(PartStyle::from(nsh_core::element::Style::from(f(
+            StyleRefinement::default(),
+        ))))
+    }
+    let mut styles = DataTableStyles::default();
+    styles.header = part(|s| {
+        s.bg(move || t.surface())
+            .border_b(px(tokens::BORDER))
+            .border_color(move || t.control_border())
+    });
+    styles.header_cell = part(|s| s.text_color(move || t.subtle()));
+    styles.header_cell_sorted = part(|s| s.text_color(move || t.foreground()));
+    styles.sort_indicator = part(|s| s.text_color(move || t.accent()));
+    styles.row = part(|s| {
+        s.border_b_1()
+            .border_color(move || t.border())
+            .transition_colors()
+    });
+    styles.row_hover = part(|s| s.bg(move || t.foreground().opacity(0.08)));
+    styles.row_selected = part(|s| {
+        s.bg(move || t.accent().opacity(0.22))
+            .text_color(move || t.foreground())
+    });
+    styles.cell_selected = part(|s| s.border_1().border_color(move || t.accent()));
+
+    let table_el = nsh_base::data_table()
+        .flex_1()
+        .min_h(px(0.0))
+        .row_height(px(38.0))
+        .header_height(px(38.0))
+        .font_size(px(tokens::TYPE_BODY))
+        .column_selectable(false)
+        .movable_columns(false)
+        .classes(classes)
+        .styles(styles)
+        .bg(move || t.background())
+        .text_color(move || t.foreground())
+        .accessibility_label(move || props.accessibility_label.get())
+        .columns(move || {
+            props
+                .columns
+                .with(|c| c.iter().map(TableColumn::to_base).collect::<Vec<_>>())
+        })
+        .data(move || data.get())
+        .sort(move || active_sort().map(|s| s.to_base()))
+        .selection(move || {
+            let id = selected();
+            let mut sel = DataTableSelection::default();
+            sel.row = id
+                .and_then(|id| ids.with(|ids| ids.iter().position(|i| *i == id)))
+                .map(|r| r as u32);
+            Some(sel)
+        })
+        .on_selection_change(move |next: &Option<DataTableSelection>| {
+            let Some(id) = id_at(next.and_then(|s| s.row)) else {
+                return;
+            };
+            if untracked(selected).as_ref() != Some(&id) {
+                own_selected.set(Some(id.clone()));
+                cx.emit(DataTableEvent::SelectedChange(id));
+            }
+        })
+        .on_sort_change(move |next: &Option<DataTableSort>| {
+            let next = match next {
+                Some(n) => TableSort::from_base(n),
+                None => match untracked(active_sort) {
+                    Some(now) => TableSort::new(now.key, SortDirection::Ascending),
+                    None => return,
+                },
+            };
+            own_sort.set(Some(next.clone()));
+            cx.emit(DataTableEvent::SortChange(next));
+        })
+        .on_row_press(move |press: &DataTablePress| {
+            if let Some(id) = id_at(Some(press.row)) {
+                cx.emit(DataTableEvent::RowPress(id));
+            }
+        });
+
+    let pager = when(
+        move || props.page_size.get().is_some_and(|ps| ps > 0) && total_pages.get() > 1,
+        move || {
+            view()
+                .w_full()
+                .pt(px(tokens::SPACE_2))
+                .flex_row()
+                .items_center()
+                .justify_between()
+                .child(
+                    typography::caption(text(move || {
+                        format!("Page {} of {}", active_page.get(), total_pages.get())
+                    }))
+                    .tabular_nums()
+                    .text_color(move || t.subtle()),
+                )
+                .child(
+                    view()
+                        .flex_row()
+                        .gap(px(tokens::SPACE_1))
+                        .child(
+                            view()
+                                .role(AccessibilityRole::Button)
+                                .focusable(true)
+                                .cursor_pointer()
+                                .px(px(tokens::SPACE_2))
+                                .py(px(tokens::SPACE_1))
+                                .border_2()
+                                .border_color(move || t.control_border())
+                                .on_press(move || {
+                                    let p = active_page.get_untracked().saturating_sub(1).max(1);
+                                    if props.page.get_untracked().is_none() {
+                                        own_page.set(p);
+                                    }
+                                    cx.emit(DataTableEvent::PageChange(p));
+                                })
+                                .child(typography::caption(text("prev")).text_color(move || t.foreground())),
+                        )
+                        .child(
+                            view()
+                                .role(AccessibilityRole::Button)
+                                .focusable(true)
+                                .cursor_pointer()
+                                .px(px(tokens::SPACE_2))
+                                .py(px(tokens::SPACE_1))
+                                .border_2()
+                                .border_color(move || t.control_border())
+                                .on_press(move || {
+                                    let p = (active_page.get_untracked() + 1).min(total_pages.get_untracked());
+                                    if props.page.get_untracked().is_none() {
+                                        own_page.set(p);
+                                    }
+                                    cx.emit(DataTableEvent::PageChange(p));
+                                })
+                                .child(typography::caption(text("next")).text_color(move || t.foreground())),
+                        ),
+                )
+        },
+    );
+
+    view().w_full().flex_col().child(table_el).child(pager)
+}
+
+// ============================================================================
+// Tree, Accordion*, Collapsible*
+// ============================================================================
+
+/// Hierarchical item inside [`Tree`].
+#[derive(Debug, Clone, Default, PartialEq, JsObject)]
+#[non_exhaustive]
+pub struct TreeItem {
+    /// Unique identifier for expanded/selected tracking.
+    pub id: SharedString,
+    /// Visible label.
+    pub label: SharedString,
+    /// Optional leading Windows Phone icon.
+    pub icon: Option<IconName>,
+    /// Disables selection and expansion when `true`.
+    #[prop(default)]
+    pub disabled: bool,
+    /// Nested child items.
+    #[prop(default)]
+    pub children: Vec<TreeItem>,
+}
+
+impl TreeItem {
+    /// Creates a new tree item with `id` and `label`.
+    pub fn new(id: impl Into<SharedString>, label: impl Into<SharedString>) -> Self {
+        Self {
+            id: id.into(),
+            label: label.into(),
+            ..Self::default()
+        }
+    }
+
+    /// Sets the item's icon.
+    pub fn icon(mut self, icon: IconName) -> Self {
+        self.icon = Some(icon);
+        self
+    }
+
+    /// Marks the item as disabled.
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// Appends a child [`TreeItem`].
+    pub fn child(mut self, child: TreeItem) -> Self {
+        self.children.push(child);
+        self
+    }
+
+    /// Appends multiple child [`TreeItem`]s.
+    pub fn children(mut self, children: impl IntoIterator<Item = TreeItem>) -> Self {
+        self.children.extend(children);
+        self
+    }
+
+    fn to_base(&self, icons: &mut HashMap<SharedString, IconName>) -> nsh_base::TreeItem {
+        if let Some(ic) = self.icon {
+            icons.insert(self.id.clone(), ic);
+        }
+        nsh_base::TreeItem::new(self.id.clone(), self.label.clone())
+            .disabled(self.disabled)
+            .children(self.children.iter().map(|c| c.to_base(icons)))
+    }
+}
+
+#[derive(Clone, PartialEq)]
+struct TreeData {
+    base: Vec<nsh_base::TreeItem>,
+    icons: Rc<HashMap<SharedString, IconName>>,
+}
+
+/// Props of [`Tree`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct TreeProps {
+    /// Top-level hierarchical items.
+    pub items: Prop<Vec<TreeItem>>,
+    /// Controlled list of expanded item IDs.
+    pub expanded: Prop<Option<Vec<SharedString>>>,
+    /// Initial expanded IDs when uncontrolled.
+    #[prop(default)]
+    pub default_expanded: Prop<Vec<SharedString>>,
+    /// Controlled selected item ID.
+    #[prop(default)]
+    pub selected: Prop<SelectValue>,
+    /// Accessible label for the tree.
+    pub accessibility_label: Prop<Option<SharedString>>,
+}
+
+/// Events emitted by [`Tree`].
+#[derive(Debug, Clone, PartialEq, Event)]
+pub enum TreeEvent {
+    /// Expanded item IDs changed.
+    #[args(expanded)]
+    ExpandedChange(Vec<SharedString>),
+    /// Selected item ID changed.
+    #[args(selected)]
+    SelectedChange(SharedString),
+}
+
+/// Virtualized Metro hierarchical tree built on `nsh_base::tree`.
+#[component]
+pub fn Tree(props: TreeProps, cx: Scope<TreeEvent>) -> impl IntoElement {
+    let t = scoped_theme();
+    let items = computed(move || {
+        let mut icons = HashMap::new();
+        let base = props
+            .items
+            .with(|items| items.iter().map(|i| i.to_base(&mut icons)).collect());
+        TreeData {
+            base,
+            icons: Rc::new(icons),
+        }
+    });
+    let own_expanded = signal(props.default_expanded.get_untracked());
+    let own_selected = signal(None::<SharedString>);
+
+    nsh_base::tree()
+        .bg(move || t.background())
+        .text_size(px(tokens::TYPE_BODY))
+        .text_color(move || t.foreground())
+        .accessibility_label(move || props.accessibility_label.get())
+        .items(move || items.with(|i| i.base.clone()))
+        .expanded(move || Some(props.expanded.get().unwrap_or_else(|| own_expanded.get())))
+        .selected(move || match props.selected.get() {
+            SelectValue::Controlled(id) => SelectValue::Controlled(id),
+            _ => SelectValue::Controlled(own_selected.get()),
+        })
+        .item_style(move |s: StyleRefinement| {
+            s.h(px(36.0))
+                .flex_row()
+                .items_stretch()
+                .transition_colors()
+                .selected(move |s| s.bg(move || t.accent().opacity(0.22)))
+        })
+        .render_item(move |entry: &TreeEntry| {
+            let glyph = items.with_untracked(|i| i.icons.get(&entry.id).copied());
+            let folder = entry.folder;
+            let disabled = entry.disabled;
+            view()
+                .flex_1()
+                .flex_row()
+                .items_center()
+                .gap(px(tokens::SPACE_2))
+                .pl(px(tokens::SPACE_2 + entry.depth as f32 * tokens::SPACE_4))
+                .pr(px(tokens::SPACE_2))
+                .when(disabled, |r| r.opacity(0.4))
+                .child(if folder {
+                    icon(IconName::ChevronRight)
+                        .size(px(12.0))
+                        .text_color(move || t.subtle())
+                        .into_element()
+                } else {
+                    view().w(px(12.0)).into_element()
+                })
+                .child(glyph.map(|ic| {
+                    icon(ic)
+                        .size(px(16.0))
+                        .text_color(move || t.foreground())
+                }))
+                .child(
+                    typography::body(text(entry.label.clone()))
+                        .flex_1()
+                        .min_w(px(0.0))
+                        .number_of_lines(1),
+                )
+        })
+        .on_expanded_change(move |next: &Vec<SharedString>| {
+            if props.expanded.get_untracked().is_none() {
+                own_expanded.set(next.clone());
+            }
+            cx.emit(TreeEvent::ExpandedChange(next.clone()));
+        })
+        .on_selected_change(move |id: &SharedString| {
+            own_selected.set(Some(id.clone()));
+            cx.emit(TreeEvent::SelectedChange(id.clone()));
+        })
+}
+
+// ---- Accordion* ------------------------------------------------------------
+
+#[derive(Clone, Copy)]
+struct AccordionContext {
+    open_values: Memo<Vec<SharedString>>,
+    disabled: Prop<bool>,
+}
+
+#[derive(Clone, Copy)]
+struct AccordionItemContext {
+    open: Memo<bool>,
+    disabled: Memo<bool>,
+}
+
+/// Props of [`Accordion`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct AccordionProps {
+    /// Controlled list of open [`AccordionItem`] values.
+    pub value: Prop<Option<Vec<SharedString>>>,
+    /// Initial open values when uncontrolled.
+    #[prop(default)]
+    pub default_value: Prop<Vec<SharedString>>,
+    /// Allows multiple items to stay open simultaneously (default `false`).
+    #[prop(default)]
+    pub multiple: Prop<bool>,
+    /// Disables all accordion triggers when `true`.
+    #[prop(default)]
+    pub disabled: Prop<bool>,
+    /// [`AccordionItem`] children.
+    pub children: Prop<Children>,
+}
+
+/// Events emitted by [`Accordion`].
+#[derive(Debug, Clone, PartialEq, Event)]
+pub enum AccordionEvent {
+    /// Open items changed.
+    #[args(value)]
+    Change(Vec<SharedString>),
+}
+
+/// Sharp `0px` Metro accordion supporting controlled (`value`) and uncontrolled
+/// (`defaultValue`) expansion with `nsh_base::accordion`.
+#[component]
+pub fn Accordion(props: AccordionProps, cx: Scope<AccordionEvent>) -> impl IntoElement {
+    let t = scoped_theme();
+    let own = signal(props.default_value.get_untracked());
+    let open_values = computed(move || props.value.get().unwrap_or_else(|| own.get()));
+
+    provide_context(AccordionContext {
+        open_values,
+        disabled: props.disabled,
+    });
+
+    base_accordion()
+        .value(move || open_values.get())
+        .multiple(props.multiple)
+        .disabled(props.disabled)
+        .on_change(move |next: &Vec<SharedString>| {
+            if props.value.get_untracked().is_none() {
+                own.set(next.clone());
+            }
+            cx.emit(AccordionEvent::Change(next.clone()));
+        })
+        .w_full()
+        .flex_col()
+        .text_color(move || t.foreground())
+        .child(props.children)
+}
+
+/// Props of [`AccordionItem`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct AccordionItemProps {
+    /// Unique identifier matching [`Accordion::value`].
+    pub value: Prop<SharedString>,
+    /// Optional shorthand title; when provided, auto-renders a trigger + panel unless explicit [`AccordionTrigger`]/[`AccordionPanel`] children are used.
+    pub title: Prop<Option<SharedString>>,
+    /// Disables this item's trigger when `true`.
+    #[prop(default)]
+    pub disabled: Prop<bool>,
+    /// Either [`AccordionTrigger`] + [`AccordionPanel`], or direct panel content when `title` is given.
+    pub children: Prop<Children>,
+}
+
+/// Expandable section inside [`Accordion`].
+#[component]
+pub fn AccordionItem(props: AccordionItemProps, _cx: Scope<NoEvent>) -> impl IntoElement {
+    let t = scoped_theme();
+    let acc = use_context::<AccordionContext>();
+    let value = props.value;
+    let open = computed(move || {
+        acc.is_some_and(|a| {
+            let v = value.get();
+            a.open_values.with(|list| list.contains(&v))
+        })
+    });
+    let disabled = computed(move || {
+        props.disabled.get() || acc.is_some_and(|a| a.disabled.get())
+    });
+    provide_context(AccordionItemContext { open, disabled });
+
+    let item = base_acc_item()
+        .value(props.value)
+        .disabled(props.disabled)
+        .w_full()
+        .flex_col()
+        .border_b_1()
+        .border_color(move || t.border());
+
+    match props.title.get_untracked() {
+        Some(title_text) => item
+            .child(
+                accordion_trigger().child(text(title_text)),
+            )
+            .child(accordion_panel().child(props.children)),
+        None => item.child(props.children),
+    }
+}
+
+/// Props of [`AccordionTrigger`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct AccordionTriggerProps {
+    /// Optional accessible label.
+    pub accessibility_label: Prop<Option<SharedString>>,
+    /// Trigger label or rich content.
+    pub children: Prop<Children>,
+}
+
+/// Clickable Metro header row toggling its enclosing [`AccordionItem`].
+#[component]
+pub fn AccordionTrigger(
+    props: AccordionTriggerProps,
+    _cx: Scope<NoEvent>,
+) -> impl IntoElement {
+    let t = scoped_theme();
+    let item = use_context::<AccordionItemContext>();
+    let open = move || item.is_some_and(|i| i.open.get());
+    let disabled = move || item.is_some_and(|i| i.disabled.get());
+
+    base_acc_header().w_full().flex_row().child(
+        base_acc_trigger()
+            .accessibility_label(props.accessibility_label)
+            .flex_1()
+            .min_h(px(tokens::TOUCH_TARGET))
+            .py(px(tokens::SPACE_2))
+            .flex_row()
+            .items_center()
+            .justify_between()
+            .gap(px(tokens::SPACE_3))
+            .cursor_pointer()
+            .hover(|s| s.bg(move || t.foreground().opacity(0.08)))
+            .active(move |s| press_tilt(s, disabled))
+            .disabled_style(|s| s.opacity(0.4))
+            .child(
+                view()
+                    .flex_1()
+                    .flex_row()
+                    .items_center()
+                    .gap(px(tokens::SPACE_2))
+                    .children_each(props.children, move |child, _| {
+                        typography::label_or_as_is(child, || {
+                            typography::subtitle(text(""))
+                                .text_color(move || t.foreground())
+                        })
+                    }),
+            )
+            .child(
+                timing_fast(
+                    icon(IconName::ChevronDown)
+                        .size(px(16.0))
+                        .text_color(move || if open() { t.accent() } else { t.subtle() })
+                        .rotate(move || if open() { deg(180.0) } else { deg(0.0) })
+                        .transition_transform(),
+                ),
+            ),
+    )
+}
+
+/// Props of [`AccordionPanel`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct AccordionPanelProps {
+    /// Content displayed while the [`AccordionItem`] is open.
+    pub children: Prop<Children>,
+}
+
+/// Collapsible body region inside [`AccordionItem`].
+#[component]
+pub fn AccordionPanel(props: AccordionPanelProps, _cx: Scope<NoEvent>) -> impl IntoElement {
+    let t = scoped_theme();
+    base_acc_panel()
+        .w_full()
+        .child(
+            view()
+                .w_full()
+                .pb(px(tokens::SPACE_4))
+                .flex_col()
+                .gap(px(tokens::SPACE_2))
+                .text_color(move || t.subtle())
+                .children_each(props.children, move |child, _| {
+                    typography::label_or_as_is(child, || {
+                        typography::body(text("")).text_color(move || t.subtle())
+                    })
+                }),
+        )
+}
+
+// ---- Collapsible* ----------------------------------------------------------
+
+#[derive(Clone, Copy)]
+struct CollapsibleContext {
+    open: Memo<bool>,
+    open_prop: Prop<Option<bool>>,
+    own: Signal<bool>,
+    disabled: Prop<bool>,
+    cx: Scope<CollapsibleEvent>,
+}
+
+impl CollapsibleContext {
+    fn toggle(self) {
+        if self.disabled.get_untracked() {
+            return;
+        }
+        let next = !self.open.get_untracked();
+        if self.open_prop.get_untracked().is_none() {
+            self.own.set(next);
+        }
+        self.cx.emit(CollapsibleEvent::OpenChange(next));
+    }
+}
+
+/// Props of [`Collapsible`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct CollapsibleProps {
+    /// Controlled open state.
+    pub open: Prop<Option<bool>>,
+    /// Initial open state when uncontrolled (default `false`).
+    #[prop(default)]
+    pub default_open: Prop<bool>,
+    /// Optional shorthand trigger title (renders automatically when no [`CollapsibleTrigger`] is used).
+    pub title: Prop<Option<SharedString>>,
+    /// Disables toggling when `true`.
+    #[prop(default)]
+    pub disabled: Prop<bool>,
+    /// [`CollapsibleTrigger`] + [`CollapsibleContent`] or direct content when `title` is set.
+    pub children: Prop<Children>,
+}
+
+/// Events emitted by [`Collapsible`].
+#[derive(Debug, Clone, PartialEq, Event)]
+pub enum CollapsibleEvent {
+    /// Collapsible open state changed.
+    #[args(open)]
+    OpenChange(bool),
+}
+
+/// Metro disclosure region supporting controlled (`open`) and uncontrolled
+/// (`defaultOpen`) expansion.
+#[component]
+pub fn Collapsible(props: CollapsibleProps, cx: Scope<CollapsibleEvent>) -> impl IntoElement {
+    let own = signal(props.default_open.get_untracked());
+    let open = computed(move || props.open.get().unwrap_or_else(|| own.get()));
+
+    provide_context(CollapsibleContext {
+        open,
+        open_prop: props.open,
+        own,
+        disabled: props.disabled,
+        cx,
+    });
+
+    match props.title.get_untracked() {
+        Some(title_text) => view()
+            .w_full()
+            .flex_col()
+            .child(collapsible_trigger().label(Some(title_text)))
+            .child(collapsible_content().child(props.children)),
+        None => view().w_full().flex_col().child(props.children),
+    }
+}
+
+/// Props of [`CollapsibleTrigger`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct CollapsibleTriggerProps {
+    /// Optional trigger text.
+    pub label: Prop<Option<SharedString>>,
+    /// Accessible label overriding `label`.
+    pub accessibility_label: Prop<Option<SharedString>>,
+    /// Custom trigger children.
+    pub children: Prop<Children>,
+}
+
+/// Interactive Metro trigger toggling its enclosing [`Collapsible`].
+#[component]
+pub fn CollapsibleTrigger(
+    props: CollapsibleTriggerProps,
+    _cx: Scope<NoEvent>,
+) -> impl IntoElement {
+    let t = scoped_theme();
+    let ctx = use_context::<CollapsibleContext>();
+    let is_open = move || ctx.is_some_and(|c| c.open.get());
+    let is_disabled = move || ctx.is_some_and(|c| c.disabled.get());
+
+    transition_colors(
+        view()
+            .role(AccessibilityRole::Button)
+            .focusable(move || !is_disabled())
+            .disabled(is_disabled)
+            .cursor_pointer()
+            .accessibility_state(move || AccessibilityState {
+                expanded: Some(is_open()),
+                ..AccessibilityState::default()
+            })
+            .label(move || {
+                props
+                    .accessibility_label
+                    .get()
+                    .or_else(|| props.label.get())
+                    .unwrap_or_default()
+            })
+            .min_h(px(tokens::TOUCH_TARGET))
+            .px(px(tokens::SPACE_3))
+            .border_2()
+            .border_color(move || t.control_border())
+            .flex_row()
+            .items_center()
+            .justify_between()
+            .gap(px(tokens::SPACE_2))
+            .hover(|s| s.bg(move || t.foreground().opacity(0.08)))
+            .active(move |s| press_tilt(s, is_disabled))
+            .on_press(move || {
+                if let Some(c) = ctx {
+                    c.toggle();
+                }
+            }),
+    )
+    .child(dynamic(move || {
+        props.label.get().map(|lbl| {
+            typography::body(text(lbl))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(move || t.foreground())
+                .into_element()
+        })
+    }))
+    .child(props.children)
+    .child(
+        timing_fast(
+            icon(IconName::ChevronDown)
+                .size(px(16.0))
+                .text_color(move || t.foreground())
+                .rotate(move || if is_open() { deg(180.0) } else { deg(0.0) })
+                .transition_transform(),
+        ),
+    )
+}
+
+/// Props of [`CollapsibleContent`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct CollapsibleContentProps {
+    /// Content displayed while open.
+    pub children: Prop<Children>,
+}
+
+/// Body panel inside [`Collapsible`].
+#[component]
+pub fn CollapsibleContent(
+    props: CollapsibleContentProps,
+    _cx: Scope<NoEvent>,
+) -> impl IntoElement {
+    let ctx = use_context::<CollapsibleContext>();
+    let open = move || ctx.is_some_and(|c| c.open.get());
+    nsh_base::collapsible()
+        .open(open)
+        .style_when(move || !open(), |s| s.hidden())
+        .content(view().pt(px(tokens::SPACE_2)).child(props.children))
+}
+
+// ============================================================================
+// Carousel (FlipView), CarouselContent, CarouselItem, CarouselPrevious, CarouselNext
+// ============================================================================
+
+/// Slide orientation of [`Carousel`] / [`FlipView`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PropEnum)]
+#[non_exhaustive]
+pub enum CarouselOrientation {
+    /// Horizontal left-to-right slides (default).
+    #[default]
+    Horizontal,
+    /// Vertical top-to-bottom slides.
+    Vertical,
+}
+
+#[derive(Clone, Copy)]
+struct CarouselContext(Prop<CarouselOrientation>);
+
+/// Props of [`Carousel`] (and [`FlipView`]).
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct CarouselProps {
+    /// Controlled zero-based active slide index.
+    pub index: Prop<Option<u32>>,
+    /// Initial slide index when uncontrolled (default `0`).
+    #[prop(default)]
+    pub default_index: Prop<u32>,
+    /// Slide axis (`"horizontal"` or `"vertical"`).
+    #[prop(default)]
+    pub orientation: Prop<CarouselOrientation>,
+    /// Wraps around seamlessly past first and last slides.
+    #[prop(default)]
+    pub looping: Prop<bool>,
+    /// Accessible label for the carousel.
+    pub accessibility_label: Prop<Option<SharedString>>,
+    /// [`CarouselContent`], [`CarouselPrevious`], and [`CarouselNext`] children.
+    pub children: Prop<Children>,
+}
+
+/// Events emitted by [`Carousel`] (and [`FlipView`]).
+#[derive(Debug, Clone, PartialEq, Event)]
+pub enum CarouselEvent {
+    /// Active slide index changed.
+    #[args(index)]
+    Select(u32),
+}
+
+/// Windows Phone `FlipView` / `Carousel` gallery built on `nsh_base::carousel`.
+#[component]
+pub fn Carousel(props: CarouselProps, cx: Scope<CarouselEvent>) -> impl IntoElement {
+    let orientation = props.orientation;
+    provide_context(CarouselContext(orientation));
+    nsh_base::carousel()
+        .index(props.index)
+        .default_index(props.default_index)
+        .axis(move || match orientation.get() {
+            CarouselOrientation::Horizontal => Axis::Horizontal,
+            CarouselOrientation::Vertical => Axis::Vertical,
+        })
+        .looping(props.looping)
+        .accessibility_label(props.accessibility_label)
+        .on_change(move |index: &u32| cx.emit(CarouselEvent::Select(*index)))
+        .relative()
+        .w_full()
+        .child(props.children)
+}
+
+/// Rust alias for [`Carousel`].
+pub type FlipView = Carousel;
+/// Rust alias for [`CarouselProps`].
+pub type FlipViewProps = CarouselProps;
+/// Rust alias for [`CarouselEvent`].
+pub type FlipViewEvent = CarouselEvent;
+/// Rust alias for [`CarouselElement`].
+pub type FlipViewElement = CarouselElement;
+
+/// Creates a [`FlipView`] element (alias for [`carousel`]).
+pub fn flip_view() -> FlipViewElement {
+    carousel()
+}
+
+/// Props of [`CarouselContent`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct CarouselContentProps {
+    /// [`CarouselItem`] slides.
+    pub children: Prop<Children>,
+}
+
+/// Scrollable snapping track inside [`Carousel`].
+#[component]
+pub fn CarouselContent(props: CarouselContentProps, _cx: Scope<NoEvent>) -> impl IntoElement {
+    let ctx = use_context::<CarouselContext>();
+    view().overflow_hidden().w_full().child(
+        nsh_base::carousel_content()
+            .flex()
+            .style_with(move |s| match ctx.map_or(CarouselOrientation::Horizontal, |c| c.0.get()) {
+                CarouselOrientation::Horizontal => s.flex_row(),
+                CarouselOrientation::Vertical => s.flex_col(),
+            })
+            .child(props.children),
+    )
+}
+
+/// Props of [`CarouselItem`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct CarouselItemProps {
+    /// Accessible label for this slide.
+    pub accessibility_label: Prop<Option<SharedString>>,
+    /// Slide content.
+    pub children: Prop<Children>,
+}
+
+/// Individual slide item inside [`CarouselContent`].
+#[component]
+pub fn CarouselItem(props: CarouselItemProps, _cx: Scope<NoEvent>) -> impl IntoElement {
+    nsh_base::carousel_item()
+        .accessibility_label(props.accessibility_label)
+        .w_full()
+        .flex_shrink_0()
+        .child(props.children)
+}
+
+/// Props of [`CarouselPrevious`] and [`CarouselNext`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct CarouselControlProps {
+    /// Accessible label (defaults to `"Previous slide"` / `"Next slide"`).
+    pub accessibility_label: Prop<Option<SharedString>>,
+}
+
+/// Sharp `0px` `2px`-bordered previous-slide button for [`Carousel`].
+#[component]
+pub fn CarouselPrevious(
+    props: CarouselControlProps,
+    _cx: Scope<NoEvent>,
+) -> impl IntoElement {
+    let t = scoped_theme();
+    nsh_base::carousel_previous()
+        .accessibility_label(move || {
+            props
+                .accessibility_label
+                .get()
+                .or_else(|| Some("Previous slide".into()))
+        })
+        .cursor_pointer()
+        .size(px(36.0))
+        .bg(move || t.chrome())
+        .border_2()
+        .border_color(move || t.control_border())
+        .flex_row()
+        .items_center()
+        .justify_center()
+        .hover(|s| s.bg(move || t.accent()))
+        .child(
+            icon(IconName::ChevronLeft)
+                .size(px(16.0))
+                .text_color(move || t.foreground()),
+        )
+}
+
+/// Sharp `0px` `2px`-bordered next-slide button for [`Carousel`].
+#[component]
+pub fn CarouselNext(props: CarouselControlProps, _cx: Scope<NoEvent>) -> impl IntoElement {
+    let t = scoped_theme();
+    nsh_base::carousel_next()
+        .accessibility_label(move || {
+            props
+                .accessibility_label
+                .get()
+                .or_else(|| Some("Next slide".into()))
+        })
+        .cursor_pointer()
+        .size(px(36.0))
+        .bg(move || t.chrome())
+        .border_2()
+        .border_color(move || t.control_border())
+        .flex_row()
+        .items_center()
+        .justify_center()
+        .hover(|s| s.bg(move || t.accent()))
+        .child(
+            icon(IconName::ChevronRight)
+                .size(px(16.0))
+                .text_color(move || t.foreground()),
+        )
+}
+
+// ============================================================================
+// ResizablePanelGroup, ResizablePanel, ResizableHandle, ScrollArea, Scrollbar
+// ============================================================================
+
+/// Props of [`ResizablePanelGroup`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct ResizablePanelGroupProps {
+    /// Split axis: `"horizontal"` (default) or `"vertical"`.
+    #[prop(default = Axis::Horizontal)]
+    pub layout: Prop<Axis>,
+    /// [`ResizablePanel`] children.
+    pub children: Prop<Children>,
+}
+
+/// Events emitted by [`ResizablePanelGroup`].
+#[derive(Debug, Clone, PartialEq, Event)]
+pub enum ResizablePanelGroupEvent {
+    /// Panel sizes changed after a handle drag, in points.
+    #[args(sizes)]
+    Resize(Vec<f32>),
+}
+
+/// Sharp Metro split panel container with accent-highlighted resize dividers.
+#[component]
+pub fn ResizablePanelGroup(
+    props: ResizablePanelGroupProps,
+    cx: Scope<ResizablePanelGroupEvent>,
+) -> impl IntoElement {
+    let t = scoped_theme();
+    nsh_base::resizable_panel_group()
+        .axis(move || props.layout.get())
+        .handle_accessibility_label(move || {
+            Some(match props.layout.get() {
+                Axis::Horizontal => "Resize panels horizontally".into(),
+                _ => "Resize panels vertically".into(),
+            })
+        })
+        .handle_style(move |s: StyleRefinement| {
+            timing_fast(s.bg(move || t.border()).transition_colors())
+                .group_hover(|s| s.bg(move || t.accent()))
+                .group_active(|s| s.bg(move || t.accent()))
+        })
+        .on_resize(move |sizes: &Vec<Points>| {
+            cx.emit(ResizablePanelGroupEvent::Resize(
+                sizes.iter().map(|p| p.0).collect(),
+            ));
+        })
+        .child(props.children)
+}
+
+impl ResizablePanelGroupElement {
+    /// Horizontal split orientation: `.layout(Axis::Horizontal)`.
+    pub fn horizontal(self) -> Self {
+        self.layout(Axis::Horizontal)
+    }
+
+    /// Vertical split orientation: `.layout(Axis::Vertical)`.
+    pub fn vertical(self) -> Self {
+        self.layout(Axis::Vertical)
+    }
+}
+
+/// Props of [`ResizablePanel`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct ResizablePanelProps {
+    /// Preferred initial size along the group axis, in points.
+    pub size: Prop<Option<f32>>,
+    /// Minimum size in points (default `64pt`).
+    #[prop(default = 64.0)]
+    pub min_size: Prop<f32>,
+    /// Maximum size in points.
+    pub max_size: Prop<Option<f32>>,
+    /// Panel contents.
+    pub children: Prop<Children>,
+}
+
+/// Individual panel inside [`ResizablePanelGroup`].
+#[component]
+pub fn ResizablePanel(props: ResizablePanelProps, _cx: Scope<NoEvent>) -> impl IntoElement {
+    nsh_base::resizable_panel()
+        .min_w(px(0.0))
+        .min_h(px(0.0))
+        .size(move || props.size.get().map(px))
+        .min_size(move || px(props.min_size.get()))
+        .max_size(move || props.max_size.get().map(px))
+        .child(props.children)
+}
+
+/// Props of [`ResizableHandle`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct ResizableHandleProps {
+    /// Draws a visible Metro grip mark along the handle when `true`.
+    #[prop(default)]
+    pub with_handle: Prop<bool>,
+}
+
+/// Optional Metro divider handle marker for [`ResizablePanelGroup`] compositions.
+#[component]
+pub fn ResizableHandle(props: ResizableHandleProps, _cx: Scope<NoEvent>) -> impl IntoElement {
+    let t = scoped_theme();
+    view()
+        .w(px(2.0))
+        .h_full()
+        .bg(move || t.border())
+        .flex_row()
+        .items_center()
+        .justify_center()
+        .child(when(
+            move || props.with_handle.get(),
+            move || view().w(px(4.0)).h(px(20.0)).bg(move || t.control_border()),
+        ))
+}
+
+/// Scroll direction of [`ScrollArea`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PropEnum)]
+#[non_exhaustive]
+pub enum ScrollAreaOrientation {
+    /// Vertical scrolling (default).
+    #[default]
+    Vertical,
+    /// Horizontal scrolling.
+    Horizontal,
+}
+
+/// Visibility behavior of [`ScrollArea`] scrollbar.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PropEnum)]
+#[non_exhaustive]
+pub enum ScrollAreaType {
+    /// Shown while overflowing.
+    Auto,
+    /// Always visible.
+    Always,
+    /// Shown while actively scrolling.
+    Scroll,
+    /// Shown on hover or active scroll (default).
+    #[default]
+    Hover,
+}
+
+#[derive(Clone, Copy)]
+struct ScrollAreaContext {
+    target: ElementRef,
+    kind: Prop<ScrollAreaType>,
+    hovered: Signal<bool>,
+}
+
+/// Props of [`ScrollArea`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct ScrollAreaProps {
+    /// Scroll axis (`"vertical"` or `"horizontal"`).
+    #[prop(default)]
+    pub orientation: Prop<ScrollAreaOrientation>,
+    /// Scrollbar visibility mode (`"hover"`, `"scroll"`, `"auto"`, `"always"`).
+    #[prop(default)]
+    pub scroll_type: Prop<ScrollAreaType>,
+    /// Scrollable content.
+    pub children: Prop<Children>,
+}
+
+/// Scrollable Metro viewport paired with a slim sharp-edged [`Scrollbar`].
+#[component]
+pub fn ScrollArea(props: ScrollAreaProps, _cx: Scope<NoEvent>) -> impl IntoElement {
+    let target = element_ref();
+    let hovered = signal(false);
+    let orientation = props.orientation.get_untracked();
+    provide_context(ScrollAreaContext {
+        target,
+        kind: props.scroll_type,
+        hovered,
+    });
+    view()
+        .relative()
+        .overflow_hidden()
+        .on_mouse_enter(move |_: &MouseEvent| hovered.set(true))
+        .on_mouse_leave(move |_: &MouseEvent| hovered.set(false))
+        .child(
+            scroll()
+                .element_ref(&target)
+                .scrollbar(false)
+                .size_full()
+                .when(orientation == ScrollAreaOrientation::Horizontal, |s| {
+                    s.horizontal()
+                })
+                .child(props.children),
+        )
+        .child(scrollbar().orientation(orientation))
+}
+
+/// Props of [`Scrollbar`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct ScrollbarProps {
+    /// Optional explicit scroll view [`ScrollbarTarget`] (inherits enclosing [`ScrollArea`] when omitted).
+    pub target: Prop<Option<ScrollbarTarget>>,
+    /// Axis of the scrollbar (`"vertical"` or `"horizontal"`).
+    #[prop(default)]
+    pub orientation: Prop<ScrollAreaOrientation>,
+}
+
+/// Slim sharp `0px` Metro scrollbar indicator.
+#[component]
+pub fn Scrollbar(props: ScrollbarProps, _cx: Scope<NoEvent>) -> impl IntoElement {
+    let t = scoped_theme();
+    let area = use_context::<ScrollAreaContext>();
+    let orientation = props.orientation.get_untracked();
+    let target = move || {
+        props
+            .target
+            .get()
+            .unwrap_or_else(|| area.map_or(ScrollbarTarget::None, |a| ScrollbarTarget::Ref(a.target)))
+    };
+
+    nsh_base::scrollbar()
+        .scroll(target)
+        .axis(match orientation {
+            ScrollAreaOrientation::Vertical => Axis::Vertical,
+            ScrollAreaOrientation::Horizontal => Axis::Horizontal,
+        })
+        .mode(move || match area {
+            None => ScrollbarMode::Scrolling,
+            Some(a) => match a.kind.get() {
+                ScrollAreaType::Auto | ScrollAreaType::Always => ScrollbarMode::Always,
+                ScrollAreaType::Scroll => ScrollbarMode::Scrolling,
+                ScrollAreaType::Hover if a.hovered.get() => ScrollbarMode::Always,
+                ScrollAreaType::Hover => ScrollbarMode::Scrolling,
+            },
+        })
+        .min_thumb_length(px(20.0))
+        .style_with(move |s| match orientation {
+            ScrollAreaOrientation::Vertical => s
+                .absolute()
+                .top_0()
+                .bottom_0()
+                .right_0()
+                .w(px(6.0))
+                .p(px(1.0)),
+            ScrollAreaOrientation::Horizontal => s
+                .absolute()
+                .left_0()
+                .right_0()
+                .bottom_0()
+                .h(px(6.0))
+                .p(px(1.0)),
+        })
+        .thumb_style(move |s: StyleRefinement| {
+            s.flex_1().bg(move || t.dim())
+        })
+}
+
+// ============================================================================
+// Chat / Messaging & DirectionProvider
+// ============================================================================
+
+/// Layout direction (`"ltr"` or `"rtl"`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PropEnum)]
+#[non_exhaustive]
+pub enum Direction {
+    /// Left-to-right layout.
+    #[default]
+    Ltr,
+    /// Right-to-left layout.
+    Rtl,
+}
+
+#[derive(Clone, Copy)]
+struct DirectionContext(Prop<Direction>);
+
+/// Props of [`DirectionProvider`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct DirectionProviderProps {
+    /// Layout direction (`"ltr"` or `"rtl"`).
+    #[prop(default)]
+    pub direction: Prop<Direction>,
+    /// Subtree inheriting this direction.
+    pub children: Prop<Children>,
+}
+
+/// Sets layout direction (`ltr` / `rtl`) for descendant messaging and UI components.
+#[component]
+pub fn DirectionProvider(props: DirectionProviderProps, _cx: Scope<NoEvent>) -> impl IntoElement {
+    provide_context(DirectionContext(props.direction));
+    view()
+        .direction(move || match props.direction.get() {
+            Direction::Ltr => LayoutDirection::Ltr,
+            Direction::Rtl => LayoutDirection::Rtl,
+        })
+        .child(props.children)
+}
+
+/// Returns the active [`Direction`] from the nearest enclosing [`DirectionProvider`].
+pub fn use_direction() -> Direction {
+    match use_context::<DirectionContext>() {
+        Some(c) => c.0.get(),
+        None if nsh_core::element::layout_rtl() => Direction::Rtl,
+        None => Direction::Ltr,
+    }
+}
+
+/// Message sender alignment (`"start"` incoming, `"end"` outgoing).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PropEnum)]
+#[non_exhaustive]
+pub enum MessageAlign {
+    /// Incoming message aligned to the start edge.
+    #[default]
+    Start,
+    /// Outgoing user message aligned to the end edge.
+    End,
+}
+
+#[derive(Clone, Copy)]
+struct MessageContext {
+    align: Prop<MessageAlign>,
+}
+
+/// Props of structural message layout wrappers ([`MessageGroup`], [`MessageAvatar`], [`MessageContent`]).
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct MessagePartProps {
+    /// Child elements.
+    pub children: Prop<Children>,
+}
+
+/// Groups consecutive messages from the same sender.
+#[component]
+pub fn MessageGroup(props: MessagePartProps, _cx: Scope<NoEvent>) -> impl IntoElement {
+    view().w_full().flex_col().gap(px(tokens::SPACE_2)).child(props.children)
+}
+
+/// Props of [`Message`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct MessageProps {
+    /// Alignment (`"start"` or `"end"`).
+    #[prop(default)]
+    pub align: Prop<MessageAlign>,
+    /// [`MessageAvatar`] and [`MessageContent`] children.
+    pub children: Prop<Children>,
+}
+
+/// Single conversation turn row.
+#[component]
+pub fn Message(props: MessageProps, _cx: Scope<NoEvent>) -> impl IntoElement {
+    provide_context(MessageContext { align: props.align });
+    view()
+        .w_full()
+        .gap(px(tokens::SPACE_2))
+        .style_with(move |s| {
+            if props.align.get() == MessageAlign::End {
+                s.flex_row_reverse()
+            } else {
+                s.flex_row()
+            }
+        })
+        .child(props.children)
+}
+
+impl MessageElement {
+    /// Aligns the message to the end edge (outgoing user message).
+    pub fn end(self) -> Self {
+        self.align(MessageAlign::End)
+    }
+}
+
+/// Square Metro contact avatar slot beside a [`Message`].
+#[component]
+pub fn MessageAvatar(props: MessagePartProps, _cx: Scope<NoEvent>) -> impl IntoElement {
+    let t = scoped_theme();
+    view()
+        .size(px(32.0))
+        .flex_shrink_0()
+        .self_end()
+        .bg(move || t.surface())
+        .flex_row()
+        .items_center()
+        .justify_center()
+        .child(props.children)
+}
+
+/// Column holding header, bubbles, attachments, and footer of a [`Message`].
+#[component]
+pub fn MessageContent(props: MessagePartProps, _cx: Scope<NoEvent>) -> impl IntoElement {
+    let msg = use_context::<MessageContext>();
+    let end = move || msg.is_some_and(|m| m.align.get() == MessageAlign::End);
+    view()
+        .flex_1()
+        .min_w(px(0.0))
+        .flex_col()
+        .gap(px(tokens::SPACE_1))
+        .style_when(end, |s| s.items_end())
+        .child(props.children)
+}
+
+/// Props of [`MessageHeader`] and [`MessageFooter`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct MessageMetaProps {
+    /// Metadata text (sender name or delivery status).
+    pub text: Prop<Option<SharedString>>,
+    /// Additional metadata children.
+    pub children: Prop<Children>,
+}
+
+/// Sender header label above a [`Message`].
+#[component]
+pub fn MessageHeader(props: MessageMetaProps, _cx: Scope<NoEvent>) -> impl IntoElement {
+    let t = scoped_theme();
+    view()
+        .flex_row()
+        .items_center()
+        .gap(px(tokens::SPACE_2))
+        .child(dynamic(move || {
+            props.text.get().map(|lbl| {
+                typography::caption(text(lbl))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(move || t.subtle())
+                    .into_element()
+            })
+        }))
+        .child(props.children)
+}
+
+/// Timestamp or delivery status line beneath a [`Message`].
+#[component]
+pub fn MessageFooter(props: MessageMetaProps, _cx: Scope<NoEvent>) -> impl IntoElement {
+    let t = scoped_theme();
+    view()
+        .flex_row()
+        .items_center()
+        .gap(px(tokens::SPACE_2))
+        .child(dynamic(move || {
+            props.text.get().map(|lbl| {
+                typography::caption(text(lbl))
+                    .text_color(move || t.subtle())
+                    .into_element()
+            })
+        }))
+        .child(props.children)
+}
+
+// ---- MessageScroller* ------------------------------------------------------
+
+/// Opening scroll position of a [`MessageScrollerProvider`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PropEnum)]
+#[non_exhaustive]
+pub enum MessageScrollerScrollPosition {
+    /// First message.
+    Start,
+    /// Last message (default).
+    #[default]
+    End,
+    /// Last anchored message.
+    LastAnchor,
+}
+
+/// Scroll target direction for [`MessageScrollerButton`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PropEnum)]
+#[non_exhaustive]
+pub enum MessageScrollerButtonDirection {
+    /// Scroll to top.
+    Start,
+    /// Scroll to bottom (default).
+    #[default]
+    End,
+}
+
+/// Scroll alignment mode for [`MessageScrollerHandle::scroll_to_message`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum MessageScrollerScrollAlign {
+    /// Align top edge.
+    #[default]
+    Start,
+    /// Center in viewport.
+    Center,
+    /// Align bottom edge.
+    End,
+    /// Minimal scroll to make visible.
+    Nearest,
+}
+
+/// Which scroll edges have remaining content.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct MessageScrollerScrollable {
+    /// More content above.
+    pub start: bool,
+    /// More content below.
+    pub end: bool,
+}
+
+/// Visible messages report from [`MessageScrollerHandle`].
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct MessageScrollerVisibility {
+    /// Current active anchor message ID.
+    pub current_anchor_id: Option<SharedString>,
+    /// Visible message IDs.
+    pub visible_message_ids: Vec<SharedString>,
+}
+
+#[derive(Clone, Copy)]
+struct ScrollerState {
+    list_ref: ElementRef,
+    scrollable: Signal<MessageScrollerScrollable>,
+    ids: Signal<Vec<SharedString>>,
+}
+
+/// Imperative handle returned by [`use_message_scroller`].
+#[derive(Clone, Copy)]
+pub struct MessageScrollerHandle {
+    state: ScrollerState,
+}
+
+impl MessageScrollerHandle {
+    /// Scrolls to the first message.
+    pub fn scroll_to_start(&self) {
+        self.state.list_ref.scroll_to_offset(px(0.0), false);
+    }
+
+    /// Scrolls to the last message.
+    pub fn scroll_to_end(&self) {
+        self.state.list_ref.scroll_to_end(false);
+    }
+
+    /// Scrolls to message `id` with `align`.
+    pub fn scroll_to_message(&self, id: &str, align: MessageScrollerScrollAlign) {
+        if let Some(idx) = self
+            .state
+            .ids
+            .with_untracked(|ids| ids.iter().position(|x| x.as_ref() == id))
+        {
+            let position = match align {
+                MessageScrollerScrollAlign::Start => 0.0,
+                MessageScrollerScrollAlign::Center => 0.5,
+                MessageScrollerScrollAlign::End => 1.0,
+                MessageScrollerScrollAlign::Nearest => 0.5,
+            };
+            self.state
+                .list_ref
+                .scroll_to_index(idx as u32, Percentage(position), px(0.0), false);
+        }
+    }
+
+    /// Returns which edges can currently scroll.
+    pub fn scrollable(&self) -> MessageScrollerScrollable {
+        self.state.scrollable.get()
+    }
+
+    /// Returns a visibility snapshot of anchored/visible message IDs.
+    pub fn visibility(&self) -> MessageScrollerVisibility {
+        MessageScrollerVisibility {
+            current_anchor_id: self.state.ids.with(|v| v.last().cloned()),
+            visible_message_ids: self.state.ids.get(),
+        }
+    }
+}
+
+/// Returns a [`MessageScrollerHandle`] for the nearest [`MessageScrollerProvider`].
+pub fn use_message_scroller() -> Option<MessageScrollerHandle> {
+    use_context::<ScrollerState>().map(|state| MessageScrollerHandle { state })
+}
+
+/// Props of [`MessageScrollerProvider`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct MessageScrollerProviderProps {
+    /// Keeps scrolled to bottom as new messages stream in (default `true`).
+    #[prop(default = true)]
+    pub auto_scroll: Prop<bool>,
+    /// Initial scroll anchor position.
+    #[prop(default)]
+    pub default_scroll_position: Prop<MessageScrollerScrollPosition>,
+    /// Child scroller and jump-to-bottom button.
+    pub children: Prop<Children>,
+}
+
+/// Context provider coordinating transcript scrolling and jump buttons.
+#[component]
+pub fn MessageScrollerProvider(
+    props: MessageScrollerProviderProps,
+    _cx: Scope<NoEvent>,
+) -> impl IntoElement {
+    let state = ScrollerState {
+        list_ref: element_ref(),
+        scrollable: signal(MessageScrollerScrollable::default()),
+        ids: signal(Vec::new()),
+    };
+    provide_context(state);
+    view()
+        .relative()
+        .size_full()
+        .min_h(px(0.0))
+        .flex_col()
+        .child(props.children)
+}
+
+/// Props of structural scroller parts ([`MessageScroller`], [`MessageScrollerViewport`], [`MessageScrollerItem`]).
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct MessageScrollerPartProps {
+    /// Child elements.
+    pub children: Prop<Children>,
+}
+
+/// Outer frame of a message transcript.
+#[component]
+pub fn MessageScroller(
+    props: MessageScrollerPartProps,
+    _cx: Scope<NoEvent>,
+) -> impl IntoElement {
+    view()
+        .relative()
+        .flex_1()
+        .min_h(px(0.0))
+        .flex_col()
+        .child(props.children)
+}
+
+/// Scrollable viewport wrapper inside [`MessageScroller`].
+#[component]
+pub fn MessageScrollerViewport(
+    props: MessageScrollerPartProps,
+    _cx: Scope<NoEvent>,
+) -> impl IntoElement {
+    view()
+        .role(AccessibilityRole::Group)
+        .label("Messages")
+        .flex_1()
+        .min_h(px(0.0))
+        .flex_col()
+        .child(props.children)
+}
+
+/// Props of [`MessageScrollerContent`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct MessageScrollerContentProps {
+    /// Optional virtualized list slot for message rows.
+    pub items: Prop<Option<Slot>>,
+    /// Message IDs corresponding to each list row.
+    #[prop(default)]
+    pub message_ids: Prop<Vec<SharedString>>,
+    /// Optional non-virtualized children when `items` is omitted.
+    pub children: Prop<Children>,
+}
+
+/// Transcript list container inside [`MessageScrollerViewport`].
+#[component]
+pub fn MessageScrollerContent(
+    props: MessageScrollerContentProps,
+    _cx: Scope<NoEvent>,
+) -> impl IntoElement {
+    let state = use_context::<ScrollerState>();
+    effect(move || {
+        if let Some(s) = state {
+            s.ids.set(props.message_ids.get());
+        }
+    });
+    match props.items.get_untracked() {
+        Some(slot) => {
+            let v = view().flex_1().min_h(px(0.0)).slot(Some(slot), |s| s);
+            match state {
+                Some(s) => v.element_ref(&s.list_ref).into_element(),
+                None => v.into_element(),
+            }
+        }
+        None => {
+            let sc = scroll().flex_1().min_h(px(0.0)).scrollbar(false);
+            let sc = match state {
+                Some(s) => sc.element_ref(&s.list_ref),
+                None => sc,
+            };
+            sc.child(
+                view()
+                    .flex_col()
+                    .gap(px(tokens::SPACE_4))
+                    .p(px(tokens::SPACE_3))
+                    .child(props.children),
+            )
+            .into_element()
+        }
+    }
+}
+
+/// Individual row wrapper inside [`MessageScrollerContent`].
+#[component]
+pub fn MessageScrollerItem(
+    props: MessageScrollerPartProps,
+    _cx: Scope<NoEvent>,
+) -> impl IntoElement {
+    view().w_full().flex_col().child(props.children)
+}
+
+/// Props of [`MessageScrollerButton`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct MessageScrollerButtonProps {
+    /// Target edge (`"start"` or `"end"`).
+    #[prop(default)]
+    pub direction: Prop<MessageScrollerButtonDirection>,
+    /// Accessible button label.
+    pub accessibility_label: Prop<Option<SharedString>>,
+}
+
+/// Sharp `0px` `2px`-bordered scroll-to-latest/start floating button.
+#[component]
+pub fn MessageScrollerButton(
+    props: MessageScrollerButtonProps,
+    _cx: Scope<NoEvent>,
+) -> impl IntoElement {
+    let t = scoped_theme();
+    let handle = use_message_scroller();
+    let dir = props.direction;
+    view()
+        .role(AccessibilityRole::Button)
+        .label(move || {
+            props.accessibility_label.get().unwrap_or_else(|| {
+                if dir.get() == MessageScrollerButtonDirection::Start {
+                    "Scroll to top".into()
+                } else {
+                    "Scroll to bottom".into()
+                }
+            })
+        })
+        .focusable(true)
+        .cursor_pointer()
+        .absolute()
+        .right(px(tokens::SPACE_4))
+        .bottom(px(tokens::SPACE_4))
+        .size(px(36.0))
+        .bg(move || t.chrome())
+        .border_2()
+        .border_color(move || t.control_border())
+        .flex_row()
+        .items_center()
+        .justify_center()
+        .hover(|s| s.bg(move || t.accent()))
+        .active(|s| press_tilt(s, || false))
+        .on_press(move || {
+            if let Some(h) = handle {
+                match dir.get_untracked() {
+                    MessageScrollerButtonDirection::Start => h.scroll_to_start(),
+                    MessageScrollerButtonDirection::End => h.scroll_to_end(),
+                }
+            }
+        })
+        .child(dynamic(move || {
+            let ic = if dir.get() == MessageScrollerButtonDirection::Start {
+                IconName::ArrowUp
+            } else {
+                IconName::ArrowDown
+            };
+            icon(ic)
+                .size(px(16.0))
+                .text_color(move || t.foreground())
+                .into_element()
+        }))
+}
+
+// ---- Bubble* (WP8 Messaging Sharp Corner-Tailed Bubbles) -------------------
+
+/// Visual style of a [`Bubble`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PropEnum)]
+#[non_exhaustive]
+pub enum BubbleVariant {
+    /// WP8 user accent bubble (`PhoneAccentBrush` + `on_accent`).
+    #[default]
+    Default,
+    /// Secondary surface bubble.
+    Secondary,
+    /// Incoming chrome/surface bubble.
+    Muted,
+    /// Subtle accent-tinted bubble.
+    Tinted,
+    /// `2px` bordered transparent bubble.
+    Outline,
+    /// Unboxed plain message text.
+    Ghost,
+    /// Destructive error bubble.
+    Destructive,
+}
+
+/// Bubble horizontal alignment (`"start"` or `"end"`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PropEnum)]
+#[non_exhaustive]
+pub enum BubbleAlign {
+    /// Start side (incoming).
+    #[default]
+    Start,
+    /// End side (outgoing).
+    End,
+}
+
+/// Vertical edge for [`BubbleReactions`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PropEnum)]
+#[non_exhaustive]
+pub enum BubbleReactionsSide {
+    /// Top edge.
+    Top,
+    /// Bottom edge (default).
+    #[default]
+    Bottom,
+}
+
+/// Horizontal corner for [`BubbleReactions`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PropEnum)]
+#[non_exhaustive]
+pub enum BubbleReactionsAlign {
+    /// Start corner.
+    Start,
+    /// End corner (default).
+    #[default]
+    End,
+}
+
+#[derive(Clone, Copy)]
+struct BubbleContext {
+    variant: Prop<BubbleVariant>,
+    align: Prop<BubbleAlign>,
+}
+
+/// Props of [`BubbleGroup`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct BubbleGroupProps {
+    /// [`Bubble`] children.
+    pub children: Prop<Children>,
+}
+
+/// Vertical stack of consecutive [`Bubble`]s.
+#[component]
+pub fn BubbleGroup(props: BubbleGroupProps, _cx: Scope<NoEvent>) -> impl IntoElement {
+    view().w_full().flex_col().gap(px(tokens::SPACE_2)).child(props.children)
+}
+
+/// Props of [`Bubble`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct BubbleProps {
+    /// Bubble color style (`"default"`, `"secondary"`, `"muted"`, `"tinted"`, `"outline"`, `"ghost"`, `"destructive"`).
+    #[prop(default)]
+    pub variant: Prop<BubbleVariant>,
+    /// Bubble horizontal alignment (`"start"` or `"end"`).
+    #[prop(default)]
+    pub align: Prop<BubbleAlign>,
+    /// [`BubbleContent`] and optional [`BubbleReactions`].
+    pub children: Prop<Children>,
+}
+
+/// Windows Phone 8 sharp `0px` messaging bubble with corner tail indicator.
+#[component]
+pub fn Bubble(props: BubbleProps, _cx: Scope<NoEvent>) -> impl IntoElement {
+    let msg = use_context::<MessageContext>();
+    let effective_align = computed(move || {
+        if msg.is_some_and(|m| m.align.get() == MessageAlign::End) {
+            BubbleAlign::End
+        } else {
+            props.align.get()
+        }
+    });
+    provide_context(BubbleContext {
+        variant: props.variant,
+        align: props.align,
+    });
+    view()
+        .relative()
+        .flex_col()
+        .gap(px(2.0))
+        .max_w(move || {
+            if props.variant.get() == BubbleVariant::Ghost {
+                relative(1.0)
+            } else {
+                relative(0.82)
+            }
+        })
+        .style_when(
+            move || effective_align.get() == BubbleAlign::End,
+            |s| s.self_end(),
+        )
+        .child(props.children)
+}
+
+impl BubbleElement {
+    /// Applies `BubbleVariant::Secondary`.
+    pub fn secondary(self) -> Self {
+        self.variant(BubbleVariant::Secondary)
+    }
+    /// Applies `BubbleVariant::Muted`.
+    pub fn muted(self) -> Self {
+        self.variant(BubbleVariant::Muted)
+    }
+    /// Applies `BubbleVariant::Tinted`.
+    pub fn tinted(self) -> Self {
+        self.variant(BubbleVariant::Tinted)
+    }
+    /// Applies `BubbleVariant::Outline`.
+    pub fn outline(self) -> Self {
+        self.variant(BubbleVariant::Outline)
+    }
+    /// Applies `BubbleVariant::Ghost`.
+    pub fn ghost(self) -> Self {
+        self.variant(BubbleVariant::Ghost)
+    }
+    /// Applies `BubbleVariant::Destructive`.
+    pub fn destructive(self) -> Self {
+        self.variant(BubbleVariant::Destructive)
+    }
+    /// Aligns the bubble to the end edge.
+    pub fn end(self) -> Self {
+        self.align(BubbleAlign::End)
+    }
+}
+
+/// Props of [`BubbleContent`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct BubbleContentProps {
+    /// Message body text.
+    pub text: Prop<Option<SharedString>>,
+    /// Makes the bubble interactive (quick reply / clickable message).
+    #[prop(default)]
+    pub pressable: Prop<bool>,
+    /// Accessible label when `pressable` is `true`.
+    pub accessibility_label: Prop<Option<SharedString>>,
+    /// Rich content inside the bubble.
+    pub children: Prop<Children>,
+}
+
+/// Events emitted by [`BubbleContent`].
+#[derive(Debug, Clone, PartialEq, Event)]
+pub enum BubbleContentEvent {
+    /// Pressable bubble was tapped.
+    Press,
+}
+
+/// Text/content box inside [`Bubble`] styled with sharp `0px` Metro colors and corner tail accent.
+#[component]
+pub fn BubbleContent(
+    props: BubbleContentProps,
+    cx: Scope<BubbleContentEvent>,
+) -> impl IntoElement {
+    let t = scoped_theme();
+    let b = use_context::<BubbleContext>();
+    let msg = use_context::<MessageContext>();
+    let variant = move || b.map_or(BubbleVariant::Default, |c| c.variant.get());
+    let is_end = move || {
+        msg.is_some_and(|m| m.align.get() == MessageAlign::End)
+            || b.is_some_and(|c| c.align.get() == BubbleAlign::End)
+    };
+    let pressable = props.pressable.get_untracked();
+
+    let box_bg = move || match variant() {
+        BubbleVariant::Default => t.accent(),
+        BubbleVariant::Secondary => t.surface(),
+        BubbleVariant::Muted => t.chrome(),
+        BubbleVariant::Tinted => t.accent().opacity(0.22),
+        BubbleVariant::Outline => t.background(),
+        BubbleVariant::Ghost => AdaptiveColor::TRANSPARENT,
+        BubbleVariant::Destructive => t.danger(),
+    };
+    let box_fg = move || match variant() {
+        BubbleVariant::Default | BubbleVariant::Destructive => t.on_accent(),
+        _ => t.foreground(),
+    };
+
+    let tail = when(
+        move || variant() != BubbleVariant::Ghost,
+        move || {
+            view()
+                .w(px(10.0))
+                .h(px(6.0))
+                .bg(box_bg)
+                .style_when(is_end, |s| s.self_end())
+        },
+    );
+
+    let body = view()
+        .px(move || {
+            if variant() == BubbleVariant::Ghost {
+                px(0.0)
+            } else {
+                px(tokens::SPACE_3)
+            }
+        })
+        .py(move || {
+            if variant() == BubbleVariant::Ghost {
+                px(0.0)
+            } else {
+                px(tokens::SPACE_2)
+            }
+        })
+        .bg(box_bg)
+        .text_color(box_fg)
+        .style_when(
+            move || variant() == BubbleVariant::Outline,
+            move |s| s.border_2().border_color(move || t.control_border()),
+        )
+        .when(pressable, move |v| {
+            v.role(AccessibilityRole::Button)
+                .focusable(true)
+                .cursor_pointer()
+                .optional_label(move || props.accessibility_label.get().or_else(|| props.text.get()))
+                .active(|s| press_tilt(s, || false))
+                .on_press(move || cx.emit(BubbleContentEvent::Press))
+        })
+        .child(dynamic(move || {
+            props.text.get().map(|lbl| {
+                typography::body(text(lbl))
+                    .text_color(box_fg)
+                    .into_element()
+            })
+        }))
+        .child(props.children);
+
+    view().flex_col().child(body).child(tail)
+}
+
+/// Props of [`BubbleReactions`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct BubbleReactionsProps {
+    /// Vertical edge (`"top"` or `"bottom"`).
+    #[prop(default)]
+    pub side: Prop<BubbleReactionsSide>,
+    /// Horizontal alignment (`"start"` or `"end"`).
+    #[prop(default)]
+    pub align: Prop<BubbleReactionsAlign>,
+    /// Accessible description for screen readers.
+    pub accessibility_label: Prop<Option<SharedString>>,
+    /// Reaction badges or buttons.
+    pub children: Prop<Children>,
+}
+
+/// Sharp `0px` reaction strip attached to a [`Bubble`] edge.
+#[component]
+pub fn BubbleReactions(props: BubbleReactionsProps, _cx: Scope<NoEvent>) -> impl IntoElement {
+    let t = scoped_theme();
+    view()
+        .flex_row()
+        .items_center()
+        .gap(px(tokens::SPACE_1))
+        .px(px(tokens::SPACE_2))
+        .py(px(2.0))
+        .bg(move || t.surface())
+        .border_1()
+        .border_color(move || t.border())
+        .optional_label(props.accessibility_label)
+        .style_when(
+            move || props.align.get() == BubbleReactionsAlign::End,
+            |s| s.self_end(),
+        )
+        .child(props.children)
+}
+
+// ---- Attachment* -----------------------------------------------------------
+
+/// Lifecycle state of an [`Attachment`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PropEnum)]
+#[non_exhaustive]
+pub enum AttachmentState {
+    /// Queued, dashed border.
+    Idle,
+    /// Upload in progress.
+    Uploading,
+    /// Processing preview.
+    Processing,
+    /// Failed with `danger` border/text.
+    Error,
+    /// Ready/completed (default).
+    #[default]
+    Done,
+}
+
+/// Size tier of an [`Attachment`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PropEnum)]
+#[non_exhaustive]
+pub enum AttachmentSize {
+    /// Standard size (`40pt` media).
+    #[default]
+    Default,
+    /// Small size (`32pt` media).
+    Sm,
+    /// Extra small size (`28pt` media).
+    Xs,
+}
+
+/// Layout direction of an [`Attachment`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PropEnum)]
+#[non_exhaustive]
+pub enum AttachmentOrientation {
+    /// Horizontal row (default).
+    #[default]
+    Horizontal,
+    /// Vertical tile card.
+    Vertical,
+}
+
+/// Media variant inside [`AttachmentMedia`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PropEnum)]
+#[non_exhaustive]
+pub enum AttachmentMediaVariant {
+    /// File icon box (default).
+    #[default]
+    Icon,
+    /// Image preview thumbnail.
+    Image,
+}
+
+/// Props of [`Attachment`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct AttachmentProps {
+    /// Upload/processing state.
+    #[prop(default)]
+    pub state: Prop<AttachmentState>,
+    /// Size tier.
+    #[prop(default)]
+    pub size: Prop<AttachmentSize>,
+    /// Horizontal or vertical layout.
+    #[prop(default)]
+    pub orientation: Prop<AttachmentOrientation>,
+    /// [`AttachmentMedia`], [`AttachmentContent`], [`AttachmentActions`], [`AttachmentTrigger`] children.
+    pub children: Prop<Children>,
+}
+
+/// Sharp `0px` Metro file/media attachment card.
+#[component]
+pub fn Attachment(props: AttachmentProps, _cx: Scope<NoEvent>) -> impl IntoElement {
+    let t = scoped_theme();
+    view()
+        .relative()
+        .p(px(tokens::SPACE_2))
+        .bg(move || t.surface())
+        .border_2()
+        .border_color(move || {
+            if props.state.get() == AttachmentState::Error {
+                t.danger()
+            } else {
+                t.border()
+            }
+        })
+        .text_color(move || t.foreground())
+        .style_with(move |s| match props.orientation.get() {
+            AttachmentOrientation::Horizontal => {
+                s.flex_row().items_center().gap(px(tokens::SPACE_2)).min_w(px(180.0))
+            }
+            AttachmentOrientation::Vertical => {
+                s.flex_col().items_start().gap(px(tokens::SPACE_2)).w(px(120.0))
+            }
+        })
+        .child(props.children)
+}
+
+/// Props of [`AttachmentMedia`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct AttachmentMediaProps {
+    /// `"icon"` or `"image"`.
+    #[prop(default)]
+    pub variant: Prop<AttachmentMediaVariant>,
+    /// Windows Phone icon when `variant` is `"icon"`.
+    pub icon: Prop<Option<IconName>>,
+    /// Image URI when `variant` is `"image"`.
+    pub src: Prop<Option<SharedString>>,
+    /// Accessible alt text for the image.
+    pub alt: Prop<Option<SharedString>>,
+    /// Custom media children.
+    pub children: Prop<Children>,
+}
+
+/// Square icon or thumbnail preview inside [`Attachment`].
+#[component]
+pub fn AttachmentMedia(props: AttachmentMediaProps, _cx: Scope<NoEvent>) -> impl IntoElement {
+    let t = scoped_theme();
+    view()
+        .size(px(40.0))
+        .flex_shrink_0()
+        .bg(move || t.inset())
+        .flex_row()
+        .items_center()
+        .justify_center()
+        .overflow_hidden()
+        .child(dynamic(move || {
+            props.icon.get().map(|ic| {
+                icon(ic)
+                    .size(px(18.0))
+                    .text_color(move || t.foreground())
+                    .into_element()
+            })
+        }))
+        .child(dynamic(move || {
+            props.src.get().map(|src| {
+                image(src)
+                    .size_full()
+                    .accessible(props.alt.get().is_some())
+                    .optional_label(props.alt.get())
+                    .into_element()
+            })
+        }))
+        .child(props.children)
+}
+
+/// Props of structural attachment wrappers ([`AttachmentContent`], [`AttachmentActions`], [`AttachmentGroup`]).
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct AttachmentPartProps {
+    /// Child elements.
+    pub children: Prop<Children>,
+}
+
+/// Text metadata column inside [`Attachment`].
+#[component]
+pub fn AttachmentContent(props: AttachmentPartProps, _cx: Scope<NoEvent>) -> impl IntoElement {
+    view()
+        .flex_1()
+        .min_w(px(0.0))
+        .flex_col()
+        .gap(px(2.0))
+        .child(props.children)
+}
+
+/// Props of [`AttachmentTitle`] and [`AttachmentDescription`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct AttachmentTextProps {
+    /// Displayed text.
+    pub text: Prop<SharedString>,
+}
+
+/// File name inside [`AttachmentContent`].
+#[component]
+pub fn AttachmentTitle(props: AttachmentTextProps, _cx: Scope<NoEvent>) -> impl IntoElement {
+    let t = scoped_theme();
+    typography::body(text(move || props.text.get()))
+        .font_weight(FontWeight::SEMIBOLD)
+        .number_of_lines(1)
+        .text_color(move || t.foreground())
+}
+
+/// File metadata inside [`AttachmentContent`].
+#[component]
+pub fn AttachmentDescription(
+    props: AttachmentTextProps,
+    _cx: Scope<NoEvent>,
+) -> impl IntoElement {
+    let t = scoped_theme();
+    typography::caption(text(move || props.text.get()))
+        .number_of_lines(1)
+        .text_color(move || t.subtle())
+}
+
+/// Action button strip inside [`Attachment`].
+#[component]
+pub fn AttachmentActions(props: AttachmentPartProps, _cx: Scope<NoEvent>) -> impl IntoElement {
+    view()
+        .relative()
+        .z_index(2)
+        .flex_row()
+        .items_center()
+        .gap(px(tokens::SPACE_1))
+        .child(props.children)
+}
+
+/// Props of [`AttachmentAction`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct AttachmentActionProps {
+    /// Action icon.
+    pub icon: Prop<Option<IconName>>,
+    /// Accessible label for the action button.
+    pub accessibility_label: Prop<Option<SharedString>>,
+}
+
+/// Events emitted by [`AttachmentAction`].
+#[derive(Debug, Clone, PartialEq, Event)]
+pub enum AttachmentActionEvent {
+    /// Action button was pressed.
+    Press,
+}
+
+/// Small icon action button inside [`AttachmentActions`].
+#[component]
+pub fn AttachmentAction(
+    props: AttachmentActionProps,
+    cx: Scope<AttachmentActionEvent>,
+) -> impl IntoElement {
+    let t = scoped_theme();
+    transition_colors(
+        view()
+            .role(AccessibilityRole::Button)
+            .optional_label(props.accessibility_label)
+            .focusable(true)
+            .cursor_pointer()
+            .size(px(28.0))
+            .flex_row()
+            .items_center()
+            .justify_center()
+            .hover(|s| s.bg(move || t.foreground().opacity(0.08)))
+            .active(|s| press_tilt(s, || false))
+            .on_press(move || cx.emit(AttachmentActionEvent::Press)),
+    )
+    .child(dynamic(move || {
+        props.icon.get().map(|ic| {
+            icon(ic)
+                .size(px(14.0))
+                .text_color(move || t.foreground())
+                .into_element()
+        })
+    }))
+}
+
+/// Props of [`AttachmentTrigger`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct AttachmentTriggerProps {
+    /// Accessible label for opening the attachment.
+    pub accessibility_label: Prop<Option<SharedString>>,
+}
+
+/// Events emitted by [`AttachmentTrigger`].
+#[derive(Debug, Clone, PartialEq, Event)]
+pub enum AttachmentTriggerEvent {
+    /// Attachment overlay trigger was pressed.
+    Press,
+}
+
+/// Full-card interactive overlay inside [`Attachment`].
+#[component]
+pub fn AttachmentTrigger(
+    props: AttachmentTriggerProps,
+    cx: Scope<AttachmentTriggerEvent>,
+) -> impl IntoElement {
+    view()
+        .absolute()
+        .inset_0()
+        .z_index(1)
+        .role(AccessibilityRole::Button)
+        .optional_label(props.accessibility_label)
+        .focusable(true)
+        .cursor_pointer()
+        .on_press(move || cx.emit(AttachmentTriggerEvent::Press))
+}
+
+/// Horizontal scrolling group of [`Attachment`]s.
+#[component]
+pub fn AttachmentGroup(props: AttachmentPartProps, _cx: Scope<NoEvent>) -> impl IntoElement {
+    scroll()
+        .horizontal()
+        .scrollbar(false)
+        .w_full()
+        .child(
+            view()
+                .flex_row()
+                .items_stretch()
+                .gap(px(tokens::SPACE_2))
+                .py(px(tokens::SPACE_1))
+                .child(props.children),
+        )
+}
+
+// ---- Marker* ---------------------------------------------------------------
+
+/// Visual style of a conversation timeline [`Marker`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PropEnum)]
+#[non_exhaustive]
+pub enum MarkerVariant {
+    /// Inline subtle text marker.
+    #[default]
+    Default,
+    /// Centered text flanked by hairline horizontal rules.
+    Separator,
+    /// Marker underlined by a full-width hairline divider.
+    Border,
+}
+
+/// Props of [`Marker`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct MarkerProps {
+    /// Visual style (`"default"`, `"separator"`, `"border"`).
+    #[prop(default)]
+    pub variant: Prop<MarkerVariant>,
+    /// Makes the marker clickable as a button.
+    #[prop(default)]
+    pub pressable: Prop<bool>,
+    /// Styles and exposes the marker as a link.
+    #[prop(default)]
+    pub link: Prop<bool>,
+    /// Accessible label when interactive.
+    pub accessibility_label: Prop<Option<SharedString>>,
+    /// [`MarkerIcon`] and [`MarkerContent`] children.
+    pub children: Prop<Children>,
+}
+
+/// Events emitted by [`Marker`].
+#[derive(Debug, Clone, PartialEq, Event)]
+pub enum MarkerEvent {
+    /// Interactive marker was pressed.
+    Press,
+}
+
+/// Conversation timeline marker (day divider, system status, or event note).
+#[component]
+pub fn Marker(props: MarkerProps, cx: Scope<MarkerEvent>) -> impl IntoElement {
+    let t = scoped_theme();
+    let link = props.link.get_untracked();
+    let pressable = link || props.pressable.get_untracked();
+    let is_sep = move || props.variant.get() == MarkerVariant::Separator;
+    let is_border = move || props.variant.get() == MarkerVariant::Border;
+
+    let row = view()
+        .w_full()
+        .min_h(px(24.0))
+        .flex_row()
+        .items_center()
+        .gap(px(tokens::SPACE_2))
+        .text_color(move || t.subtle())
+        .style_when(is_border, move |s| {
+            s.pb(px(tokens::SPACE_2))
+                .border_b_1()
+                .border_color(move || t.border())
+        })
+        .child(when(is_sep, move || {
+            view().flex_1().h(px(tokens::HAIRLINE)).bg(move || t.border())
+        }))
+        .child(props.children)
+        .child(when(is_sep, move || {
+            view().flex_1().h(px(tokens::HAIRLINE)).bg(move || t.border())
+        }));
+
+    if !pressable {
+        row
+    } else {
+        row.role(if link {
+            AccessibilityRole::Link
+        } else {
+            AccessibilityRole::Button
+        })
+        .focusable(true)
+        .optional_label(props.accessibility_label)
+        .cursor_pointer()
+        .on_press(move || cx.emit(MarkerEvent::Press))
+    }
+}
+
+impl MarkerElement {
+    /// Applies `MarkerVariant::Separator`.
+    pub fn separator(self) -> Self {
+        self.variant(MarkerVariant::Separator)
+    }
+    /// Applies `MarkerVariant::Border`.
+    pub fn border(self) -> Self {
+        self.variant(MarkerVariant::Border)
+    }
+}
+
+/// Props of [`MarkerIcon`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct MarkerIconProps {
+    /// Windows Phone icon name.
+    pub icon: Prop<Option<IconName>>,
+    /// Custom icon content.
+    pub children: Prop<Children>,
+}
+
+/// Leading `14pt` icon inside [`Marker`].
+#[component]
+pub fn MarkerIcon(props: MarkerIconProps, _cx: Scope<NoEvent>) -> impl IntoElement {
+    let t = scoped_theme();
+    view()
+        .accessibility_elements_hidden(true)
+        .flex_row()
+        .items_center()
+        .child(dynamic(move || {
+            props.icon.get().map(|ic| {
+                icon(ic)
+                    .size(px(14.0))
+                    .text_color(move || t.subtle())
+                    .into_element()
+            })
+        }))
+        .child(props.children)
+}
+
+/// Props of [`MarkerContent`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct MarkerContentProps {
+    /// Marker label text.
+    pub text: Prop<Option<SharedString>>,
+    /// Custom marker content.
+    pub children: Prop<Children>,
+}
+
+/// Text label inside [`Marker`].
+#[component]
+pub fn MarkerContent(props: MarkerContentProps, _cx: Scope<NoEvent>) -> impl IntoElement {
+    let t = scoped_theme();
+    view()
+        .flex_row()
+        .items_center()
+        .child(dynamic(move || {
+            props.text.get().map(|lbl| {
+                typography::caption(text(lbl))
+                    .text_color(move || t.subtle())
+                    .into_element()
+            })
+        }))
+        .child(props.children)
+}
+
+pub(crate) fn register(registry: &mut Registry) {
+    registry
+        .register::<Tile>()
+        .register::<TileGrid>()
+        .register::<JumpList>()
+        .register::<JumpListGroup>()
+        .register::<ListItem>()
+        .register::<Item>()
+        .register::<ItemGroup>()
+        .register::<ItemSeparator>()
+        .register::<ItemMedia>()
+        .register::<ItemContent>()
+        .register::<ItemTitle>()
+        .register::<ItemDescription>()
+        .register::<ItemActions>()
+        .register::<ItemHeader>()
+        .register::<ItemFooter>()
+        .register::<DescriptionList>()
+        .register::<DescriptionItem>()
+        .register::<DescriptionTerm>()
+        .register::<DescriptionDetails>()
+        .register::<Table>()
+        .register::<TableHeader>()
+        .register::<TableBody>()
+        .register::<TableFooter>()
+        .register::<TableRow>()
+        .register::<TableHead>()
+        .register::<TableCell>()
+        .register::<TableCaption>()
+        .register::<DataTable>()
+        .register::<Tree>()
+        .register::<Accordion>()
+        .register::<AccordionItem>()
+        .register::<AccordionTrigger>()
+        .register::<AccordionPanel>()
+        .register::<Collapsible>()
+        .register::<CollapsibleTrigger>()
+        .register::<CollapsibleContent>()
+        .register::<Carousel>()
+        .register::<CarouselContent>()
+        .register::<CarouselItem>()
+        .register::<CarouselPrevious>()
+        .register::<CarouselNext>()
+        .register::<ResizablePanelGroup>()
+        .register::<ResizablePanel>()
+        .register::<ResizableHandle>()
+        .register::<ScrollArea>()
+        .register::<Scrollbar>()
+        .register::<MessageGroup>()
+        .register::<Message>()
+        .register::<MessageAvatar>()
+        .register::<MessageContent>()
+        .register::<MessageHeader>()
+        .register::<MessageFooter>()
+        .register::<MessageScrollerProvider>()
+        .register::<MessageScroller>()
+        .register::<MessageScrollerViewport>()
+        .register::<MessageScrollerContent>()
+        .register::<MessageScrollerItem>()
+        .register::<MessageScrollerButton>()
+        .register::<BubbleGroup>()
+        .register::<Bubble>()
+        .register::<BubbleContent>()
+        .register::<BubbleReactions>()
+        .register::<Attachment>()
+        .register::<AttachmentMedia>()
+        .register::<AttachmentContent>()
+        .register::<AttachmentTitle>()
+        .register::<AttachmentDescription>()
+        .register::<AttachmentActions>()
+        .register::<AttachmentAction>()
+        .register::<AttachmentTrigger>()
+        .register::<AttachmentGroup>()
+        .register::<Marker>()
+        .register::<MarkerIcon>()
+        .register::<MarkerContent>()
+        .register::<DirectionProvider>();
+}

@@ -1,0 +1,37 @@
+[package]
+name = "nsh-wpui"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Windows Phone (Metro) UI component library and whole-system shell for NSH (Rust + TSX)"
+keywords = ["nsh", "wp", "metro", "windows-phone", "ui", "components", "nshm"]
+categories = ["gui"]
+exclude = ["/examples", "/tests", "/target", "/thirdparty", "/.tmp"]
+
+[workspace]
+
+[lib]
+name = "nsh_wpui"
+
+[dependencies]
+nsh-core = "0.9"
+nsh-base = { version = "0.9", default-features = false }
+chrono = { version = "0.4.45", default-features = false, features = ["std"] }
+log = "0.4"
+serde_json = "1"
+
+[features]
+default = ["chart"]
+# Line, area, bar and pie charts powered by nsh-base/plot.
+chart = ["nsh-base/plot"]
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+chrono = { version = "0.4.45", default-features = false, features = ["std", "clock"] }
+
+[dev-dependencies]
+nsh-core = { version = "0.9", features = ["declarations"] }
+nsh-engine = { version = "0.9", default-features = false }
+nsh-testing = { version = "0.9", default-features = false }
+
+[lints.rust]
+missing_docs = "warn"
