@@ -3,14 +3,21 @@
 //!
 //! - **WPToolkit (`Microsoft.Phone.Controls.Toolkit`)**: [`LoopingSelector`],
 //!   [`RecurringDaysPicker`] (+ [`summarize_days_of_week`]), [`SpeechTextBox`],
-//!   and [`RelativeTimeText`] (+ [`format_wp_relative_time`]).
+//!   [`RelativeTimeText`] (+ [`format_wp_relative_time`]), and [`WpDateTimeText`]
+//!   (+ [`format_wp_hourly_time`], [`format_wp_daily_time`],
+//!   [`format_wp_listview_time`], [`format_wp_thread_time`], [`format_wp_full_time`]).
 //! - **Coding4Fun Toolkit (`Coding4Fun.Toolkit.Controls`)**: [`ColorHexagonPicker`],
-//!   [`ChatBubbleTextBox`], [`AppBarPrompt`], [`ProgressOverlay`], [`MetroFlow`],
-//!   [`TileNotification`], and [`MemoryCounter`].
+//!   [`ColorSlider`], [`ColorSpectrumPicker`], [`ChatBubble`], [`ChatBubbleTextBox`],
+//!   [`SuperSlider`], [`ImageTile`], [`OpacityToggleButton`], [`RectangularButton`],
+//!   [`AppBarPrompt`], [`MessagePrompt`], [`PasswordInputPrompt`], [`ToastPrompt`],
+//!   [`ProgressOverlay`], [`MetroFlow`], [`TileNotification`], [`MemoryCounter`],
+//!   and [`LockScreenPreview`].
 
+use chrono::{DateTime, Datelike, Timelike, Utc};
 use nsh_core::{
     PointerEvents, TouchEvent, TouchPhase, TransformKind,
-    element::{Painter, canvas, overlay},
+    element::{ImageSrc, Painter, canvas, overlay},
+    geometry::{Axis, Bounds},
     prelude::*,
 };
 
@@ -25,12 +32,15 @@ use crate::{
         },
         typography,
     },
-    theme::{Theme, ThemeMode, WpAccent, WpThemeHandle, scoped_theme, swatch_from_hsv},
+    theme::{
+        Theme, ThemeMode, WpAccent, WpThemeHandle, on_accent_for, scoped_theme, swatch_from_hsv,
+    },
     tokens,
     ui::{
         feedback::performance_progress_bar,
-        fields::{SelectItem, field, input},
+        fields::{SelectItem, field, input, password_box},
         shells::{app_bar_button, application_bar},
+        toolkit::round_button,
     },
 };
 
@@ -1096,9 +1106,70 @@ pub enum ChatBubbleTextBoxEvent {
     Change(SharedString),
 }
 
+fn render_chat_bubble_tail(
+    t: WpThemeHandle,
+    dir: Prop<ChatBubbleDirection>,
+    upper: bool,
+    fill_color_fn: impl Fn() -> AdaptiveColor + Copy + 'static,
+) -> impl IntoElement {
+    let align_right = move || {
+        matches!(
+            dir.get(),
+            ChatBubbleDirection::LowerRight | ChatBubbleDirection::UpperRight
+        )
+    };
+    view()
+        .w_full()
+        .px(px(12.0))
+        .flex_row()
+        .style_when(align_right, |s| s.justify_end())
+        .style_when(move || !align_right(), |s| s.justify_start())
+        .child(
+            canvas(move || {
+                // Exact Coding4Fun ChatBubble / ChatBubbleTextBox XAML geometry:
+                // Width="18" Height="12" Margin="12,0" right-triangle path.
+                let w = 18.0_f32;
+                let h = 12.0_f32;
+                let right = align_right();
+                let fill_c = resolve_canvas_color(t, fill_color_fn());
+                let mut p = Painter::new().fill_color(fill_c).begin_path();
+                if upper {
+                    if right {
+                        // UpperRightPath: M0,1 L1,1 L1,0
+                        p = p
+                            .move_to(px(0.0), px(h))
+                            .line_to(px(w), px(h))
+                            .line_to(px(w), px(0.0));
+                    } else {
+                        // UpperLeftPath: M0,0 L1,1 L0,1
+                        p = p
+                            .move_to(px(0.0), px(0.0))
+                            .line_to(px(w), px(h))
+                            .line_to(px(0.0), px(h));
+                    }
+                } else if right {
+                    // LowerRightPath: M0,0 L1,1 L1,0
+                    p = p
+                        .move_to(px(0.0), px(0.0))
+                        .line_to(px(w), px(h))
+                        .line_to(px(w), px(0.0));
+                } else {
+                    // LowerLeftPath: M0,0 L0,1 L1,0
+                    p = p
+                        .move_to(px(0.0), px(0.0))
+                        .line_to(px(0.0), px(h))
+                        .line_to(px(w), px(0.0));
+                }
+                p.close_path().fill().finish()
+            })
+            .w(px(18.0))
+            .h(px(12.0)),
+        )
+}
+
 /// Coding4Fun Toolkit `ChatBubbleTextBox`
 /// (`Coding4Fun.Toolkit.Controls.ChatBubbleTextBox`): Windows Phone messaging
-/// input box with integrated triangular speech-bubble tail.
+/// input box with integrated `18x12` triangular speech-bubble tail.
 #[component]
 pub fn ChatBubbleTextBox(
     props: ChatBubbleTextBoxProps,
@@ -1109,59 +1180,12 @@ pub fn ChatBubbleTextBox(
     let cur_val = computed(move || props.value.get().unwrap_or_else(|| own_val.get()));
     let dir = props.bubble_direction;
     let is_disabled = move || props.disabled.get();
-
-    let render_tail = move |upper: bool| {
-        let align_right = matches!(
-            dir.get(),
-            ChatBubbleDirection::LowerRight | ChatBubbleDirection::UpperRight
-        );
-        view()
-            .w_full()
-            .px(px(tokens::SPACE_4))
-            .flex_row()
-            .style_when(move || align_right, |s| s.justify_end())
-            .style_when(move || !align_right, |s| s.justify_start())
-            .child(
-                canvas(move || {
-                    let w = 14.0_f32;
-                    let h = 10.0_f32;
-                    let fill_c = resolve_canvas_color(
-                        t,
-                        if is_disabled() {
-                            t.disabled()
-                        } else {
-                            t.control_border()
-                        },
-                    );
-                    let mut p = Painter::new().fill_color(fill_c).begin_path();
-                    if upper {
-                        if align_right {
-                            p = p
-                                .move_to(px(w), px(0.0))
-                                .line_to(px(w), px(h))
-                                .line_to(px(0.0), px(h));
-                        } else {
-                            p = p
-                                .move_to(px(0.0), px(0.0))
-                                .line_to(px(w), px(h))
-                                .line_to(px(0.0), px(h));
-                        }
-                    } else if align_right {
-                        p = p
-                            .move_to(px(0.0), px(0.0))
-                            .line_to(px(w), px(0.0))
-                            .line_to(px(w), px(h));
-                    } else {
-                        p = p
-                            .move_to(px(0.0), px(0.0))
-                            .line_to(px(w), px(0.0))
-                            .line_to(px(0.0), px(h));
-                    }
-                    p.close_path().fill().finish()
-                })
-                .w(px(14.0))
-                .h(px(10.0)),
-            )
+    let tail_color = move || {
+        if is_disabled() {
+            t.disabled()
+        } else {
+            t.control_border()
+        }
     };
 
     view()
@@ -1174,7 +1198,7 @@ pub fn ChatBubbleTextBox(
                     ChatBubbleDirection::UpperLeft | ChatBubbleDirection::UpperRight
                 )
             },
-            move || render_tail(true),
+            move || render_chat_bubble_tail(t, dir, true, tail_color),
         ))
         .child(
             input()
@@ -1195,7 +1219,109 @@ pub fn ChatBubbleTextBox(
                     ChatBubbleDirection::LowerLeft | ChatBubbleDirection::LowerRight
                 )
             },
-            move || render_tail(false),
+            move || render_chat_bubble_tail(t, dir, false, tail_color),
+        ))
+}
+
+// ============================================================================
+// ChatBubble (Coding4Fun ChatBubble/ChatBubble.xaml)
+// ============================================================================
+
+/// Props of [`ChatBubble`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct ChatBubbleProps {
+    /// Corner placement of the `18x12` speech-bubble triangle tail (default `LowerRight`).
+    #[prop(default)]
+    pub bubble_direction: Prop<ChatBubbleDirection>,
+    /// Fills the bubble with `PhoneAccentBrush` when `true` (default `true`, matching
+    /// `ChatBubble.xaml`), or `PhoneChromeBrush` when `false`.
+    #[prop(default = true)]
+    pub use_accent: Prop<bool>,
+    /// Optional header / sender title rendered above the bubble body.
+    pub title: Prop<Option<SharedString>>,
+    /// Optional primary message text rendered inside the speech bubble.
+    pub text: Prop<Option<SharedString>>,
+    /// Renders the bubble in `PhoneDisabledBrush` when `true` (default `false`).
+    #[prop(default)]
+    pub disabled: Prop<bool>,
+    /// Optional custom child content rendered inside the speech bubble.
+    pub children: Prop<Children>,
+}
+
+/// Coding4Fun Toolkit `ChatBubble` (`Coding4Fun.Toolkit.Controls.ChatBubble`):
+/// standalone Metro speech-bubble container supporting all four
+/// [`ChatBubbleDirection`] tail placements, accent vs chrome fills, title/body
+/// copy, and arbitrary custom children.
+#[component]
+pub fn ChatBubble(props: ChatBubbleProps, _cx: Scope<NoEvent>) -> impl IntoElement {
+    let t = scoped_theme();
+    let dir = props.bubble_direction;
+    let fill_col = move || {
+        if props.disabled.get() {
+            t.disabled()
+        } else if props.use_accent.get() {
+            t.accent()
+        } else {
+            t.chrome()
+        }
+    };
+    let fg_col = move || {
+        if props.disabled.get() {
+            t.background()
+        } else if props.use_accent.get() {
+            t.on_accent()
+        } else {
+            t.foreground()
+        }
+    };
+
+    view()
+        .w_full()
+        .flex_col()
+        .child(when(
+            move || {
+                matches!(
+                    dir.get(),
+                    ChatBubbleDirection::UpperLeft | ChatBubbleDirection::UpperRight
+                )
+            },
+            move || render_chat_bubble_tail(t, dir, true, fill_col),
+        ))
+        .child(
+            view()
+                .w_full()
+                .bg(fill_col)
+                .border_2()
+                .border_color(fill_col)
+                .px(px(tokens::SPACE_3))
+                .py(px(tokens::SPACE_2))
+                .flex_col()
+                .gap(px(4.0))
+                .child(dynamic(move || {
+                    props.title.get().map(|ttl| {
+                        typography::caption(text(ttl))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(fg_col)
+                            .into_element()
+                    })
+                }))
+                .child(dynamic(move || {
+                    props.text.get().map(|body_txt| {
+                        typography::body(text(body_txt))
+                            .text_color(fg_col)
+                            .into_element()
+                    })
+                }))
+                .child(props.children),
+        )
+        .child(when(
+            move || {
+                matches!(
+                    dir.get(),
+                    ChatBubbleDirection::LowerLeft | ChatBubbleDirection::LowerRight
+                )
+            },
+            move || render_chat_bubble_tail(t, dir, false, fill_col),
         ))
 }
 
@@ -1493,7 +1619,7 @@ pub fn MetroFlow(props: MetroFlowProps, cx: Scope<MetroFlowEvent>) -> impl IntoE
         .h(move || px(props.height.get().max(80.0)))
         .flex_row()
         .items_stretch()
-        .gap(px(tokens::SPACE_2))
+        .gap(px(6.0))
         .child(dynamic(move || {
             let items = props.items.get();
             let cur = active_idx.get() as usize;
@@ -1501,7 +1627,7 @@ pub fn MetroFlow(props: MetroFlowProps, cx: Scope<MetroFlowEvent>) -> impl IntoE
                 .size_full()
                 .flex_row()
                 .items_stretch()
-                .gap(px(tokens::SPACE_2));
+                .gap(px(6.0));
             for (idx, item) in items.into_iter().enumerate() {
                 let is_active = idx == cur;
                 let bg_col = move || resolve_accent_bg(t, item.accent);
@@ -1550,7 +1676,7 @@ pub fn MetroFlow(props: MetroFlowProps, cx: Scope<MetroFlowEvent>) -> impl IntoE
                                 .w_full()
                                 .px(px(tokens::SPACE_3))
                                 .py(px(6.0))
-                                .bg(move || t.chrome().opacity(0.85))
+                                .bg(move || t.chrome().opacity(0.8))
                                 .flex_col()
                                 .child(
                                     typography::subtitle(text(title_str))
@@ -1658,9 +1784,20 @@ pub fn TileNotification(
             }))
             .child(dynamic(move || {
                 props.count.get().filter(|&c| c > 0).map(|c| {
-                    typography::subheader(text(format!("{c}")))
-                        .tabular_nums()
-                        .text_color(fg_col)
+                    view()
+                        .min_w(px(36.0))
+                        .min_h(px(36.0))
+                        .px(px(8.0))
+                        .rounded_full()
+                        .bg(move || t.chrome())
+                        .items_center()
+                        .justify_center()
+                        .child(
+                            typography::body(text(format!("{c}")))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .tabular_nums()
+                                .text_color(move || t.foreground()),
+                        )
                         .into_element()
                 })
             })),
@@ -1713,28 +1850,2216 @@ pub fn MemoryCounter(props: MemoryCounterProps, _cx: Scope<NoEvent>) -> impl Int
             view()
                 .px(px(tokens::SPACE_2))
                 .py(px(4.0))
-                .bg(move || t.chrome())
+                .bg(move || t.scrim())
                 .border_1()
                 .border_color(move || t.accent())
                 .flex_row()
                 .items_center()
-                .gap(px(tokens::SPACE_2))
+                .gap(px(tokens::SPACE_3))
                 .child(
-                    typography::kicker(text("MEM")).text_color(move || t.accent()),
+                    typography::kicker(text("MEM"))
+                        .font_family(typography::FONT_MONO)
+                        .text_color(move || t.accent()),
+                )
+                .child(
+                    typography::caption(text(move || {
+                        format!("{:.1} MB", props.current_mb.get().max(0.0))
+                    }))
+                    .font_family(typography::FONT_MONO)
+                    .tabular_nums()
+                    .text_color(move || t.foreground()),
+                )
+                .child(
+                    typography::caption(text(move || {
+                        format!("peak {:.1} MB", props.peak_mb.get().max(0.0))
+                    }))
+                    .font_family(typography::FONT_MONO)
+                    .tabular_nums()
+                    .text_color(move || t.subtle()),
+                )
+        },
+    ))
+}
+
+// ============================================================================
+// SuperSlider (Coding4Fun Other/SuperSlider.xaml + SuperSlider.cs)
+// ============================================================================
+
+/// Snaps `val` to the nearest `step` increment anchored at `min` (when `step > 0.0`)
+/// and clamps the resulting value to `[min, max]`, matching Coding4Fun
+/// `SuperSlider.StepFrequency`.
+pub fn snap_super_slider_value(val: f32, min: f32, max: f32, step: f32) -> f32 {
+    let (lo, hi) = if min <= max { (min, max) } else { (max, min) };
+    let clamped = if val.is_finite() {
+        val.clamp(lo, hi)
+    } else {
+        lo
+    };
+    if step.is_finite() && step > 0.0 {
+        let steps = ((clamped - lo) / step).round();
+        let snapped = (lo + steps * step).clamp(lo, hi);
+        if snapped == 0.0 { 0.0 } else { snapped }
+    } else if clamped == 0.0 {
+        0.0
+    } else {
+        clamped
+    }
+}
+
+fn format_super_slider_value(val: f32, step: f32, unit: Option<&str>) -> SharedString {
+    let body = if step > 0.0 && (step - step.round()).abs() < 1e-4 {
+        format!("{}", val.round() as i64)
+    } else if (val - val.round()).abs() < 1e-3 {
+        format!("{}", val.round() as i64)
+    } else {
+        format!("{val:.1}")
+    };
+    match unit {
+        Some(u) if !u.is_empty() => format!("{body}{u}").into(),
+        _ => body.into(),
+    }
+}
+
+/// Props of [`SuperSlider`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct SuperSliderProps {
+    /// Optional title displayed above the enhanced Metro slider bar.
+    pub title: Prop<Option<SharedString>>,
+    /// Current slider value (clamped & snapped to `[min, max]`, default `0.0`).
+    #[prop(default)]
+    pub value: Prop<f32>,
+    /// Minimum slider value (default `0.0`).
+    #[prop(default)]
+    pub min: Prop<f32>,
+    /// Maximum slider value (default `100.0`).
+    #[prop(default = 100.0)]
+    pub max: Prop<f32>,
+    /// Discrete snapping step increment (`<= 0.0` enables continuous scrubbing, default `0.0`).
+    #[prop(default)]
+    pub step_frequency: Prop<f32>,
+    /// Fill bar height in points (default `24.0`, matching `SuperSlider.cs` `BarHeightProperty`).
+    #[prop(default = 24.0)]
+    pub bar_height: Prop<f32>,
+    /// Displays the formatted current value readout beside the title (default `true`).
+    #[prop(default = true)]
+    pub show_value: Prop<bool>,
+    /// Optional unit suffix appended to the displayed value (e.g. `"%"`, `"dB"`).
+    pub unit: Prop<Option<SharedString>>,
+    /// Disables click and drag scrubbing when `true` (default `false`).
+    #[prop(default)]
+    pub disabled: Prop<bool>,
+}
+
+/// Events emitted by [`SuperSlider`].
+#[derive(Debug, Clone, PartialEq, Event)]
+pub enum SuperSliderEvent {
+    /// Slider value changed via click or drag scrubbing.
+    #[args(value)]
+    Changed(f32),
+}
+
+/// Coding4Fun Toolkit `SuperSlider` (`Coding4Fun.Toolkit.Controls.SuperSlider`):
+/// enhanced full-height Metro bar slider with optional title, numeric value + unit
+/// readout, `step_frequency` snapping, and mouse/touch drag scrubbing.
+#[component]
+pub fn SuperSlider(props: SuperSliderProps, cx: Scope<SuperSliderEvent>) -> impl IntoElement {
+    let t = scoped_theme();
+    let own_val = signal(snap_super_slider_value(
+        props.value.get_untracked(),
+        props.min.get_untracked(),
+        props.max.get_untracked(),
+        props.step_frequency.get_untracked(),
+    ));
+    let bar_width = signal(240.0_f32);
+    let dragging = signal(false);
+
+    effect(move || {
+        let next = snap_super_slider_value(
+            props.value.get(),
+            props.min.get(),
+            props.max.get(),
+            props.step_frequency.get(),
+        );
+        if (own_val.get_untracked() - next).abs() > 1e-5 {
+            own_val.set(next);
+        }
+    });
+
+    let is_disabled = move || props.disabled.get();
+
+    let scrub_x = move |x: f32| {
+        if is_disabled() {
+            return;
+        }
+        let w = bar_width.get_untracked().max(1.0);
+        let frac = (x / w).clamp(0.0, 1.0);
+        let lo = props.min.get_untracked();
+        let hi = props.max.get_untracked();
+        let step = props.step_frequency.get_untracked();
+        let raw = lo + (hi - lo) * frac;
+        let next = snap_super_slider_value(raw, lo, hi, step);
+        if (own_val.get_untracked() - next).abs() > 1e-5 {
+            own_val.set(next);
+            cx.emit(SuperSliderEvent::Changed(next));
+        }
+    };
+
+    let progress_frac = computed(move || {
+        let lo = props.min.get();
+        let hi = props.max.get();
+        let span = hi - lo;
+        if span.abs() < 1e-6 {
+            0.0_f32
+        } else {
+            ((own_val.get() - lo) / span).clamp(0.0, 1.0)
+        }
+    });
+
+    let has_header = move || props.title.get().is_some() || props.show_value.get();
+
+    view()
+        .w_full()
+        .flex_col()
+        .gap(px(tokens::SPACE_1))
+        .child(when(has_header, move || {
+            view()
+                .w_full()
+                .flex_row()
+                .items_center()
+                .justify_between()
+                .gap(px(tokens::SPACE_2))
+                .child(dynamic(move || {
+                    props.title.get().map(|ttl| {
+                        typography::body(text(ttl))
+                            .text_color(move || {
+                                if is_disabled() {
+                                    t.disabled()
+                                } else {
+                                    t.subtle()
+                                }
+                            })
+                            .into_element()
+                    })
+                }))
+                .child(when(
+                    move || props.show_value.get(),
+                    move || {
+                        typography::body(text(move || {
+                            let u = props.unit.get();
+                            format_super_slider_value(
+                                own_val.get(),
+                                props.step_frequency.get(),
+                                u.as_deref(),
+                            )
+                        }))
+                        .tabular_nums()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(move || {
+                            if is_disabled() {
+                                t.disabled()
+                            } else {
+                                t.foreground()
+                            }
+                        })
+                    },
+                ))
+        }))
+        .child(
+            view()
+                .role(AccessibilityRole::Adjustable)
+                .label(move || {
+                    props
+                        .title
+                        .get()
+                        .unwrap_or_else(|| SharedString::from("SuperSlider"))
+                })
+                .focusable(move || !is_disabled())
+                .disabled(is_disabled)
+                .cursor_pointer()
+                .w_full()
+                .min_h(px(tokens::TOUCH_TARGET))
+                .justify_center()
+                .on_layout(move |b: &Bounds<Points>| {
+                    bar_width.set(b.size.width.0.max(1.0));
+                })
+                .on_press_down(move |ev: &PressEvent| {
+                    if !is_disabled() {
+                        dragging.set(true);
+                        scrub_x(ev.position.x.0);
+                    }
+                })
+                .on_mouse_move(move |ev: &MouseEvent| {
+                    if dragging.get_untracked() {
+                        scrub_x(ev.position.x.0);
+                    }
+                })
+                .on_press_up(move |_: &PressEvent| dragging.set(false))
+                .on_mouse_leave(move |_: &MouseEvent| dragging.set(false))
+                .on_touch(move |ev: &TouchEvent| {
+                    if is_disabled() {
+                        return;
+                    }
+                    let Some(pt) = ev.points.first() else {
+                        return;
+                    };
+                    match ev.phase {
+                        TouchPhase::Start => {
+                            claim_pointer(pt.id);
+                            dragging.set(true);
+                            scrub_x(pt.location.x.0);
+                        }
+                        TouchPhase::Move => {
+                            if dragging.get_untracked() {
+                                scrub_x(pt.location.x.0);
+                            }
+                        }
+                        TouchPhase::End | TouchPhase::Cancel => {
+                            release_pointer(pt.id);
+                            dragging.set(false);
+                        }
+                    }
+                })
+                .child(
+                    view()
+                        .relative()
+                        .w_full()
+                        .h(move || px(props.bar_height.get().clamp(8.0, 48.0)))
+                        .bg(move || t.chrome())
+                        .overflow_hidden()
+                        .child(
+                            view()
+                                .h_full()
+                                .w(move || relative(progress_frac.get()))
+                                .bg(move || {
+                                    if is_disabled() {
+                                        t.disabled()
+                                    } else {
+                                        t.accent()
+                                    }
+                                }),
+                        ),
+                ),
+        )
+}
+
+// ============================================================================
+// ColorSlider & ColorSpectrumPicker (Coding4Fun Colors/ColorSlider.xaml + ColorPicker.xaml)
+// ============================================================================
+
+/// Props of [`ColorSlider`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct ColorSliderProps {
+    /// Current hue angle in degrees (`0.0..360.0`, default `0.0`).
+    #[prop(default)]
+    pub hue: Prop<f32>,
+    /// Axis along which the HSV hue spectrum bar runs (`horizontal` or `vertical`).
+    #[prop(default = Axis::Horizontal)]
+    pub orientation: Prop<Axis>,
+    /// Displays the selected-color preview box beside/below the slider (default `true`).
+    #[prop(default = true)]
+    pub is_color_visible: Prop<bool>,
+    /// Bar thickness in points (height when horizontal, width when vertical; default `28.0`).
+    #[prop(default = 28.0)]
+    pub thickness: Prop<f32>,
+    /// Disables interactive hue scrubbing when `true` (default `false`).
+    #[prop(default)]
+    pub disabled: Prop<bool>,
+}
+
+/// Events emitted by [`ColorSlider`].
+#[derive(Debug, Clone, PartialEq, Event)]
+pub enum ColorSliderEvent {
+    /// Selected pure-hue color changed, emitting an uppercase hex string.
+    #[args(hex)]
+    Changed(SharedString),
+    /// Selected hue angle in degrees (`0.0..360.0`) changed.
+    #[args(hue)]
+    HueChanged(f32),
+}
+
+/// Coding4Fun Toolkit `ColorSlider` (`Coding4Fun.Toolkit.Controls.ColorSlider`):
+/// continuous HSV hue spectrum bar supporting horizontal or vertical orientation,
+/// double-stroked Coding4Fun thumb marker, optional live color preview swatch,
+/// and mouse/touch click-and-drag scrubbing.
+#[component]
+pub fn ColorSlider(props: ColorSliderProps, cx: Scope<ColorSliderEvent>) -> impl IntoElement {
+    let t = scoped_theme();
+    let own_hue = signal(props.hue.get_untracked().rem_euclid(360.0));
+    let bar_size = signal((220.0_f32, 28.0_f32));
+    let dragging = signal(false);
+
+    effect(move || {
+        let next = props.hue.get().rem_euclid(360.0);
+        if (own_hue.get_untracked() - next).abs() > 1e-4 {
+            own_hue.set(next);
+        }
+    });
+
+    let is_disabled = move || props.disabled.get();
+    let is_vert = move || props.orientation.get() == Axis::Vertical;
+
+    let scrub_pos = move |x: f32, y: f32| {
+        if is_disabled() {
+            return;
+        }
+        let (bw, bh) = bar_size.get_untracked();
+        let frac = if props.orientation.get_untracked() == Axis::Vertical {
+            (y / bh.max(1.0)).clamp(0.0, 1.0)
+        } else {
+            (x / bw.max(1.0)).clamp(0.0, 1.0)
+        };
+        let next_hue = (frac * 359.5).clamp(0.0, 359.5);
+        if (own_hue.get_untracked() - next_hue).abs() > 0.05 {
+            own_hue.set(next_hue);
+            let (_, hex) = swatch_from_hsv(next_hue, 1.0, 1.0);
+            cx.emit(ColorSliderEvent::HueChanged(next_hue));
+            cx.emit(ColorSliderEvent::Changed(hex));
+        }
+    };
+
+    let thick = move || props.thickness.get().clamp(16.0, 48.0);
+
+    let spectrum_track = view()
+        .role(AccessibilityRole::Adjustable)
+        .label("Hue spectrum")
+        .focusable(move || !is_disabled())
+        .disabled(is_disabled)
+        .cursor_pointer()
+        .relative()
+        .overflow_hidden()
+        .style_when(
+            move || !is_vert(),
+            move |s| s.flex_1().min_w(px(80.0)).h(px(thick())),
+        )
+        .style_when(
+            is_vert,
+            move |s| s.w(px(thick())).flex_1().min_h(px(120.0)),
+        )
+        .on_layout(move |b: &Bounds<Points>| {
+            bar_size.set((b.size.width.0.max(1.0), b.size.height.0.max(1.0)));
+        })
+        .on_press_down(move |ev: &PressEvent| {
+            if !is_disabled() {
+                dragging.set(true);
+                scrub_pos(ev.position.x.0, ev.position.y.0);
+            }
+        })
+        .on_mouse_move(move |ev: &MouseEvent| {
+            if dragging.get_untracked() {
+                scrub_pos(ev.position.x.0, ev.position.y.0);
+            }
+        })
+        .on_press_up(move |_: &PressEvent| dragging.set(false))
+        .on_mouse_leave(move |_: &MouseEvent| dragging.set(false))
+        .on_touch(move |ev: &TouchEvent| {
+            if is_disabled() {
+                return;
+            }
+            let Some(pt) = ev.points.first() else {
+                return;
+            };
+            match ev.phase {
+                TouchPhase::Start => {
+                    claim_pointer(pt.id);
+                    dragging.set(true);
+                    scrub_pos(pt.location.x.0, pt.location.y.0);
+                }
+                TouchPhase::Move => {
+                    if dragging.get_untracked() {
+                        scrub_pos(pt.location.x.0, pt.location.y.0);
+                    }
+                }
+                TouchPhase::End | TouchPhase::Cancel => {
+                    release_pointer(pt.id);
+                    dragging.set(false);
+                }
+            }
+        })
+        .child(
+            canvas(move || {
+                let (w, h) = bar_size.get();
+                let vert = is_vert();
+                let disabled = is_disabled();
+                let steps = 72usize;
+                let mut p = Painter::new();
+                for i in 0..steps {
+                    let frac = i as f32 / steps as f32;
+                    let (swatch, _) = if disabled {
+                        swatch_from_hsv(0.0, 0.0, 0.25 + frac * 0.55)
+                    } else {
+                        swatch_from_hsv(frac * 360.0, 1.0, 1.0)
+                    };
+                    let col = resolve_canvas_color(t, swatch);
+                    if vert {
+                        let y0 = frac * h;
+                        let seg_h = (h / steps as f32) + 1.0;
+                        p = p
+                            .fill_color(col)
+                            .fill_rect(px(0.0), px(y0), px(w), px(seg_h));
+                    } else {
+                        let x0 = frac * w;
+                        let seg_w = (w / steps as f32) + 1.0;
+                        p = p
+                            .fill_color(col)
+                            .fill_rect(px(x0), px(0.0), px(seg_w), px(h));
+                    }
+                }
+                // Coding4Fun ColorSliderThumb: outer dark border + inner white border
+                let (dark_sw, _) = swatch_from_hsv(0.0, 0.0, 0.0);
+                let (light_sw, _) = swatch_from_hsv(0.0, 0.0, 1.0);
+                let dark_c = resolve_canvas_color(t, dark_sw);
+                let light_c = resolve_canvas_color(t, light_sw);
+                let pos_frac = (own_hue.get() / 360.0).clamp(0.0, 1.0);
+                let marker = 8.0_f32;
+                if vert {
+                    let cy = (pos_frac * (h - marker)).clamp(0.0, (h - marker).max(0.0));
+                    p = p
+                        .fill_color(dark_c)
+                        .fill_rect(px(0.0), px(cy), px(w), px(marker))
+                        .fill_color(light_c)
+                        .fill_rect(px(2.0), px(cy + 2.0), px((w - 4.0).max(2.0)), px(marker - 4.0));
+                } else {
+                    let cx_pos = (pos_frac * (w - marker)).clamp(0.0, (w - marker).max(0.0));
+                    p = p
+                        .fill_color(dark_c)
+                        .fill_rect(px(cx_pos), px(0.0), px(marker), px(h))
+                        .fill_color(light_c)
+                        .fill_rect(
+                            px(cx_pos + 2.0),
+                            px(2.0),
+                            px(marker - 4.0),
+                            px((h - 4.0).max(2.0)),
+                        );
+                }
+                p
+            })
+            .size_full(),
+        );
+
+    view()
+        .items_stretch()
+        .gap(px(tokens::SPACE_2))
+        .style_when(move || !is_vert(), |s| s.w_full().flex_row().items_center())
+        .style_when(is_vert, |s| s.h_full().flex_col().items_center())
+        .child(spectrum_track)
+        .child(when(
+            move || props.is_color_visible.get(),
+            move || {
+                view()
+                    .size(move || px(thick()))
+                    .flex_shrink_0()
+                    .border_1()
+                    .border_color(move || t.control_border())
+                    .bg(move || {
+                        if is_disabled() {
+                            t.disabled()
+                        } else {
+                            swatch_from_hsv(own_hue.get(), 1.0, 1.0).0
+                        }
+                    })
+            },
+        ))
+}
+
+/// Props of [`ColorSpectrumPicker`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct ColorSpectrumPickerProps {
+    /// Hue angle in degrees (`0.0..360.0`, default `0.0`).
+    #[prop(default)]
+    pub hue: Prop<f32>,
+    /// Saturation coordinate (`0.0..=1.0`, horizontal X axis, default `1.0`).
+    #[prop(default = 1.0)]
+    pub saturation: Prop<f32>,
+    /// Brightness / value coordinate (`0.0..=1.0`, inverted vertical Y axis, default `1.0`).
+    #[prop(default = 1.0)]
+    pub brightness: Prop<f32>,
+    /// Height in points of the 2D saturation × brightness canvas and paired hue bar (default `180.0`).
+    #[prop(default = 180.0)]
+    pub height_px: Prop<f32>,
+    /// Disables interactive color selection when `true` (default `false`).
+    #[prop(default)]
+    pub disabled: Prop<bool>,
+}
+
+/// Events emitted by [`ColorSpectrumPicker`].
+#[derive(Debug, Clone, PartialEq, Event)]
+pub enum ColorSpectrumPickerEvent {
+    /// Selected color changed, emitting an uppercase hex string.
+    #[args(hex)]
+    Changed(SharedString),
+}
+
+/// Coding4Fun Toolkit `ColorPicker` (`Coding4Fun.Toolkit.Controls.ColorPicker`,
+/// exported as [`ColorSpectrumPicker`] alongside the 20-tile WP accent [`ColorPicker`](crate::ColorPicker)):
+/// 2D saturation × brightness HSV gradient selector paired with a vertical
+/// [`ColorSlider`] hue bar and a live selected-swatch hex readout header.
+#[component]
+pub fn ColorSpectrumPicker(
+    props: ColorSpectrumPickerProps,
+    cx: Scope<ColorSpectrumPickerEvent>,
+) -> impl IntoElement {
+    let t = scoped_theme();
+    let own_h = signal(props.hue.get_untracked().rem_euclid(360.0));
+    let own_s = signal(props.saturation.get_untracked().clamp(0.0, 1.0));
+    let own_v = signal(props.brightness.get_untracked().clamp(0.0, 1.0));
+    let plane_size = signal((200.0_f32, 180.0_f32));
+    let dragging = signal(false);
+
+    effect(move || {
+        let nh = props.hue.get().rem_euclid(360.0);
+        if (own_h.get_untracked() - nh).abs() > 1e-4 {
+            own_h.set(nh);
+        }
+    });
+    effect(move || {
+        let ns = props.saturation.get().clamp(0.0, 1.0);
+        if (own_s.get_untracked() - ns).abs() > 1e-4 {
+            own_s.set(ns);
+        }
+    });
+    effect(move || {
+        let nv = props.brightness.get().clamp(0.0, 1.0);
+        if (own_v.get_untracked() - nv).abs() > 1e-4 {
+            own_v.set(nv);
+        }
+    });
+
+    let is_disabled = move || props.disabled.get();
+
+    let emit_current = move || {
+        let (_, hex) = swatch_from_hsv(
+            own_h.get_untracked(),
+            own_s.get_untracked(),
+            own_v.get_untracked(),
+        );
+        cx.emit(ColorSpectrumPickerEvent::Changed(hex));
+    };
+
+    let pick_sv = move |x: f32, y: f32| {
+        if is_disabled() {
+            return;
+        }
+        let (pw, ph) = plane_size.get_untracked();
+        let next_s = (x / pw.max(1.0)).clamp(0.0, 1.0);
+        let next_v = (1.0 - (y / ph.max(1.0))).clamp(0.0, 1.0);
+        if (own_s.get_untracked() - next_s).abs() > 1e-3
+            || (own_v.get_untracked() - next_v).abs() > 1e-3
+        {
+            own_s.set(next_s);
+            own_v.set(next_v);
+            emit_current();
+        }
+    };
+
+    let selected_info = computed(move || swatch_from_hsv(own_h.get(), own_s.get(), own_v.get()));
+
+    let canvas_h = move || props.height_px.get().clamp(120.0, 360.0);
+
+    view()
+        .w_full()
+        .flex_col()
+        .gap(px(12.0))
+        .child(
+            // Top SelectedColor bar (ColorPicker.xaml Height="24", Margin="0,0,0,12")
+            view()
+                .w_full()
+                .h(px(28.0))
+                .px(px(tokens::SPACE_2))
+                .border_1()
+                .border_color(move || t.border())
+                .bg(move || {
+                    if is_disabled() {
+                        t.disabled()
+                    } else {
+                        selected_info.get().0
+                    }
+                })
+                .flex_row()
+                .items_center()
+                .justify_between()
+                .child(
+                    typography::caption(text(move || selected_info.get().1))
+                        .font_family(typography::FONT_MONO)
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .tabular_nums()
+                        .text_color(move || {
+                            if is_disabled() {
+                                t.background()
+                            } else {
+                                let c = resolve_canvas_color(t, selected_info.get().0);
+                                let fg = on_accent_for(c);
+                                AdaptiveColor::new(fg, fg)
+                            }
+                        }),
                 )
                 .child(
                     typography::caption(text(move || {
                         format!(
-                            "{:.1} MB / peak {:.1} MB",
-                            props.current_mb.get().max(0.0),
-                            props.peak_mb.get().max(0.0)
+                            "H:{:.0} S:{:.0}% V:{:.0}%",
+                            own_h.get(),
+                            own_s.get() * 100.0,
+                            own_v.get() * 100.0
                         )
                     }))
+                    .font_family(typography::FONT_MONO)
                     .tabular_nums()
-                    .text_color(move || t.foreground()),
+                    .text_color(move || {
+                        if is_disabled() {
+                            t.background()
+                        } else {
+                            let c = resolve_canvas_color(t, selected_info.get().0);
+                            let fg = on_accent_for(c);
+                            AdaptiveColor::new(fg, fg)
+                        }
+                    }),
+                ),
+        )
+        .child(
+            view()
+                .w_full()
+                .h(move || px(canvas_h()))
+                .flex_row()
+                .items_stretch()
+                .gap(px(12.0))
+                .child(
+                    // Left vertical ColorSlider (ColorPicker.xaml Width="24" IsColorVisible="false")
+                    view().w(px(28.0)).h_full().flex_shrink_0().child(
+                        color_slider()
+                            .orientation(Axis::Vertical)
+                            .is_color_visible(false)
+                            .thickness(28.0)
+                            .hue(move || own_h.get())
+                            .disabled(is_disabled)
+                            .on_hue_changed(move |h: &f32| {
+                                own_h.set(*h);
+                                emit_current();
+                            }),
+                    ),
+                )
+                .child(
+                    // Right 2D Saturation x Brightness gradient plane
+                    view()
+                        .role(AccessibilityRole::Adjustable)
+                        .label("Color saturation and brightness")
+                        .focusable(move || !is_disabled())
+                        .disabled(is_disabled)
+                        .cursor_pointer()
+                        .relative()
+                        .flex_1()
+                        .h_full()
+                        .overflow_hidden()
+                        .border_1()
+                        .border_color(move || t.border())
+                        .on_layout(move |b: &Bounds<Points>| {
+                            plane_size.set((b.size.width.0.max(1.0), b.size.height.0.max(1.0)));
+                        })
+                        .on_press_down(move |ev: &PressEvent| {
+                            if !is_disabled() {
+                                dragging.set(true);
+                                pick_sv(ev.position.x.0, ev.position.y.0);
+                            }
+                        })
+                        .on_mouse_move(move |ev: &MouseEvent| {
+                            if dragging.get_untracked() {
+                                pick_sv(ev.position.x.0, ev.position.y.0);
+                            }
+                        })
+                        .on_press_up(move |_: &PressEvent| dragging.set(false))
+                        .on_mouse_leave(move |_: &MouseEvent| dragging.set(false))
+                        .on_touch(move |ev: &TouchEvent| {
+                            if is_disabled() {
+                                return;
+                            }
+                            let Some(pt) = ev.points.first() else {
+                                return;
+                            };
+                            match ev.phase {
+                                TouchPhase::Start => {
+                                    claim_pointer(pt.id);
+                                    dragging.set(true);
+                                    pick_sv(pt.location.x.0, pt.location.y.0);
+                                }
+                                TouchPhase::Move => {
+                                    if dragging.get_untracked() {
+                                        pick_sv(pt.location.x.0, pt.location.y.0);
+                                    }
+                                }
+                                TouchPhase::End | TouchPhase::Cancel => {
+                                    release_pointer(pt.id);
+                                    dragging.set(false);
+                                }
+                            }
+                        })
+                        .child(
+                            canvas(move || {
+                                let (w, h) = plane_size.get();
+                                let hue = own_h.get();
+                                let disabled = is_disabled();
+                                let cols = 20usize;
+                                let rows = 20usize;
+                                let cw = (w / cols as f32) + 1.0;
+                                let ch = (h / rows as f32) + 1.0;
+                                let mut p = Painter::new();
+                                for r in 0..rows {
+                                    let val = 1.0 - (r as f32 / (rows - 1) as f32);
+                                    let y0 = (r as f32 / rows as f32) * h;
+                                    for c in 0..cols {
+                                        let sat = if disabled {
+                                            0.0
+                                        } else {
+                                            c as f32 / (cols - 1) as f32
+                                        };
+                                        let x0 = (c as f32 / cols as f32) * w;
+                                        let (sw, _) = swatch_from_hsv(hue, sat, val);
+                                        let fill = resolve_canvas_color(t, sw);
+                                        p = p
+                                            .fill_color(fill)
+                                            .fill_rect(px(x0), px(y0), px(cw), px(ch));
+                                    }
+                                }
+                                p
+                            })
+                            .size_full(),
+                        )
+                        .child(
+                            // Coding4Fun SampleSelector concentric ring indicator
+                            view()
+                                .absolute()
+                                .pointer_events(PointerEvents::None)
+                                .size(px(20.0))
+                                .rounded_full()
+                                .border_2()
+                                .border_color(move || swatch_from_hsv(0.0, 0.0, 0.0).0)
+                                .items_center()
+                                .justify_center()
+                                .left(move || {
+                                    let (w, _) = plane_size.get();
+                                    px((own_s.get() * w - 10.0).clamp(0.0, (w - 20.0).max(0.0)))
+                                })
+                                .top(move || {
+                                    let (_, h) = plane_size.get();
+                                    px(((1.0 - own_v.get()) * h - 10.0)
+                                        .clamp(0.0, (h - 20.0).max(0.0)))
+                                })
+                                .child(
+                                    view()
+                                        .size(px(14.0))
+                                        .rounded_full()
+                                        .border_2()
+                                        .border_color(move || swatch_from_hsv(0.0, 0.0, 1.0).0),
+                                ),
+                        ),
+                ),
+        )
+}
+
+// ============================================================================
+// ImageTile (Coding4Fun Buttons/ImageTile.xaml + ImageTile.cs)
+// ============================================================================
+
+/// Mosaic tile transition mode matching Coding4Fun `ImageTileAnimationTypes`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PropEnum)]
+#[non_exhaustive]
+pub enum ImageTileAnimation {
+    /// Cross-fade cell updates (default).
+    #[default]
+    Fade,
+    /// Horizontal expansion wipe across mosaic slots.
+    HorizontalExpand,
+    /// Vertical expansion wipe across mosaic slots.
+    VerticalExpand,
+    /// Immediate swap with no layout transition.
+    None,
+}
+
+/// Single photo or accent swatch cell displayed inside [`ImageTile`].
+#[derive(Debug, Clone, PartialEq, Default, JsObject)]
+pub struct ImageTileItem {
+    /// Optional short text label or monogram shown inside the mosaic slot.
+    pub title: Option<SharedString>,
+    /// Optional Windows Phone icon shown inside the mosaic slot.
+    pub icon: Option<IconName>,
+    /// Optional WP8 accent color override for this mosaic slot.
+    pub accent: Option<WpAccent>,
+    /// Optional image source URI rendered with `Cover` aspect fill.
+    pub src: Option<SharedString>,
+}
+
+impl ImageTileItem {
+    /// Creates an empty [`ImageTileItem`].
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Sets the slot label or monogram.
+    pub fn title(mut self, title: impl Into<SharedString>) -> Self {
+        self.title = Some(title.into());
+        self
+    }
+
+    /// Sets the slot icon glyph.
+    pub fn icon(mut self, icon: IconName) -> Self {
+        self.icon = Some(icon);
+        self
+    }
+
+    /// Sets the WP8 accent fill color for this slot.
+    pub fn accent(mut self, accent: WpAccent) -> Self {
+        self.accent = Some(accent);
+        self
+    }
+
+    /// Sets the photo image URI for this slot.
+    pub fn src(mut self, src: impl Into<SharedString>) -> Self {
+        self.src = Some(src.into());
+        self
+    }
+}
+
+/// Props of [`ImageTile`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct ImageTileProps {
+    /// Ordered photo/swatch items cycled across the `rows x columns` mosaic grid.
+    #[prop(default)]
+    pub items: Prop<Vec<ImageTileItem>>,
+    /// Number of mosaic rows (default `3`, matching Coding4Fun `ImageTile`).
+    #[prop(default = 3)]
+    pub rows: Prop<u32>,
+    /// Number of mosaic columns (default `3`, matching Coding4Fun `ImageTile`).
+    #[prop(default = 3)]
+    pub columns: Prop<u32>,
+    /// Cell transition animation mode (default `Fade`).
+    #[prop(default)]
+    pub animation: Prop<ImageTileAnimation>,
+    /// Optional bottom-left Live Tile title label.
+    pub title: Prop<Option<SharedString>>,
+    /// Square Live Tile side length in points (default `173.0`, matching `DefaultTileSize`).
+    #[prop(default = 173.0)]
+    pub size_px: Prop<f32>,
+    /// Freezes mosaic cycling when `true` while still allowing click events (default `false`).
+    #[prop(default)]
+    pub is_frozen: Prop<bool>,
+}
+
+/// Events emitted by [`ImageTile`].
+#[derive(Debug, Clone, PartialEq, Event)]
+pub enum ImageTileEvent {
+    /// User tapped the mosaic Live Tile.
+    Clicked,
+}
+
+/// Coding4Fun Toolkit `ImageTile` (`Coding4Fun.Toolkit.Controls.ImageTile`):
+/// `173pt` People-Hub-style multi-slot photo and accent swatch mosaic Live Tile
+/// that cycles cells on click unless `is_frozen` is set.
+#[component]
+pub fn ImageTile(props: ImageTileProps, cx: Scope<ImageTileEvent>) -> impl IntoElement {
+    let t = scoped_theme();
+    let cycle = signal(0usize);
+    let side = move || px(props.size_px.get().max(72.0));
+
+    transition_colors(
+        view()
+            .role(AccessibilityRole::Button)
+            .label(move || {
+                props
+                    .title
+                    .get()
+                    .unwrap_or_else(|| SharedString::from("Image tile"))
+            })
+            .focusable(true)
+            .cursor_pointer()
+            .relative()
+            .w(side)
+            .h(side)
+            .overflow_hidden()
+            .bg(move || t.accent())
+            .active(|s| press_tilt(s, || false))
+            .on_press(move || {
+                play_sound(WpSound::Tap);
+                if !props.is_frozen.get_untracked() {
+                    if !matches!(props.animation.get_untracked(), ImageTileAnimation::None) {
+                        trigger_wp_layout_spring();
+                    }
+                    cycle.update(|c| *c = c.wrapping_add(1));
+                }
+                cx.emit(ImageTileEvent::Clicked);
+            }),
+    )
+    .child(dynamic(move || {
+        let rows = props.rows.get().clamp(1, 5);
+        let cols = props.columns.get().clamp(1, 5);
+        let total = (rows * cols) as usize;
+        let items = props.items.get();
+        let offset = cycle.get();
+        let tile_side = props.size_px.get().max(72.0);
+        let gap = 2.0_f32;
+        let cell_h = ((tile_side - gap * (rows.saturating_sub(1) as f32)) / rows as f32).max(16.0);
+        let anim = props.animation.get();
+
+        let mut grid_el = view()
+            .size_full()
+            .grid()
+            .grid_cols(cols as u16)
+            .gap(px(gap));
+
+        for slot_i in 0..total {
+            let item = if items.is_empty() {
+                None
+            } else {
+                Some(&items[(slot_i + offset) % items.len()])
+            };
+            let fallback_accent = WpAccent::ALL[(slot_i + offset * 3) % WpAccent::ALL.len()];
+            let slot_accent = item.and_then(|it| it.accent).unwrap_or(fallback_accent);
+            let slot_bg = move || resolve_accent_bg(t, Some(slot_accent));
+            let slot_fg = move || resolve_accent_fg(t, Some(slot_accent));
+            let slot_alpha = match anim {
+                ImageTileAnimation::Fade if (slot_i + offset) % 5 == 0 => 0.88_f32,
+                ImageTileAnimation::HorizontalExpand if (slot_i / cols as usize + offset) % 3 == 0 => 0.92_f32,
+                ImageTileAnimation::VerticalExpand if (slot_i % cols as usize + offset) % 3 == 0 => 0.92_f32,
+                _ => 1.0_f32,
+            };
+
+            let cell_view = view()
+                .w_full()
+                .h(px(cell_h))
+                .overflow_hidden()
+                .bg(slot_bg)
+                .opacity(slot_alpha)
+                .items_center()
+                .justify_center();
+
+            let filled = if let Some(src) = item.and_then(|it| it.src.clone()) {
+                cell_view.child(
+                    image(ImageSrc::from(src))
+                        .size_full()
+                        .object_fit(ResizeMode::Cover),
+                )
+            } else if let Some(ic) = item.and_then(|it| it.icon) {
+                cell_view.child(
+                    icon(ic)
+                        .size(px((cell_h * 0.45).clamp(14.0, 28.0)))
+                        .text_color(slot_fg),
+                )
+            } else if let Some(lbl) = item.and_then(|it| it.title.clone()) {
+                cell_view.child(
+                    typography::caption(text(lbl))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .number_of_lines(1)
+                        .text_color(slot_fg),
+                )
+            } else {
+                cell_view
+            };
+            grid_el = grid_el.child(filled);
+        }
+        grid_el
+    }))
+    .child(dynamic(move || {
+        props.title.get().map(|ttl| {
+            view()
+                .absolute()
+                .left(px(0.0))
+                .right(px(0.0))
+                .bottom(px(0.0))
+                .px(px(10.0))
+                .py(px(6.0))
+                .bg(move || t.scrim().opacity(0.55))
+                .child(
+                    typography::body(text(ttl))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .number_of_lines(1)
+                        .text_color(move || t.on_accent()),
+                )
+                .into_element()
+        })
+    }))
+}
+
+// ============================================================================
+// OpacityToggleButton & RectangularButton (Coding4Fun Buttons/*.xaml)
+// ============================================================================
+
+/// Resolves the effective opacity for [`OpacityToggleButton`], applying Coding4Fun
+/// defaults (`0.45` unchecked, `1.0` checked) whenever a non-positive value is supplied.
+pub fn resolve_opacity_toggle_alpha(
+    checked: bool,
+    unchecked_opacity: f32,
+    checked_opacity: f32,
+) -> f32 {
+    if checked {
+        if checked_opacity <= 0.0 || !checked_opacity.is_finite() {
+            1.0
+        } else {
+            checked_opacity.clamp(0.05, 1.0)
+        }
+    } else if unchecked_opacity <= 0.0 || !unchecked_opacity.is_finite() {
+        0.45
+    } else {
+        unchecked_opacity.clamp(0.05, 1.0)
+    }
+}
+
+/// Props of [`OpacityToggleButton`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct OpacityToggleButtonProps {
+    /// Current toggle checked state (default `false`).
+    #[prop(default)]
+    pub checked: Prop<bool>,
+    /// Opacity when unchecked (`<= 0.0` defaults to `0.45`).
+    #[prop(default = 0.45)]
+    pub unchecked_opacity: Prop<f32>,
+    /// Opacity when checked (`<= 0.0` defaults to `1.0`).
+    #[prop(default = 1.0)]
+    pub checked_opacity: Prop<f32>,
+    /// Optional Windows Phone icon rendered inside the toggle button.
+    pub icon: Prop<Option<IconName>>,
+    /// Optional short lowercase caption rendered beneath the icon.
+    pub label: Prop<Option<SharedString>>,
+    /// Square icon container side length in points (default `48.0`).
+    #[prop(default = 48.0)]
+    pub size_px: Prop<f32>,
+    /// Disables toggling when `true` (default `false`).
+    #[prop(default)]
+    pub disabled: Prop<bool>,
+}
+
+/// Events emitted by [`OpacityToggleButton`].
+#[derive(Debug, Clone, PartialEq, Event)]
+pub enum OpacityToggleButtonEvent {
+    /// Toggle checked state changed.
+    #[args(checked)]
+    Changed(bool),
+}
+
+/// Coding4Fun Toolkit `OpacityToggleButton`
+/// (`Coding4Fun.Toolkit.Controls.OpacityToggleButton`): borderless Metro icon +
+/// label toggle button whose opacity transitions between `unchecked_opacity`
+/// (`0.45`) and `checked_opacity` (`1.0`).
+#[component]
+pub fn OpacityToggleButton(
+    props: OpacityToggleButtonProps,
+    cx: Scope<OpacityToggleButtonEvent>,
+) -> impl IntoElement {
+    let t = scoped_theme();
+    let own_checked = signal(props.checked.get_untracked());
+    effect(move || {
+        own_checked.set(props.checked.get());
+    });
+    let is_disabled = move || props.disabled.get();
+
+    let alpha = computed(move || {
+        resolve_opacity_toggle_alpha(
+            own_checked.get(),
+            props.unchecked_opacity.get(),
+            props.checked_opacity.get(),
+        )
+    });
+
+    let side = move || props.size_px.get().max(32.0);
+
+    view()
+        .role(AccessibilityRole::Button)
+        .label(move || {
+            props
+                .label
+                .get()
+                .unwrap_or_else(|| SharedString::from("Toggle"))
+        })
+        .focusable(move || !is_disabled())
+        .disabled(is_disabled)
+        .cursor_pointer()
+        .flex_col()
+        .items_center()
+        .gap(px(4.0))
+        .active(move |s| press_tilt(s, is_disabled))
+        .on_press(move || {
+            if !is_disabled() {
+                play_sound(WpSound::Tap);
+                let next = !own_checked.get_untracked();
+                own_checked.set(next);
+                cx.emit(OpacityToggleButtonEvent::Changed(next));
+            }
+        })
+        .child(
+            view()
+                .size(move || px(side()))
+                .opacity(move || alpha.get())
+                .items_center()
+                .justify_center()
+                .child(dynamic(move || {
+                    let ic = props.icon.get().unwrap_or(IconName::Check);
+                    icon(ic)
+                        .size(move || px(side() * 0.54))
+                        .text_color(move || {
+                            if is_disabled() {
+                                t.disabled()
+                            } else {
+                                t.foreground()
+                            }
+                        })
+                })),
+        )
+        .child(dynamic(move || {
+            props.label.get().map(|lbl| {
+                typography::caption(text(lbl.to_lowercase()))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .opacity(move || alpha.get())
+                    .text_color(move || {
+                        if is_disabled() {
+                            t.disabled()
+                        } else {
+                            t.foreground()
+                        }
+                    })
+                    .into_element()
+            })
+        }))
+}
+
+/// Props of [`RectangularButton`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct RectangularButtonProps {
+    /// Rectangular button box width in points (default `70.0`, matching Coding4Fun `DefaultAppButtonSize`).
+    #[prop(default = 70.0)]
+    pub width_px: Prop<f32>,
+    /// Rectangular button box height in points (default `70.0`, matching Coding4Fun `DefaultAppButtonSize`).
+    #[prop(default = 70.0)]
+    pub height_px: Prop<f32>,
+    /// Optional Windows Phone icon centered inside the button box (defaults to `Check` if no label).
+    pub icon: Prop<Option<IconName>>,
+    /// Optional short lowercase label rendered beneath the rectangular button box.
+    pub label: Prop<Option<SharedString>>,
+    /// Renders the button with filled `PhoneAccentBrush` background when `true` (default `false`).
+    #[prop(default)]
+    pub accent: Prop<bool>,
+    /// Disables presses and dims border/content when `true` (default `false`).
+    #[prop(default)]
+    pub disabled: Prop<bool>,
+}
+
+/// Events emitted by [`RectangularButton`].
+#[derive(Debug, Clone, PartialEq, Event)]
+pub enum RectangularButtonEvent {
+    /// Rectangular Metro button was clicked.
+    Clicked,
+}
+
+/// Coding4Fun Toolkit `RectangularButton`
+/// (`Coding4Fun.Toolkit.Controls.RectangularButton`): `2px`-bordered rectangular
+/// Metro action button with accent pressed/active state and lowercase caption.
+#[component]
+pub fn RectangularButton(
+    props: RectangularButtonProps,
+    cx: Scope<RectangularButtonEvent>,
+) -> impl IntoElement {
+    let t = scoped_theme();
+    let pressed = signal(false);
+    let is_disabled = move || props.disabled.get();
+    let is_filled = move || !is_disabled() && (pressed.get() || props.accent.get());
+
+    view()
+        .role(AccessibilityRole::Button)
+        .label(move || {
+            props
+                .label
+                .get()
+                .unwrap_or_else(|| SharedString::from("Button"))
+        })
+        .focusable(move || !is_disabled())
+        .disabled(is_disabled)
+        .cursor_pointer()
+        .flex_col()
+        .items_center()
+        .gap(px(4.0))
+        .on_press_down(move |_: &PressEvent| {
+            if !is_disabled() {
+                pressed.set(true);
+            }
+        })
+        .on_press_up(move |_: &PressEvent| pressed.set(false))
+        .on_mouse_leave(move |_: &MouseEvent| pressed.set(false))
+        .active(move |s| press_tilt(s, is_disabled))
+        .on_press(move || {
+            if !is_disabled() {
+                play_sound(WpSound::Tap);
+                cx.emit(RectangularButtonEvent::Clicked);
+            }
+        })
+        .child(
+            transition_colors(
+                view()
+                    .w(move || px(props.width_px.get().max(36.0)))
+                    .h(move || px(props.height_px.get().max(36.0)))
+                    .border_2()
+                    .border_color(move || {
+                        if is_disabled() {
+                            t.disabled()
+                        } else if is_filled() {
+                            t.accent()
+                        } else {
+                            t.control_border()
+                        }
+                    })
+                    .bg(move || {
+                        if is_filled() {
+                            t.accent()
+                        } else {
+                            AdaptiveColor::TRANSPARENT
+                        }
+                    })
+                    .items_center()
+                    .justify_center(),
+            )
+            .child(dynamic(move || {
+                let ic = props.icon.get().unwrap_or(IconName::Check);
+                let glyph_sz = props
+                    .width_px
+                    .get()
+                    .min(props.height_px.get())
+                    .clamp(36.0, 96.0)
+                    * 0.42;
+                icon(ic).size(px(glyph_sz)).text_color(move || {
+                    if is_disabled() {
+                        t.disabled()
+                    } else if is_filled() {
+                        t.on_accent()
+                    } else {
+                        t.foreground()
+                    }
+                })
+            })),
+        )
+        .child(dynamic(move || {
+            props.label.get().map(|lbl| {
+                typography::caption(text(lbl.to_lowercase()))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(move || {
+                        if is_disabled() {
+                            t.disabled()
+                        } else {
+                            t.foreground()
+                        }
+                    })
+                    .into_element()
+            })
+        }))
+}
+
+// ============================================================================
+// MessagePrompt, PasswordInputPrompt & ToastPrompt (Coding4Fun Prompts/*.xaml)
+// ============================================================================
+
+/// Props of [`MessagePrompt`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct MessagePromptProps {
+    /// Modal prompt heading rendered in large SemiLight Metro typography.
+    #[prop(default)]
+    pub title: Prop<SharedString>,
+    /// Optional body message text displayed inside the prompt card.
+    pub body: Prop<Option<SharedString>>,
+    /// Optional custom child content rendered inside the prompt body area.
+    pub children: Prop<Children>,
+    /// Shows the circular cancel button alongside the check button when `true` (default `false`).
+    #[prop(default)]
+    pub is_cancel_visible: Prop<bool>,
+    /// Controls whether the modal prompt overlay is visible (default `false`).
+    #[prop(default)]
+    pub open: Prop<bool>,
+}
+
+/// Events emitted by [`MessagePrompt`].
+#[derive(Debug, Clone, PartialEq, Event)]
+pub enum MessagePromptEvent {
+    /// User accepted the prompt by pressing the round check button.
+    Completed,
+    /// User cancelled the prompt via the round cancel button or backdrop tap.
+    Cancelled,
+    /// Open state changed.
+    #[args(open)]
+    OpenChanged(bool),
+}
+
+/// Coding4Fun Toolkit `MessagePrompt`
+/// (`Coding4Fun.Toolkit.Controls.MessagePrompt`): top-docked `PhoneChromeBrush`
+/// modal card framed by a `1px` foreground border with circular check/cancel buttons.
+#[component]
+pub fn MessagePrompt(props: MessagePromptProps, cx: Scope<MessagePromptEvent>) -> impl IntoElement {
+    let t = scoped_theme();
+    let own_open = signal(props.open.get_untracked());
+    effect(move || {
+        own_open.set(props.open.get());
+    });
+
+    let close_with = move |completed: bool| {
+        if own_open.get_untracked() {
+            own_open.set(false);
+        }
+        if completed {
+            cx.emit(MessagePromptEvent::Completed);
+        } else {
+            cx.emit(MessagePromptEvent::Cancelled);
+        }
+        cx.emit(MessagePromptEvent::OpenChanged(false));
+    };
+
+    let presence = WpPresence::with_default(move || own_open.get());
+    let slide_y = presence.progress.interpolate(&[0.0, 1.0], &[-20.0, 0.0]);
+
+    overlay().child(when(
+        move || presence.mounted.get(),
+        move || {
+            view()
+                .size_full()
+                .bg(move || t.scrim())
+                .flex_col()
+                .justify_start()
+                .pointer_events(move || presence.pointer_events())
+                .bind_opacity(&presence.progress)
+                .child(
+                    view()
+                        .w_full()
+                        .p(px(10.0))
+                        .bind_translate_y(&slide_y)
+                        .child(
+                            view()
+                                .w_full()
+                                .bg(move || t.chrome())
+                                .border_1()
+                                .border_color(move || t.foreground())
+                                .p(px(tokens::SPACE_4))
+                                .flex_col()
+                                .gap(px(tokens::SPACE_3))
+                                .child(
+                                    typography::subheader(text(move || props.title.get()))
+                                        .text_color(move || t.foreground()),
+                                )
+                                .child(dynamic(move || {
+                                    props.body.get().map(|b| {
+                                        typography::body(text(b))
+                                            .text_color(move || t.foreground())
+                                            .into_element()
+                                    })
+                                }))
+                                .child(props.children)
+                                .child(
+                                    view()
+                                        .w_full()
+                                        .pt(px(tokens::SPACE_2))
+                                        .flex_row()
+                                        .items_center()
+                                        .justify_center()
+                                        .gap(px(tokens::SPACE_6))
+                                        .child(
+                                            round_button()
+                                                .icon(IconName::Check)
+                                                .accessibility_label("Complete")
+                                                .on_press(move || close_with(true)),
+                                        )
+                                        .child(when(
+                                            move || props.is_cancel_visible.get(),
+                                            move || {
+                                                round_button()
+                                                    .icon(IconName::Close)
+                                                    .accessibility_label("Cancel")
+                                                    .on_press(move || close_with(false))
+                                            },
+                                        )),
+                                ),
+                        ),
+                )
+                .child(
+                    view()
+                        .flex_1()
+                        .w_full()
+                        .on_press(move || close_with(false)),
                 )
         },
     ))
+}
+
+/// Props of [`PasswordInputPrompt`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct PasswordInputPromptProps {
+    /// Prompt heading rendered in large SemiLight Metro typography.
+    #[prop(default)]
+    pub title: Prop<SharedString>,
+    /// Optional descriptive prompt message displayed above the password field.
+    pub message: Prop<Option<SharedString>>,
+    /// Current / initial password value (default `""`).
+    #[prop(default)]
+    pub value: Prop<SharedString>,
+    /// Optional placeholder hint inside the masked password input.
+    pub placeholder: Prop<Option<SharedString>>,
+    /// Shows the circular cancel button alongside the check button when `true` (default `true`).
+    #[prop(default = true)]
+    pub is_cancel_visible: Prop<bool>,
+    /// Controls whether the password prompt modal is visible (default `false`).
+    #[prop(default)]
+    pub open: Prop<bool>,
+}
+
+/// Events emitted by [`PasswordInputPrompt`].
+#[derive(Debug, Clone, PartialEq, Event)]
+pub enum PasswordInputPromptEvent {
+    /// User submitted the entered password via the check button or Enter key.
+    #[args(value)]
+    Submitted(SharedString),
+    /// User cancelled the password prompt.
+    Cancelled,
+    /// Password text changed as the user typed.
+    #[args(value)]
+    Changed(SharedString),
+    /// Open state changed.
+    #[args(open)]
+    OpenChanged(bool),
+}
+
+/// Coding4Fun Toolkit `PasswordInputPrompt`
+/// (`Coding4Fun.Toolkit.Controls.PasswordInputPrompt`): top-docked `PhoneChromeBrush`
+/// modal prompt containing a masked Windows Phone password field and circular
+/// check/cancel action buttons.
+#[component]
+pub fn PasswordInputPrompt(
+    props: PasswordInputPromptProps,
+    cx: Scope<PasswordInputPromptEvent>,
+) -> impl IntoElement {
+    let t = scoped_theme();
+    let own_open = signal(props.open.get_untracked());
+    let draft = signal(props.value.get_untracked());
+
+    effect(move || {
+        let next_open = props.open.get();
+        own_open.set(next_open);
+        if next_open {
+            draft.set(props.value.get_untracked());
+        }
+    });
+    effect(move || {
+        draft.set(props.value.get());
+    });
+
+    let submit = move || {
+        let val = draft.get_untracked();
+        if own_open.get_untracked() {
+            own_open.set(false);
+        }
+        cx.emit(PasswordInputPromptEvent::Submitted(val));
+        cx.emit(PasswordInputPromptEvent::OpenChanged(false));
+    };
+
+    let cancel = move || {
+        if own_open.get_untracked() {
+            own_open.set(false);
+        }
+        cx.emit(PasswordInputPromptEvent::Cancelled);
+        cx.emit(PasswordInputPromptEvent::OpenChanged(false));
+    };
+
+    let presence = WpPresence::with_default(move || own_open.get());
+    let slide_y = presence.progress.interpolate(&[0.0, 1.0], &[-20.0, 0.0]);
+
+    overlay().child(when(
+        move || presence.mounted.get(),
+        move || {
+            view()
+                .size_full()
+                .bg(move || t.scrim())
+                .flex_col()
+                .justify_start()
+                .pointer_events(move || presence.pointer_events())
+                .bind_opacity(&presence.progress)
+                .child(
+                    view()
+                        .w_full()
+                        .p(px(10.0))
+                        .bind_translate_y(&slide_y)
+                        .child(
+                            view()
+                                .w_full()
+                                .bg(move || t.chrome())
+                                .border_1()
+                                .border_color(move || t.foreground())
+                                .p(px(tokens::SPACE_4))
+                                .flex_col()
+                                .gap(px(tokens::SPACE_3))
+                                .child(
+                                    typography::subheader(text(move || props.title.get()))
+                                        .text_color(move || t.foreground()),
+                                )
+                                .child(dynamic(move || {
+                                    props.message.get().map(|m| {
+                                        typography::body(text(m))
+                                            .text_color(move || t.subtle())
+                                            .into_element()
+                                    })
+                                }))
+                                .child(
+                                    password_box()
+                                        .placeholder(move || {
+                                            props.placeholder.get().or_else(|| {
+                                                Some(SharedString::from("enter password"))
+                                            })
+                                        })
+                                        .value(move || Some(draft.get()))
+                                        .on_change(move |v: &SharedString| {
+                                            draft.set(v.clone());
+                                            cx.emit(PasswordInputPromptEvent::Changed(v.clone()));
+                                        })
+                                        .on_submit(move |v: &SharedString| {
+                                            draft.set(v.clone());
+                                            submit();
+                                        }),
+                                )
+                                .child(
+                                    view()
+                                        .w_full()
+                                        .pt(px(tokens::SPACE_2))
+                                        .flex_row()
+                                        .items_center()
+                                        .justify_center()
+                                        .gap(px(tokens::SPACE_6))
+                                        .child(
+                                            round_button()
+                                                .icon(IconName::Check)
+                                                .accessibility_label("Submit password")
+                                                .on_press(submit),
+                                        )
+                                        .child(when(
+                                            move || props.is_cancel_visible.get(),
+                                            move || {
+                                                round_button()
+                                                    .icon(IconName::Close)
+                                                    .accessibility_label("Cancel")
+                                                    .on_press(cancel)
+                                            },
+                                        )),
+                                ),
+                        ),
+                )
+                .child(view().flex_1().w_full().on_press(cancel))
+        },
+    ))
+}
+
+/// Layout orientation of title and message inside [`ToastPrompt`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PropEnum)]
+#[non_exhaustive]
+pub enum ToastTextOrientation {
+    /// Renders bold title inline beside the message on a single horizontal strip (default).
+    #[default]
+    Horizontal,
+    /// Stacks the bold title line above the message copy vertically.
+    Vertical,
+}
+
+/// Props of [`ToastPrompt`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct ToastPromptProps {
+    /// Optional bold heading displayed at the start of the accent toast banner.
+    pub title: Prop<Option<SharedString>>,
+    /// Optional notification message text displayed inside the toast banner.
+    pub message: Prop<Option<SharedString>>,
+    /// Optional Windows Phone icon shown at the leading edge of the banner.
+    pub icon: Prop<Option<IconName>>,
+    /// Orientation arranging title and message (`horizontal` or `vertical`, default `horizontal`).
+    #[prop(default)]
+    pub text_orientation: Prop<ToastTextOrientation>,
+    /// Allows multi-line wrapping of the message when `true` (default `false`, single-line truncation).
+    #[prop(default)]
+    pub is_wrap_enabled: Prop<bool>,
+    /// Controls whether the top toast banner is visible (default `false`).
+    #[prop(default)]
+    pub open: Prop<bool>,
+}
+
+/// Events emitted by [`ToastPrompt`].
+#[derive(Debug, Clone, PartialEq, Event)]
+pub enum ToastPromptEvent {
+    /// User tapped the toast notification banner.
+    Tapped,
+    /// Toast notification was dismissed.
+    Dismissed,
+    /// Open state changed.
+    #[args(open)]
+    OpenChanged(bool),
+}
+
+/// Coding4Fun Toolkit `ToastPrompt` (`Coding4Fun.Toolkit.Controls.ToastPrompt`):
+/// controllable top-docked `PhoneAccentBrush` Metro toast notification banner
+/// with horizontal/vertical text layout, optional wrapping, and tap-to-dismiss.
+#[component]
+pub fn ToastPrompt(props: ToastPromptProps, cx: Scope<ToastPromptEvent>) -> impl IntoElement {
+    let t = scoped_theme();
+    let own_open = signal(props.open.get_untracked());
+    effect(move || {
+        own_open.set(props.open.get());
+    });
+
+    let dismiss = move |tapped: bool| {
+        if own_open.get_untracked() {
+            own_open.set(false);
+        }
+        if tapped {
+            cx.emit(ToastPromptEvent::Tapped);
+        }
+        cx.emit(ToastPromptEvent::Dismissed);
+        cx.emit(ToastPromptEvent::OpenChanged(false));
+    };
+
+    let presence = WpPresence::new(move || own_open.get(), 200.0, 160.0);
+    let slide_y = presence.progress.interpolate(&[0.0, 1.0], &[-48.0, 0.0]);
+    let is_vert = move || props.text_orientation.get() == ToastTextOrientation::Vertical;
+
+    overlay().child(when(
+        move || presence.mounted.get(),
+        move || {
+            view()
+                .size_full()
+                .flex_col()
+                .justify_start()
+                .pointer_events(PointerEvents::None)
+                .child(
+                    view()
+                        .role(AccessibilityRole::Alert)
+                        .label(move || {
+                            props
+                                .title
+                                .get()
+                                .or_else(|| props.message.get())
+                                .unwrap_or_else(|| SharedString::from("Notification"))
+                        })
+                        .cursor_pointer()
+                        .w_full()
+                        .bg(move || t.accent())
+                        .px(px(tokens::SPACE_6))
+                        .pt(px(tokens::SPACE_4))
+                        .pb(px(tokens::SPACE_3))
+                        .pointer_events(move || presence.pointer_events())
+                        .bind_opacity(&presence.progress)
+                        .bind_translate_y(&slide_y)
+                        .flex_row()
+                        .items_center()
+                        .justify_between()
+                        .gap(px(tokens::SPACE_3))
+                        .on_press(move || {
+                            play_sound(WpSound::Tap);
+                            dismiss(true);
+                        })
+                        .child(
+                            view()
+                                .flex_1()
+                                .min_w(px(0.0))
+                                .gap(px(tokens::SPACE_2))
+                                .style_when(move || !is_vert(), |s| s.flex_row().items_center())
+                                .style_when(is_vert, |s| s.flex_col().items_start())
+                                .child(
+                                    view()
+                                        .flex_row()
+                                        .items_center()
+                                        .gap(px(tokens::SPACE_2))
+                                        .flex_shrink_0()
+                                        .child(dynamic(move || {
+                                            props.icon.get().map(|ic| {
+                                                icon(ic)
+                                                    .size(px(18.0))
+                                                    .text_color(move || t.on_accent())
+                                                    .into_element()
+                                            })
+                                        }))
+                                        .child(dynamic(move || {
+                                            props.title.get().map(|ttl| {
+                                                typography::body(text(ttl))
+                                                    .font_weight(FontWeight::BOLD)
+                                                    .text_color(move || t.on_accent())
+                                                    .into_element()
+                                            })
+                                        })),
+                                )
+                                .child(dynamic(move || {
+                                    let wrap = props.is_wrap_enabled.get();
+                                    props.message.get().map(|msg| {
+                                        let el = typography::body(text(msg))
+                                            .flex_1()
+                                            .min_w(px(0.0))
+                                            .text_color(move || t.on_accent());
+                                        if wrap {
+                                            el.whitespace_normal().into_element()
+                                        } else {
+                                            el.number_of_lines(1).into_element()
+                                        }
+                                    })
+                                })),
+                        )
+                        .child(
+                            view()
+                                .role(AccessibilityRole::Button)
+                                .label("Dismiss toast")
+                                .focusable(true)
+                                .cursor_pointer()
+                                .p(px(4.0))
+                                .flex_shrink_0()
+                                .on_press(move || dismiss(false))
+                                .child(
+                                    icon(IconName::Close)
+                                        .size(px(14.0))
+                                        .text_color(move || t.on_accent()),
+                                ),
+                        ),
+                )
+        },
+    ))
+}
+
+// ============================================================================
+// LockScreenPreview (Coding4Fun Other/LockScreenPreview (Windows Phone 8).xaml)
+// ============================================================================
+
+/// Props of [`LockScreenPreview`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct LockScreenPreviewProps {
+    /// Large Windows Phone 8 lock-screen clock text (default `"10:15"`).
+    #[prop(default = "10:15".into())]
+    pub time_text: Prop<SharedString>,
+    /// Date / weekday string rendered directly beneath the clock (default `"Monday, October 29"`).
+    #[prop(default = "Monday, October 29".into())]
+    pub date_text: Prop<SharedString>,
+    /// Optional detailed-status headline (`TextLine1`, e.g. upcoming calendar event).
+    pub notification_title: Prop<Option<SharedString>>,
+    /// Optional detailed-status second line (`TextLine2`, e.g. location or sender).
+    pub notification_line1: Prop<Option<SharedString>>,
+    /// Optional detailed-status third line (`TextLine3`, e.g. event time or preview).
+    pub notification_line2: Prop<Option<SharedString>>,
+    /// Missed phone call quick-status counter (`0` hides the icon, default `0`).
+    #[prop(default)]
+    pub phone_count: Prop<u32>,
+    /// Unread SMS / messaging quick-status counter (`0` hides the icon, default `0`).
+    #[prop(default)]
+    pub message_count: Prop<u32>,
+    /// Unread mail quick-status counter (`0` hides the icon, default `0`).
+    #[prop(default)]
+    pub mail_count: Prop<u32>,
+    /// Shows the slide-up unlock chevron indicator when `true` (default `true`).
+    #[prop(default = true)]
+    pub show_chevron: Prop<bool>,
+    /// Frame width in points (maintains the authentic `480:800` = `3:5` WP8 aspect ratio; default `240.0`).
+    #[prop(default = 240.0)]
+    pub width_px: Prop<f32>,
+    /// Optional WP8 accent color override for the lock-screen wallpaper backdrop.
+    pub accent: Prop<Option<WpAccent>>,
+}
+
+/// Coding4Fun Toolkit `LockScreenPreview`
+/// (`Coding4Fun.Toolkit.Controls.LockScreenPreview`, WP8 edition): miniature
+/// `3:5` Windows Phone 8 Lock Screen preview frame displaying Light-weight time
+/// and date typography, detailed notification lines, and quick-status badge counters.
+#[component]
+pub fn LockScreenPreview(
+    props: LockScreenPreviewProps,
+    _cx: Scope<NoEvent>,
+) -> impl IntoElement {
+    let t = scoped_theme();
+    let frame_w = move || props.width_px.get().clamp(160.0, 480.0);
+    let frame_h = move || (frame_w() * (800.0 / 480.0)).round();
+    let fg_col = move || resolve_accent_fg(t, props.accent.get());
+
+    let quick_badge = move |ic: IconName, count: u32| {
+        view()
+            .flex_row()
+            .items_center()
+            .gap(px(5.0))
+            .child(icon(ic).size(px(16.0)).text_color(fg_col))
+            .child(
+                typography::body(text(format!("{count}")))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .tabular_nums()
+                    .text_color(fg_col),
+            )
+    };
+
+    view()
+        .relative()
+        .w(move || px(frame_w()))
+        .h(move || px(frame_h()))
+        .overflow_hidden()
+        .border_1()
+        .border_color(move || t.border())
+        .bg(move || resolve_accent_bg(t, props.accent.get()))
+        .child(
+            // Atmospheric WP8 Lock Screen geometric wallpaper + 20% scrim (LockScreenPreview.xaml)
+            canvas(move || {
+                let w = frame_w();
+                let h = frame_h();
+                let base_bg = resolve_canvas_color(t, resolve_accent_bg(t, props.accent.get()));
+                let dark_shade = crate::theme::derive_accent_dark(base_bg);
+                let light_shade = crate::theme::derive_accent_light(base_bg);
+                let scrim_c = resolve_canvas_color(t, t.scrim());
+                Painter::new()
+                    .fill_color(base_bg)
+                    .fill_rect(px(0.0), px(0.0), px(w), px(h))
+                    .fill_color(light_shade.opacity(0.35))
+                    .fill_rect(px(w * 0.12), px(h * 0.08), px(w * 0.78), px(h * 0.36))
+                    .fill_color(dark_shade.opacity(0.45))
+                    .fill_rect(px(0.0), px(h * 0.45), px(w), px(h * 0.55))
+                    .fill_color(scrim_c.opacity(0.22))
+                    .fill_rect(px(0.0), px(0.0), px(w), px(h))
+            })
+            .absolute()
+            .inset_0()
+            .pointer_events(PointerEvents::None),
+        )
+        .child(
+            view()
+                .relative()
+                .size_full()
+                .px(px(16.0))
+                .py(px(14.0))
+                .flex_col()
+                .justify_between()
+                .child(
+                    view()
+                        .w_full()
+                        .items_center()
+                        .child(when(
+                            move || props.show_chevron.get(),
+                            move || {
+                                icon(IconName::ChevronUp)
+                                    .size(px(16.0))
+                                    .opacity(0.8)
+                                    .text_color(fg_col)
+                            },
+                        )),
+                )
+                .child(
+                    view()
+                        .w_full()
+                        .flex_col()
+                        .gap(px(10.0))
+                        .child(
+                            // Large WP8 Light clock + date block
+                            view()
+                                .w_full()
+                                .flex_col()
+                                .gap(px(2.0))
+                                .child(
+                                    text(move || props.time_text.get())
+                                        .font_family(typography::FONT_DISPLAY)
+                                        .font_weight(FontWeight::LIGHT)
+                                        .text_size(px(48.0))
+                                        .line_height(px(50.0))
+                                        .tabular_nums()
+                                        .text_color(fg_col),
+                                )
+                                .child(
+                                    text(move || props.date_text.get())
+                                        .font_family(typography::FONT_DISPLAY)
+                                        .font_weight(FontWeight::LIGHT)
+                                        .text_size(px(19.0))
+                                        .line_height(px(23.0))
+                                        .text_color(fg_col),
+                                ),
+                        )
+                        .child(
+                            // Detailed status lines (TextLine1 / TextLine2 / TextLine3)
+                            view()
+                                .w_full()
+                                .flex_col()
+                                .gap(px(1.0))
+                                .child(dynamic(move || {
+                                    props
+                                        .notification_title
+                                        .get()
+                                        .filter(|s| !s.is_empty())
+                                        .map(|line| {
+                                            typography::body(text(line))
+                                                .font_weight(FontWeight::SEMIBOLD)
+                                                .number_of_lines(1)
+                                                .text_color(fg_col)
+                                                .into_element()
+                                        })
+                                }))
+                                .child(dynamic(move || {
+                                    props
+                                        .notification_line1
+                                        .get()
+                                        .filter(|s| !s.is_empty())
+                                        .map(|line| {
+                                            typography::caption(text(line))
+                                                .number_of_lines(1)
+                                                .text_color(fg_col)
+                                                .into_element()
+                                        })
+                                }))
+                                .child(dynamic(move || {
+                                    props
+                                        .notification_line2
+                                        .get()
+                                        .filter(|s| !s.is_empty())
+                                        .map(|line| {
+                                            typography::caption(text(line))
+                                                .opacity(0.85)
+                                                .number_of_lines(1)
+                                                .text_color(fg_col)
+                                                .into_element()
+                                        })
+                                })),
+                        )
+                        .child(
+                            // Quick status icons & counts bar (Phone, Messaging, Mail)
+                            dynamic(move || {
+                                let phone = props.phone_count.get();
+                                let msg = props.message_count.get();
+                                let mail = props.mail_count.get();
+                                if phone == 0 && msg == 0 && mail == 0 {
+                                    return None;
+                                }
+                                let mut row = view()
+                                    .w_full()
+                                    .pt(px(4.0))
+                                    .flex_row()
+                                    .items_center()
+                                    .gap(px(14.0));
+                                if phone > 0 {
+                                    row = row.child(quick_badge(IconName::Phone, phone));
+                                }
+                                if msg > 0 {
+                                    row = row.child(quick_badge(IconName::Message, msg));
+                                }
+                                if mail > 0 {
+                                    row = row.child(quick_badge(IconName::Mail, mail));
+                                }
+                                Some(row.into_element())
+                            }),
+                        ),
+                ),
+        )
+}
+
+// ============================================================================
+// WPToolkit DateTimeConverters Suite
+// (HourlyDateTimeConverter, DailyDateTimeConverter, ListViewDateTimeConverter,
+//  ThreadDateTimeConverter, FullViewDateTimeConverter + WpDateTimeText)
+// ============================================================================
+
+fn utc_dt(epoch_secs: i64) -> DateTime<Utc> {
+    DateTime::<Utc>::from_timestamp(epoch_secs, 0).unwrap_or_default()
+}
+
+fn wp_rel_day_of_week(dt: DateTime<Utc>) -> i32 {
+    dt.weekday().num_days_from_sunday() as i32
+}
+
+fn wp_is_older_year(now: DateTime<Utc>, given: DateTime<Utc>) -> bool {
+    now.year() > given.year()
+}
+
+fn wp_is_at_least_one_week_old(now: DateTime<Utc>, given: DateTime<Utc>) -> bool {
+    (now - given).num_minutes() >= 7 * 24 * 60
+}
+
+fn wp_is_older_week(now: DateTime<Utc>, given: DateTime<Utc>) -> bool {
+    wp_is_at_least_one_week_old(now, given) || wp_rel_day_of_week(given) > wp_rel_day_of_week(now)
+}
+
+fn wp_is_past_day_of_week(now: DateTime<Utc>, given: DateTime<Utc>) -> bool {
+    wp_rel_day_of_week(now) > wp_rel_day_of_week(given)
+}
+
+fn wp_is_past_day_of_week_with_window(now: DateTime<Utc>, given: DateTime<Utc>) -> bool {
+    wp_is_past_day_of_week(now, given) && (now - given).num_minutes() > 3 * 60
+}
+
+fn wp_abbrev_day(dt: DateTime<Utc>) -> &'static str {
+    match dt.weekday() {
+        chrono::Weekday::Sun => "Sun",
+        chrono::Weekday::Mon => "Mon",
+        chrono::Weekday::Tue => "Tue",
+        chrono::Weekday::Wed => "Wed",
+        chrono::Weekday::Thu => "Thu",
+        chrono::Weekday::Fri => "Fri",
+        chrono::Weekday::Sat => "Sat",
+    }
+}
+
+fn wp_super_short_time(dt: DateTime<Utc>) -> String {
+    let (is_pm, hour12) = dt.hour12();
+    format!("{}:{:02}{}", hour12, dt.minute(), if is_pm { "p" } else { "a" })
+}
+
+fn wp_short_time(dt: DateTime<Utc>) -> String {
+    let (is_pm, hour12) = dt.hour12();
+    format!(
+        "{}:{:02} {}",
+        hour12,
+        dt.minute(),
+        if is_pm { "PM" } else { "AM" }
+    )
+}
+
+fn wp_month_and_day(dt: DateTime<Utc>) -> String {
+    format!("{:02}/{:02}", dt.month(), dt.day())
+}
+
+fn wp_short_date(dt: DateTime<Utc>) -> String {
+    format!("{}/{}/{}", dt.month(), dt.day(), dt.year())
+}
+
+/// Formats `epoch_secs` relative to `now_secs` using Microsoft Windows Phone Toolkit
+/// `HourlyDateTimeConverter` rules (used in Messaging feeds):
+/// - Older year: `"5/24/2012, 10:20p"`
+/// - Older week: `"05/24, 10:20p"`
+/// - Past day in current week (>3h ago): `"Mon, 10:20p"`
+/// - Today (or within 3h window across midnight): `"10:20p"`
+pub fn format_wp_hourly_time(epoch_secs: i64, now_secs: i64) -> SharedString {
+    let given = utc_dt(epoch_secs);
+    let now = utc_dt(now_secs);
+    if given > now {
+        return format!("{}, {}", wp_short_date(given), wp_super_short_time(given)).into();
+    }
+    if wp_is_older_year(now, given) {
+        format!("{}, {}", wp_short_date(given), wp_super_short_time(given)).into()
+    } else if wp_is_older_week(now, given) {
+        format!("{}, {}", wp_month_and_day(given), wp_super_short_time(given)).into()
+    } else if wp_is_past_day_of_week_with_window(now, given) {
+        format!("{}, {}", wp_abbrev_day(given), wp_super_short_time(given)).into()
+    } else {
+        wp_super_short_time(given).into()
+    }
+}
+
+/// Formats `epoch_secs` relative to `now_secs` using Microsoft Windows Phone Toolkit
+/// `DailyDateTimeConverter` rules (used in Phone call history):
+/// - At least 7 days old: `"5/24/2012"`
+/// - Within the past 7 days: `"Mon 10:20p"`
+pub fn format_wp_daily_time(epoch_secs: i64, now_secs: i64) -> SharedString {
+    let given = utc_dt(epoch_secs);
+    let now = utc_dt(now_secs);
+    if given > now || wp_is_at_least_one_week_old(now, given) {
+        wp_short_date(given).into()
+    } else {
+        format!("{} {}", wp_abbrev_day(given), wp_super_short_time(given)).into()
+    }
+}
+
+/// Formats `epoch_secs` relative to `now_secs` using Microsoft Windows Phone Toolkit
+/// `ListViewDateTimeConverter` rules (used in Outlook Mail inbox lists; omits year):
+/// - Older week: `"05/24"`
+/// - Past day in current week: `"Mon"`
+/// - Today: `"10:20p"`
+pub fn format_wp_listview_time(epoch_secs: i64, now_secs: i64) -> SharedString {
+    let given = utc_dt(epoch_secs);
+    let now = utc_dt(now_secs);
+    if given > now || wp_is_older_week(now, given) {
+        wp_month_and_day(given).into()
+    } else if wp_is_past_day_of_week(now, given) {
+        SharedString::from(wp_abbrev_day(given))
+    } else {
+        wp_super_short_time(given).into()
+    }
+}
+
+/// Formats `epoch_secs` relative to `now_secs` using Microsoft Windows Phone Toolkit
+/// `ThreadDateTimeConverter` rules (used in Messaging conversation threads; omits year):
+/// - Older week: `"05/24"`
+/// - Past day in current week (>3h ago): `"Mon"`
+/// - Today (or within 3h window across midnight): `"10:20p"`
+pub fn format_wp_thread_time(epoch_secs: i64, now_secs: i64) -> SharedString {
+    let given = utc_dt(epoch_secs);
+    let now = utc_dt(now_secs);
+    if given > now || wp_is_older_week(now, given) {
+        wp_month_and_day(given).into()
+    } else if wp_is_past_day_of_week_with_window(now, given) {
+        SharedString::from(wp_abbrev_day(given))
+    } else {
+        wp_super_short_time(given).into()
+    }
+}
+
+/// Formats `epoch_secs` using Microsoft Windows Phone Toolkit
+/// `FullViewDateTimeConverter` rules (used in Email detail headers; omits year):
+/// `"Thu 05/24, 10:20 PM"`.
+pub fn format_wp_full_time(epoch_secs: i64, _now_secs: i64) -> SharedString {
+    let given = utc_dt(epoch_secs);
+    format!(
+        "{} {}, {}",
+        wp_abbrev_day(given),
+        wp_month_and_day(given),
+        wp_short_time(given)
+    )
+    .into()
+}
+
+/// Formatting mode selecting one of the six Windows Phone Toolkit `DateTimeConverters`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PropEnum)]
+#[non_exhaustive]
+pub enum WpDateTimeFormat {
+    /// Conversational relative age (`RelativeTimeConverter`, e.g. `"23 minutes ago"`).
+    #[default]
+    Relative,
+    /// Messaging hourly feed format (`HourlyDateTimeConverter`, e.g. `"Mon, 10:20p"`).
+    Hourly,
+    /// Call-history daily feed format (`DailyDateTimeConverter`, e.g. `"Mon 10:20p"`).
+    Daily,
+    /// Mail list-view compact format (`ListViewDateTimeConverter`, e.g. `"05/24"`, `"Mon"`, `"10:20p"`).
+    ListView,
+    /// Messaging thread format with 3-hour midnight grace window (`ThreadDateTimeConverter`).
+    Thread,
+    /// Full detail header format (`FullViewDateTimeConverter`, e.g. `"Thu 05/24, 10:20 PM"`).
+    FullView,
+}
+
+/// Formats `epoch_secs` relative to `now_secs` using the requested [`WpDateTimeFormat`].
+pub fn format_wp_date_time(
+    format: WpDateTimeFormat,
+    epoch_secs: i64,
+    now_secs: i64,
+) -> SharedString {
+    match format {
+        WpDateTimeFormat::Relative => format_wp_relative_time(now_secs - epoch_secs),
+        WpDateTimeFormat::Hourly => format_wp_hourly_time(epoch_secs, now_secs),
+        WpDateTimeFormat::Daily => format_wp_daily_time(epoch_secs, now_secs),
+        WpDateTimeFormat::ListView => format_wp_listview_time(epoch_secs, now_secs),
+        WpDateTimeFormat::Thread => format_wp_thread_time(epoch_secs, now_secs),
+        WpDateTimeFormat::FullView => format_wp_full_time(epoch_secs, now_secs),
+    }
+}
+
+/// Props of [`WpDateTimeText`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct WpDateTimeTextProps {
+    /// Target event timestamp in Unix epoch seconds (UTC).
+    #[prop(default)]
+    pub epoch_secs: Prop<i64>,
+    /// Optional reference "now" timestamp in Unix epoch seconds (defaults to current UTC clock).
+    pub now_secs: Prop<Option<i64>>,
+    /// Windows Phone Toolkit `DateTimeConverter` formatting style (default `Relative`).
+    #[prop(default)]
+    pub format: Prop<WpDateTimeFormat>,
+    /// Renders the timestamp in `PhoneAccentBrush` instead of `subtle` when `true` (default `false`).
+    #[prop(default)]
+    pub accent: Prop<bool>,
+}
+
+/// Reactive Windows Phone Toolkit `DateTimeConverters` display component formatting
+/// Unix timestamps using [`WpDateTimeFormat`] (`Relative`, `Hourly`, `Daily`,
+/// `ListView`, `Thread`, or `FullView`).
+#[component]
+pub fn WpDateTimeText(props: WpDateTimeTextProps, _cx: Scope<NoEvent>) -> impl IntoElement {
+    let t = scoped_theme();
+    typography::caption(text(move || {
+        let now = props
+            .now_secs
+            .get()
+            .unwrap_or_else(|| Utc::now().timestamp());
+        format_wp_date_time(props.format.get(), props.epoch_secs.get(), now)
+    }))
+    .tabular_nums()
+    .text_color(move || {
+        if props.accent.get() {
+            t.accent()
+        } else {
+            t.subtle()
+        }
+    })
 }
 
 // ============================================================================
@@ -1748,11 +4073,374 @@ pub(crate) fn register(registry: &mut Registry) {
         .register::<RecurringDaysPicker>()
         .register::<SpeechTextBox>()
         .register::<RelativeTimeText>()
+        .register::<WpDateTimeText>()
         .register::<ColorHexagonPicker>()
+        .register::<ColorSlider>()
+        .register::<ColorSpectrumPicker>()
+        .register::<ChatBubble>()
         .register::<ChatBubbleTextBox>()
+        .register::<SuperSlider>()
+        .register::<ImageTile>()
+        .register::<OpacityToggleButton>()
+        .register::<RectangularButton>()
         .register::<AppBarPrompt>()
+        .register::<MessagePrompt>()
+        .register::<PasswordInputPrompt>()
+        .register::<ToastPrompt>()
         .register::<ProgressOverlay>()
         .register::<MetroFlow>()
         .register::<TileNotification>()
-        .register::<MemoryCounter>();
+        .register::<MemoryCounter>()
+        .register::<LockScreenPreview>();
+}
+
+#[cfg(test)]
+mod tests {
+    use chrono::TimeZone;
+
+    use super::*;
+
+    fn ts(year: i32, month: u32, day: u32, hour: u32, min: u32) -> i64 {
+        Utc.with_ymd_and_hms(year, month, day, hour, min, 0)
+            .unwrap()
+            .timestamp()
+    }
+
+    #[test]
+    fn super_slider_snapping_and_clamping() {
+        assert_eq!(snap_super_slider_value(3.7, 0.0, 10.0, 1.0), 4.0);
+        assert_eq!(snap_super_slider_value(3.2, 0.0, 10.0, 1.0), 3.0);
+        assert_eq!(snap_super_slider_value(0.76, 0.0, 1.0, 0.25), 0.75);
+        assert_eq!(snap_super_slider_value(12.0, 0.0, 10.0, 2.0), 10.0);
+        assert_eq!(snap_super_slider_value(-5.0, 0.0, 10.0, 2.0), 0.0);
+        assert_eq!(snap_super_slider_value(4.3, 0.0, 10.0, 0.0), 4.3);
+        assert_eq!(snap_super_slider_value(15.0, 10.0, 20.0, 2.5), 15.0);
+        assert_eq!(snap_super_slider_value(f32::NAN, 5.0, 25.0, 5.0), 5.0);
+        assert_eq!(
+            format_super_slider_value(75.0, 5.0, Some("%")),
+            SharedString::from("75%")
+        );
+        assert_eq!(
+            format_super_slider_value(12.5, 0.5, Some("dB")),
+            SharedString::from("12.5dB")
+        );
+    }
+
+    #[test]
+    fn opacity_toggle_alpha_defaults_and_clamps() {
+        assert!((resolve_opacity_toggle_alpha(false, 0.0, 0.0) - 0.45).abs() < 1e-5);
+        assert!((resolve_opacity_toggle_alpha(false, -0.2, 1.0) - 0.45).abs() < 1e-5);
+        assert!((resolve_opacity_toggle_alpha(true, 0.45, 0.0) - 1.0).abs() < 1e-5);
+        assert!((resolve_opacity_toggle_alpha(true, 0.45, -1.0) - 1.0).abs() < 1e-5);
+        assert!((resolve_opacity_toggle_alpha(false, 0.3, 0.9) - 0.3).abs() < 1e-5);
+        assert!((resolve_opacity_toggle_alpha(true, 0.3, 0.9) - 0.9).abs() < 1e-5);
+        assert!((resolve_opacity_toggle_alpha(true, 0.3, 2.5) - 1.0).abs() < 1e-5);
+    }
+
+    #[test]
+    fn hsv_color_swatches_for_slider_and_spectrum() {
+        let (_, red_hex) = swatch_from_hsv(0.0, 1.0, 1.0);
+        assert!(red_hex.starts_with('#') && red_hex.len() == 7);
+        assert_eq!(red_hex, swatch_from_hsv(360.0, 1.0, 1.0).1);
+        let (_, white_hex) = swatch_from_hsv(120.0, 0.0, 1.0);
+        let (_, black_hex) = swatch_from_hsv(120.0, 1.0, 0.0);
+        assert_ne!(white_hex, black_hex);
+        assert_ne!(red_hex, white_hex);
+    }
+
+    #[test]
+    fn wp_datetime_converters_match_wptoolkit_rules() {
+        // Reference "now": Thu May 24, 2012 at 14:30 UTC
+        let now = ts(2012, 5, 24, 14, 30);
+
+        // Today (same day): 10:05 AM
+        let today_am = ts(2012, 5, 24, 10, 5);
+        assert_eq!(format_wp_hourly_time(today_am, now), "10:05a");
+        assert_eq!(format_wp_daily_time(today_am, now), "Thu 10:05a");
+        assert_eq!(format_wp_listview_time(today_am, now), "10:05a");
+        assert_eq!(format_wp_thread_time(today_am, now), "10:05a");
+        assert_eq!(format_wp_full_time(today_am, now), "Thu 05/24, 10:05 AM");
+
+        // Past day in same week (> 3 hours ago): Mon May 21, 2012 at 22:20 UTC
+        let same_week = ts(2012, 5, 21, 22, 20);
+        assert_eq!(format_wp_hourly_time(same_week, now), "Mon, 10:20p");
+        assert_eq!(format_wp_daily_time(same_week, now), "Mon 10:20p");
+        assert_eq!(format_wp_listview_time(same_week, now), "Mon");
+        assert_eq!(format_wp_thread_time(same_week, now), "Mon");
+        assert_eq!(format_wp_full_time(same_week, now), "Mon 05/21, 10:20 PM");
+
+        // Past day across midnight within 3-hour window:
+        // now = Thu May 24 01:00, given = Wed May 23 23:30 (90 min ago <= 180 min)
+        let early_now = ts(2012, 5, 24, 1, 0);
+        let late_prev = ts(2012, 5, 23, 23, 30);
+        assert_eq!(format_wp_hourly_time(late_prev, early_now), "11:30p");
+        assert_eq!(format_wp_thread_time(late_prev, early_now), "11:30p");
+        // ListView has NO 3-hour grace window, so it shows "Wed"
+        assert_eq!(format_wp_listview_time(late_prev, early_now), "Wed");
+
+        // Older week in same year: Sat May 12, 2012 at 08:15 UTC (>= 7 days old)
+        let older_week = ts(2012, 5, 12, 8, 15);
+        assert_eq!(format_wp_hourly_time(older_week, now), "05/12, 8:15a");
+        assert_eq!(format_wp_daily_time(older_week, now), "5/12/2012");
+        assert_eq!(format_wp_listview_time(older_week, now), "05/12");
+        assert_eq!(format_wp_thread_time(older_week, now), "05/12");
+        assert_eq!(format_wp_full_time(older_week, now), "Sat 05/12, 8:15 AM");
+
+        // Older year: Dec 25, 2011 at 00:05 UTC
+        let older_year = ts(2011, 12, 25, 0, 5);
+        assert_eq!(format_wp_hourly_time(older_year, now), "12/25/2011, 12:05a");
+        assert_eq!(format_wp_daily_time(older_year, now), "12/25/2011");
+        assert_eq!(format_wp_listview_time(older_year, now), "12/25");
+        assert_eq!(format_wp_thread_time(older_year, now), "12/25");
+        assert_eq!(format_wp_full_time(older_year, now), "Sun 12/25, 12:05 AM");
+
+        // Unified dispatcher covers all 6 WpDateTimeFormat variants
+        assert_eq!(
+            format_wp_date_time(WpDateTimeFormat::Relative, now - 120, now),
+            "2 minutes ago"
+        );
+        assert_eq!(
+            format_wp_date_time(WpDateTimeFormat::Hourly, same_week, now),
+            "Mon, 10:20p"
+        );
+        assert_eq!(
+            format_wp_date_time(WpDateTimeFormat::Daily, same_week, now),
+            "Mon 10:20p"
+        );
+        assert_eq!(
+            format_wp_date_time(WpDateTimeFormat::ListView, same_week, now),
+            "Mon"
+        );
+        assert_eq!(
+            format_wp_date_time(WpDateTimeFormat::Thread, late_prev, early_now),
+            "11:30p"
+        );
+        assert_eq!(
+            format_wp_date_time(WpDateTimeFormat::FullView, today_am, now),
+            "Thu 05/24, 10:05 AM"
+        );
+    }
+
+    #[test]
+    fn new_coding4fun_controls_render_and_interact_headlessly() {
+        use std::time::Duration;
+
+        use nsh_core::Size as Viewport;
+        use nsh_engine::EngineConfig;
+        use nsh_testing::Headless;
+
+        #[component]
+        fn ToolkitExtHarness() -> impl IntoElement {
+            crate::init();
+            let toggle_state = signal(false);
+            let rect_clicks = signal(0u32);
+            let tile_clicks = signal(0u32);
+            let msg_open = signal(true);
+            let msg_result = signal(SharedString::from("pending"));
+            let pwd_open = signal(false);
+            let pwd_submitted = signal(SharedString::from("none"));
+            let toast_open = signal(true);
+            let toast_dismissed = signal(false);
+            let slider_val = signal(40.0_f32);
+            let now = Utc
+                .with_ymd_and_hms(2012, 5, 24, 14, 30, 0)
+                .unwrap()
+                .timestamp();
+            let msg_ts = Utc
+                .with_ymd_and_hms(2012, 5, 21, 22, 20, 0)
+                .unwrap()
+                .timestamp();
+
+            view()
+                .w_full()
+                .p(px(12.0))
+                .flex_col()
+                .gap(px(8.0))
+                .child(
+                    chat_bubble()
+                        .bubble_direction(ChatBubbleDirection::UpperLeft)
+                        .use_accent(true)
+                        .title("Alex")
+                        .text("On my way!"),
+                )
+                .child(
+                    super_slider()
+                        .title("Brightness")
+                        .value(move || slider_val.get())
+                        .min(0.0)
+                        .max(100.0)
+                        .step_frequency(5.0)
+                        .bar_height(24.0)
+                        .show_value(true)
+                        .unit("%")
+                        .on_changed(move |v: &f32| slider_val.set(*v)),
+                )
+                .child(
+                    color_slider()
+                        .hue(180.0)
+                        .orientation(Axis::Horizontal)
+                        .is_color_visible(true),
+                )
+                .child(
+                    color_spectrum_picker()
+                        .hue(200.0)
+                        .saturation(0.85)
+                        .brightness(0.9)
+                        .height_px(120.0),
+                )
+                .child(
+                    image_tile()
+                        .rows(3)
+                        .columns(3)
+                        .animation(ImageTileAnimation::HorizontalExpand)
+                        .title("PeopleMosaic")
+                        .size_px(173.0)
+                        .items(vec![
+                            ImageTileItem::new().title("AM").accent(WpAccent::Cyan),
+                            ImageTileItem::new()
+                                .icon(IconName::Camera)
+                                .accent(WpAccent::Magenta),
+                        ])
+                        .on_clicked(move || tile_clicks.update(|c| *c += 1)),
+                )
+                .child(
+                    opacity_toggle_button()
+                        .checked(move || toggle_state.get())
+                        .unchecked_opacity(0.45)
+                        .checked_opacity(1.0)
+                        .icon(IconName::Star)
+                        .label("pin")
+                        .on_changed(move |v: &bool| toggle_state.set(*v)),
+                )
+                .child(
+                    rectangular_button()
+                        .width_px(70.0)
+                        .height_px(70.0)
+                        .icon(IconName::Check)
+                        .label("accept")
+                        .accent(true)
+                        .on_clicked(move || rect_clicks.update(|c| *c += 1)),
+                )
+                .child(
+                    view()
+                        .role(AccessibilityRole::Button)
+                        .label("OpenPwdPrompt")
+                        .on_press(move || pwd_open.set(true))
+                        .child(text("OpenPwdPrompt")),
+                )
+                .child(
+                    lock_screen_preview()
+                        .time_text("10:15")
+                        .date_text("Monday, October 29")
+                        .notification_title("Design Review")
+                        .notification_line1("Studio 4")
+                        .notification_line2("10:30 AM")
+                        .phone_count(2)
+                        .message_count(4)
+                        .mail_count(7)
+                        .show_chevron(true),
+                )
+                .child(
+                    wp_date_time_text()
+                        .epoch_secs(msg_ts)
+                        .now_secs(now)
+                        .format(WpDateTimeFormat::Hourly),
+                )
+                .child(text(move || {
+                    format!(
+                        "STATE:toggle={},rect={},tile={},msg={},toast_dismissed={},pwd={}",
+                        toggle_state.get(),
+                        rect_clicks.get(),
+                        tile_clicks.get(),
+                        msg_result.get(),
+                        toast_dismissed.get(),
+                        pwd_submitted.get(),
+                    )
+                }))
+                .child(
+                    message_prompt()
+                        .title("update ready")
+                        .body("Restart to finish installing.")
+                        .is_cancel_visible(true)
+                        .open(move || msg_open.get())
+                        .on_completed(move || msg_result.set(SharedString::from("completed")))
+                        .on_cancelled(move || msg_result.set(SharedString::from("cancelled")))
+                        .on_open_changed(move |o: &bool| msg_open.set(*o)),
+                )
+                .child(
+                    password_input_prompt()
+                        .title("sign in")
+                        .message("Enter password")
+                        .value("wp8secret")
+                        .placeholder("password")
+                        .is_cancel_visible(true)
+                        .open(move || pwd_open.get())
+                        .on_submitted(move |v: &SharedString| pwd_submitted.set(v.clone()))
+                        .on_open_changed(move |o: &bool| pwd_open.set(*o)),
+                )
+                .child(
+                    toast_prompt()
+                        .title("Messaging")
+                        .message("Dinner at 7?")
+                        .icon(IconName::Message)
+                        .text_orientation(ToastTextOrientation::Horizontal)
+                        .is_wrap_enabled(true)
+                        .open(move || toast_open.get())
+                        .on_dismissed(move || toast_dismissed.set(true))
+                        .on_open_changed(move |o: &bool| toast_open.set(*o)),
+                )
+        }
+
+        let mut config = EngineConfig {
+            viewport: Viewport::new(px(420.0), px(1500.0)),
+            clock: nsh_engine::Clock::manual(std::time::SystemTime::now()),
+            ..EngineConfig::new(nsh_testing::windowed_root::<ToolkitExtHarness>())
+        };
+        config.environment.os = nsh_core::platform::Os::Linux;
+        let mut app = Headless::start(config).unwrap();
+        app.first_render().unwrap();
+        app.pause_clock().unwrap();
+
+        assert!(app.shows("On my way!"), "ChatBubble body missing");
+        assert!(app.shows("Brightness"), "SuperSlider title missing");
+        assert!(app.shows("40%"), "SuperSlider formatted value missing");
+        assert!(app.shows("PeopleMosaic"), "ImageTile title missing");
+        assert!(app.shows("10:15"), "LockScreenPreview time missing");
+        assert!(
+            app.shows("Design Review"),
+            "LockScreenPreview notification missing"
+        );
+        assert!(
+            app.shows("Mon, 10:20p"),
+            "WpDateTimeText hourly format missing"
+        );
+        assert!(app.shows("update ready"), "MessagePrompt title missing");
+        assert!(app.shows("Dinner at 7?"), "ToastPrompt message missing");
+
+        // Complete MessagePrompt first, then dismiss ToastPrompt
+        app.press("role:button[Complete]").unwrap();
+        app.run_for(Duration::from_millis(350)).unwrap();
+        app.press("role:button[Dismiss toast]").unwrap();
+        app.run_for(Duration::from_millis(250)).unwrap();
+
+        // Click OpacityToggleButton, RectangularButton, and ImageTile
+        app.press("role:button[pin]").unwrap();
+        app.press("role:button[accept]").unwrap();
+        app.press("role:button[PeopleMosaic]").unwrap();
+        app.run_for(Duration::from_millis(100)).unwrap();
+
+        // Open and submit PasswordInputPrompt
+        app.press("role:button[OpenPwdPrompt]").unwrap();
+        app.run_for(Duration::from_millis(250)).unwrap();
+        assert!(app.shows("sign in"), "PasswordInputPrompt title missing");
+        app.press("role:button[Submit password]").unwrap();
+        app.run_for(Duration::from_millis(300)).unwrap();
+
+        assert!(
+            app.shows(
+                "STATE:toggle=true,rect=1,tile=1,msg=completed,toast_dismissed=true,pwd=wp8secret"
+            ),
+            "expected all interactive states to update"
+        );
+    }
 }
