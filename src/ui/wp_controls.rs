@@ -1,6 +1,8 @@
 //! Windows Phone (Metro) specialized controls and alignment tools:
-//! - [`Map`]: Vector Metro map with `Road`/`Aerial`/`Dark`/`Transit` layers,
-//!   interactive pushpins, route polylines, panning, and zoom controls
+//! - [`Map`], [`Pushpin`], and [`UserLocationMarker`]: Vector Metro map with
+//!   `Road`/`Aerial`/`Dark`/`Transit` layers, WPToolkit `maptk:Pushpin` flag-spike
+//!   markers, `maptk:UserLocationMarker` GPS accuracy halo + heading reticle,
+//!   route polylines, panning, and zoom controls
 //! - [`CameraViewfinder`] & [`Lens`]: Lumia Camera viewfinder with tap-to-focus,
 //!   grid overlays, and interactive `canvas` concentric arc dials for Pro mode
 //!   (`WB`, `Focus`, `ISO`, `Shutter`, `EV`)
@@ -591,17 +593,20 @@ pub fn Map(props: MapProps, cx: Scope<MapEvent>) -> impl IntoElement {
                                 .focusable(true)
                                 .cursor_pointer()
                                 .absolute()
-                                .left(px(px_x - 14.0))
-                                .top(px(px_y - 28.0))
+                                .left(px(px_x))
+                                .top(px(px_y - 40.0))
                                 .flex_col()
-                                .items_center()
+                                .items_start()
+                                .active(|s| press_tilt(s, || false))
                                 .on_press(move || {
                                     cx.emit(MapEvent::PushpinPress(pin_id.clone()));
                                 })
                                 .child(
                                     view()
-                                        .px(px(6.0))
-                                        .py(px(2.0))
+                                        .min_w(px(29.0))
+                                        .min_h(px(28.0))
+                                        .px(px(7.0))
+                                        .py(px(3.0))
                                         .bg(pin_bg)
                                         .border(px(if selected { 2.0 } else { 1.0 }))
                                         .border_color(move || {
@@ -625,7 +630,27 @@ pub fn Map(props: MapProps, cx: Scope<MapEvent>) -> impl IntoElement {
                                                 .text_color(pin_fg),
                                         ),
                                 )
-                                .child(view().w(px(2.0)).h(px(6.0)).bg(pin_bg))
+                                .child(
+                                    // Authentic WP8 maptk:Pushpin 12x12 bottom-left triangle spike
+                                    view()
+                                        .mt(px(-1.0))
+                                        .size(px(12.0))
+                                        .child(
+                                            canvas(move || {
+                                                let fill = resolve_canvas_color(t, pin_bg());
+                                                Painter::new()
+                                                    .fill_color(fill)
+                                                    .begin_path()
+                                                    .move_to(px(0.0), px(0.0))
+                                                    .line_to(px(12.0), px(0.0))
+                                                    .line_to(px(0.0), px(12.0))
+                                                    .close_path()
+                                                    .fill()
+                                                    .finish()
+                                            })
+                                            .size_full(),
+                                        ),
+                                )
                                 .into_element()
                         })
                         .collect::<Vec<_>>(),
@@ -781,6 +806,266 @@ pub fn Map(props: MapProps, cx: Scope<MapEvent>) -> impl IntoElement {
 /// Creates a [`Map`] element (alias for [`map`]).
 pub fn wp_map() -> MapElement {
     map()
+}
+
+// ============================================================================
+// Pushpin (Microsoft.Phone.Maps.Toolkit.Pushpin)
+// ============================================================================
+
+/// Props of [`Pushpin`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct PushpinProps {
+    /// Primary label text rendered inside the Metro pushpin flag box.
+    #[prop(default)]
+    pub label: Prop<SharedString>,
+    /// Optional secondary sublabel displayed beneath `label`.
+    pub sublabel: Prop<Option<SharedString>>,
+    /// Uses `PhoneAccentBrush` fill instead of Metro chrome/black when `true` (default `false`).
+    #[prop(default)]
+    pub use_accent: Prop<bool>,
+    /// Optional custom content rendered inside the pushpin flag box.
+    pub children: Prop<Children>,
+}
+
+/// Events emitted by [`Pushpin`].
+#[derive(Debug, Clone, PartialEq, Event)]
+pub enum PushpinEvent {
+    /// User tapped the pushpin marker.
+    Clicked,
+}
+
+/// Windows Phone Toolkit Maps `Pushpin` (`Microsoft.Phone.Maps.Toolkit.Pushpin`):
+/// standalone Metro map flag marker with a sharp black/chrome or accent content
+/// box and an authentic `12x12` bottom-left triangular pointer spike (`Points="0,0 12,0 0,12"`).
+#[component]
+pub fn Pushpin(props: PushpinProps, cx: Scope<PushpinEvent>) -> impl IntoElement {
+    let t = scoped_theme();
+    let has_children = !props.children.get_untracked().is_empty();
+
+    let box_bg = move || {
+        if props.use_accent.get() {
+            t.accent()
+        } else {
+            t.chrome()
+        }
+    };
+    let box_fg = move || {
+        if props.use_accent.get() {
+            t.on_accent()
+        } else {
+            t.foreground()
+        }
+    };
+
+    view()
+        .role(AccessibilityRole::Button)
+        .label(move || {
+            let lbl = props.label.get();
+            if lbl.is_empty() {
+                SharedString::from("Pushpin")
+            } else {
+                lbl
+            }
+        })
+        .focusable(true)
+        .cursor_pointer()
+        .self_start()
+        .flex_col()
+        .items_start()
+        .active(|s| press_tilt(s, || false))
+        .on_press(move || cx.emit(PushpinEvent::Clicked))
+        .child(
+            view()
+                .min_w(px(29.0))
+                .min_h(px(31.0))
+                .px(px(8.0))
+                .py(px(4.0))
+                .bg(box_bg)
+                .border_1()
+                .border_color(move || {
+                    if props.use_accent.get() {
+                        t.accent()
+                    } else {
+                        t.border()
+                    }
+                })
+                .flex_col()
+                .justify_center()
+                .gap(px(1.0))
+                .child(when(
+                    move || !props.label.get().is_empty(),
+                    move || {
+                        typography::body(text(move || props.label.get()))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .number_of_lines(1)
+                            .text_color(box_fg)
+                    },
+                ))
+                .child(dynamic(move || {
+                    props
+                        .sublabel
+                        .get()
+                        .filter(|s| !s.is_empty())
+                        .map(|sub| {
+                            typography::caption(text(sub))
+                                .number_of_lines(1)
+                                .text_color(move || {
+                                    if props.use_accent.get() {
+                                        t.on_accent().opacity(0.85)
+                                    } else {
+                                        t.subtle()
+                                    }
+                                })
+                                .into_element()
+                        })
+                }))
+                .child(when(
+                    move || has_children,
+                    move || view().child(props.children.clone()),
+                )),
+        )
+        .child(
+            // Authentic WPToolkit WP8 Generic.xaml bottom-left pointer spike (Margin="0,-1,0,0", Points="0,0 12,0 0,12")
+            view()
+                .mt(px(-1.0))
+                .size(px(12.0))
+                .child(
+                    canvas(move || {
+                        let fill = resolve_canvas_color(t, box_bg());
+                        Painter::new()
+                            .fill_color(fill)
+                            .begin_path()
+                            .move_to(px(0.0), px(0.0))
+                            .line_to(px(12.0), px(0.0))
+                            .line_to(px(0.0), px(12.0))
+                            .close_path()
+                            .fill()
+                            .finish()
+                    })
+                    .size_full(),
+                ),
+        )
+}
+
+// ============================================================================
+// UserLocationMarker (Microsoft.Phone.Maps.Toolkit.UserLocationMarker)
+// ============================================================================
+
+/// Props of [`UserLocationMarker`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct UserLocationMarkerProps {
+    /// Radius in points of the translucent GPS accuracy halo ring (default `28.0`).
+    #[prop(default = 28.0)]
+    pub accuracy_px: Prop<f32>,
+    /// Optional compass heading in degrees (`0.0` = North, clockwise) for the directional beam.
+    pub heading: Prop<Option<f32>>,
+    /// Optional accessible label describing the marker (defaults to `"User location"`).
+    pub label: Prop<Option<SharedString>>,
+}
+
+/// Windows Phone Toolkit Maps `UserLocationMarker`
+/// (`Microsoft.Phone.Maps.Toolkit.UserLocationMarker`): standalone GPS location
+/// indicator featuring a translucent accent accuracy halo ring, optional heading
+/// cone, and the classic WP8 diamond chrome bezel with crisp Metro accent core.
+#[component]
+pub fn UserLocationMarker(
+    props: UserLocationMarkerProps,
+    _cx: Scope<NoEvent>,
+) -> impl IntoElement {
+    let t = scoped_theme();
+    let total_size = computed(move || (props.accuracy_px.get().clamp(18.0, 240.0) * 2.0) + 4.0);
+
+    view()
+        .role(AccessibilityRole::Image)
+        .label(move || {
+            props
+                .label
+                .get()
+                .unwrap_or_else(|| SharedString::from("User location"))
+        })
+        .w(move || px(total_size.get()))
+        .h(move || px(total_size.get()))
+        .child(
+            canvas(move || {
+                let radius = props.accuracy_px.get().clamp(18.0, 240.0);
+                let size = radius * 2.0 + 4.0;
+                let cx = size * 0.5;
+                let cy = size * 0.5;
+
+                let halo_fill = resolve_canvas_color(t, t.accent().opacity(0.18));
+                let halo_stroke = resolve_canvas_color(t, t.accent().opacity(0.55));
+                let beam_fill = resolve_canvas_color(t, t.accent().opacity(0.36));
+                let diamond_fill = resolve_canvas_color(t, t.chrome());
+                let diamond_stroke = resolve_canvas_color(t, t.subtle());
+                let core_fill = resolve_canvas_color(t, t.accent());
+                let core_ring = resolve_canvas_color(t, t.on_accent());
+
+                let mut p = Painter::new()
+                    // Translucent GPS accuracy halo ring
+                    .fill_color(halo_fill)
+                    .begin_path()
+                    .arc(px(cx), px(cy), px(radius), 0.0, std::f32::consts::TAU)
+                    .fill()
+                    .stroke_color(halo_stroke)
+                    .line_width(1.25)
+                    .begin_path()
+                    .arc(px(cx), px(cy), px(radius), 0.0, std::f32::consts::TAU)
+                    .stroke();
+
+                // Optional directional heading wedge (0 deg = North = -PI/2)
+                if let Some(deg) = props.heading.get() {
+                    let center_rad = (deg - 90.0).to_radians();
+                    let spread = 24.0_f32.to_radians();
+                    let beam_r = (radius * 0.86).max(16.0);
+                    let a0 = center_rad - spread;
+                    let a1 = center_rad + spread;
+                    p = p
+                        .fill_color(beam_fill)
+                        .begin_path()
+                        .move_to(px(cx), px(cy))
+                        .line_to(px(cx + beam_r * a0.cos()), px(cy + beam_r * a0.sin()))
+                        .arc(px(cx), px(cy), px(beam_r), a0, a1)
+                        .close_path()
+                        .fill();
+                }
+
+                // Authentic WP8 Generic.xaml diamond bezel (34x34 scaled to 28x28)
+                let d = 14.0_f32;
+                p = p
+                    .fill_color(diamond_fill)
+                    .stroke_color(diamond_stroke)
+                    .line_width(1.25)
+                    .begin_path()
+                    .move_to(px(cx), px(cy - d))
+                    .line_to(px(cx + d), px(cy))
+                    .line_to(px(cx), px(cy + d))
+                    .line_to(px(cx - d), px(cy))
+                    .close_path()
+                    .fill()
+                    .begin_path()
+                    .move_to(px(cx), px(cy - d))
+                    .line_to(px(cx + d), px(cy))
+                    .line_to(px(cx), px(cy + d))
+                    .line_to(px(cx - d), px(cy))
+                    .close_path()
+                    .stroke();
+
+                // Crisp Metro accent center dot (14px diameter, matching Generic.xaml Ellipse)
+                p = p
+                    .fill_color(core_fill)
+                    .begin_path()
+                    .arc(px(cx), px(cy), px(7.0), 0.0, std::f32::consts::TAU)
+                    .fill()
+                    .stroke_color(core_ring)
+                    .line_width(1.5)
+                    .begin_path()
+                    .arc(px(cx), px(cy), px(7.0), 0.0, std::f32::consts::TAU)
+                    .stroke();
+
+                p.finish()
+            })
+            .size_full(),
+        )
 }
 
 // ============================================================================
@@ -2455,11 +2740,13 @@ pub fn MetroGridHelper(props: MetroGridHelperProps, _cx: Scope<NoEvent>) -> impl
         ))
 }
 
-/// Registers [`Map`], [`CameraViewfinder`], [`Lens`], [`SemanticZoom`], and
-/// [`MetroGridHelper`] for TSX and Rust usage.
+/// Registers [`Map`], [`Pushpin`], [`UserLocationMarker`], [`CameraViewfinder`],
+/// [`Lens`], [`SemanticZoom`], and [`MetroGridHelper`] for TSX and Rust usage.
 pub(crate) fn register(registry: &mut Registry) {
     registry
         .register::<Map>()
+        .register::<Pushpin>()
+        .register::<UserLocationMarker>()
         .register::<CameraViewfinder>()
         .register::<Lens>()
         .register::<SemanticZoom>()
@@ -2508,5 +2795,64 @@ mod tests {
         app.first_render().unwrap();
         app.press("role:button[ClickThroughGrid]").unwrap();
         app.wait_for("text:clicks=1").unwrap();
+    }
+
+    #[component]
+    fn MapsToolkitHarness() -> impl IntoElement {
+        crate::init();
+        let pin_clicks = signal(0u32);
+        let map_pin_id = signal(SharedString::from("none"));
+        let pins = vec![MapPushpin::new("needle", "Space Needle", 47.6062, -122.3321)];
+
+        view()
+            .size_full()
+            .p(px(12.0))
+            .flex_col()
+            .gap(px(10.0))
+            .child(text(move || {
+                format!("pin={} map_pin={}", pin_clicks.get(), map_pin_id.get())
+            }))
+            .child(
+                pushpin()
+                    .label("Pike Place")
+                    .sublabel("Seattle, WA")
+                    .use_accent(true)
+                    .on_clicked(move || pin_clicks.update(|n| *n += 1)),
+            )
+            .child(
+                user_location_marker()
+                    .accuracy_px(32.0)
+                    .heading(45.0)
+                    .label("Current GPS Fix"),
+            )
+            .child(
+                wp_map()
+                    .default_center(MapCoord::new(47.6062, -122.3321))
+                    .pushpins(pins)
+                    .height(260.0)
+                    .on_pushpin_press(move |id: &SharedString| map_pin_id.set(id.clone())),
+            )
+    }
+
+    #[test]
+    fn pushpin_and_user_location_marker_work() {
+        let mut config = EngineConfig {
+            viewport: Viewport::new(px(900.0), px(720.0)),
+            clock: nsh_engine::Clock::manual(std::time::SystemTime::now()),
+            ..EngineConfig::new(nsh_testing::windowed_root::<MapsToolkitHarness>())
+        };
+        config.environment.os = nsh_core::platform::Os::Linux;
+        let mut app = Headless::start(config).unwrap();
+        app.first_render().unwrap();
+
+        app.wait_for("text:Pike Place").unwrap();
+        app.wait_for("text:Seattle, WA").unwrap();
+        app.wait_for("role:image[Current GPS Fix]").unwrap();
+
+        app.press("role:button[Pike Place]").unwrap();
+        app.wait_for("text:pin=1 map_pin=none").unwrap();
+
+        app.press("role:button[Space Needle]").unwrap();
+        app.wait_for("text:pin=1 map_pin=needle").unwrap();
     }
 }

@@ -3,15 +3,27 @@
 //! Coding4Fun Toolkit (`Coding4Fun.Toolkit.Controls`) controls for `nsh-wpui`:
 //!
 //! - **WPToolkit**: [`WrapPanel`], [`HubTile`], [`ExpanderView`], [`PhoneTextBox`],
-//!   [`LongListMultiSelector`], [`TransferControl`], [`TurnstileFeather`],
-//!   [`TurnstileFeatherItem`], and [`AutoCompleteBox`] (alias for `Combobox`).
+//!   [`LongListMultiSelector`] (with [`MultiselectList`] alias), [`TransferControl`],
+//!   [`CustomMessageBox`], [`HeaderedContentControl`], [`HeaderedItemsControl`],
+//!   [`GestureListener`], [`TurnstileFeather`], [`TurnstileFeatherItem`], and
+//!   [`AutoCompleteBox`] (alias for `Combobox`).
+//! - **Cimbalino Toolkit**: [`PropertyGrid`].
 //! - **WP8.1 WinRT XAML**: [`GridView`], [`PickerFlyout`], [`ListPickerFlyout`].
 //! - **Coding4Fun Toolkit**: [`RoundButton`], [`RoundToggleButton`],
 //!   [`InputPrompt`], [`AboutPrompt`], [`TimeSpanPicker`].
 
-use std::{cell::Cell, rc::Rc, time::Duration};
+use std::{
+    cell::{Cell, RefCell},
+    collections::HashMap,
+    rc::Rc,
+    time::{Duration, Instant},
+};
 
-use nsh_core::{MouseEvent, PressEvent, TransformKind, element::overlay, prelude::*};
+use nsh_core::{
+    MouseEvent, PressEvent, TouchEvent, TouchPhase, TransformKind,
+    element::{Painter, canvas, overlay},
+    prelude::*,
+};
 
 use crate::{
     foundation::{
@@ -24,17 +36,29 @@ use crate::{
         },
         typography,
     },
-    theme::{Theme, WpAccent, WpThemeHandle, scoped_theme},
+    theme::{Theme, ThemeMode, WpAccent, WpThemeHandle, scoped_theme},
     tokens,
     ui::{
         actions::button,
+        choices::{checkbox, switch},
         fields::{
             Combobox, ComboboxElement, ComboboxProps, SelectItem, combobox, field, input,
             password_box,
         },
+        pickers::{SelectValue, select},
         shells::{app_bar_button, application_bar},
     },
 };
+
+type CanvasColor = nsh_core::color::Hsla;
+
+fn resolve_canvas_color(t: WpThemeHandle, ac: AdaptiveColor) -> CanvasColor {
+    if t.mode() == ThemeMode::Dark {
+        ac.dark
+    } else {
+        ac.light
+    }
+}
 
 fn resolve_accent_bg(t: WpThemeHandle, accent: Option<WpAccent>) -> AdaptiveColor {
     match accent {
@@ -129,6 +153,32 @@ pub fn WrapPanel(props: WrapPanelProps, _cx: Scope<NoEvent>) -> impl IntoElement
 // HubTile (Microsoft.Phone.Controls.HubTile)
 // ============================================================================
 
+/// Standard Windows Phone tile size presets for [`HubTile`] (`TileSize` in WPToolkit).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PropEnum)]
+#[non_exhaustive]
+pub enum HubTileSize {
+    /// Standard Windows Phone `173x173pt` HubTile (default).
+    #[default]
+    Default,
+    /// Compact `99x99pt` small tile.
+    Small,
+    /// Standard `173x173pt` medium square tile.
+    Medium,
+    /// Wide `358x173pt` double-width tile.
+    Large,
+}
+
+impl HubTileSize {
+    /// Returns `(width, height)` in points for this [`HubTileSize`] preset.
+    pub const fn dimensions(self) -> (f32, f32) {
+        match self {
+            Self::Default | Self::Medium => (173.0, 173.0),
+            Self::Small => (99.0, 99.0),
+            Self::Large => (358.0, 173.0),
+        }
+    }
+}
+
 /// Visual animation state of [`HubTile`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PropEnum)]
 #[non_exhaustive]
@@ -136,11 +186,11 @@ pub enum HubTileState {
     /// Full visual front with large centered icon and bottom title strip (default).
     #[default]
     Expanded,
-    /// Split curtain showing top visual strip and bottom accent title/notification band.
+    /// Split curtain showing top accent `TitlePanel` and bottom visual hero strip.
     Semiexpanded,
-    /// Full accent curtain displaying `message` body and bottom `title`.
+    /// Full accent `TitlePanel` displaying large `title` and optional `message`.
     Collapsed,
-    /// Flipped full accent message card highlighting `notification` and `message`.
+    /// Flipped full accent `BackPanel` highlighting `notification` or `message` plus bottom `title`.
     Flipped,
 }
 
@@ -164,7 +214,7 @@ pub struct HubTileProps {
     pub message: Prop<Option<SharedString>>,
     /// Short notification callout displayed in the `Semiexpanded` and `Flipped` states.
     pub notification: Prop<Option<SharedString>>,
-    /// Emphasizes `notification` over `title` in the `Semiexpanded` curtain (default `false`).
+    /// Emphasizes `notification` over `message` on the back/curtain panels (default `false`).
     #[prop(default)]
     pub display_notification: Prop<bool>,
     /// Optional Windows Phone icon shown in the visual hero area.
@@ -178,9 +228,11 @@ pub struct HubTileProps {
     pub state: Prop<Option<HubTileState>>,
     /// Optional Windows Phone accent override for this tile.
     pub accent: Prop<Option<WpAccent>>,
-    /// Tile width and height in points (default `173.0`, matching WP `173x173` HubTile).
-    #[prop(default = 173.0)]
-    pub size: Prop<f32>,
+    /// Windows Phone preset tile size (`"default"`/`"medium"` `173x173`, `"small"` `99x99`, `"large"` `358x173`).
+    #[prop(default)]
+    pub tile_size: Prop<HubTileSize>,
+    /// Optional explicit square side length in points (overrides `tile_size` when provided).
+    pub size: Prop<Option<f32>>,
 }
 
 /// Events emitted by [`HubTile`].
@@ -194,8 +246,9 @@ pub enum HubTileEvent {
 }
 
 /// Windows Phone Toolkit `HubTile` (`Microsoft.Phone.Controls.HubTile`):
-/// in-app `173x173pt` animated 4-state mosaic content tile with curtain
-/// transitions, `notification` / `message` faces, `is_frozen` lock, and tilt press.
+/// in-app animated 4-state mosaic content tile supporting `Small` (`99x99`),
+/// `Default`/`Medium` (`173x173`), and `Large` (`358x173`) presets, curtain
+/// transitions, `notification` / `message` back panels, `group_tag`, and tilt press.
 #[component]
 pub fn HubTile(props: HubTileProps, cx: Scope<HubTileEvent>) -> impl IntoElement {
     let t = scoped_theme();
@@ -229,7 +282,17 @@ pub fn HubTile(props: HubTileProps, cx: Scope<HubTileEvent>) -> impl IntoElement
 
     let tile_bg = move || resolve_accent_bg(t, props.accent.get());
     let tile_fg = move || resolve_accent_fg(t, props.accent.get());
-    let side = move || px(props.size.get().max(96.0));
+    let tile_dims = computed(move || match props.size.get() {
+        Some(s) => {
+            let s = s.max(64.0);
+            (s, s)
+        }
+        None => props.tile_size.get().dimensions(),
+    });
+    let is_small = computed(move || {
+        let (w, h) = tile_dims.get();
+        w <= 112.0 || h <= 112.0
+    });
 
     transition_colors(
         view()
@@ -237,8 +300,8 @@ pub fn HubTile(props: HubTileProps, cx: Scope<HubTileEvent>) -> impl IntoElement
             .label(move || props.title.get())
             .focusable(true)
             .cursor_pointer()
-            .w(side)
-            .h(side)
+            .w(move || px(tile_dims.get().0))
+            .h(move || px(tile_dims.get().1))
             .overflow_hidden()
             .bg(move || t.surface())
             .active(|s| press_tilt(s, || false))
@@ -252,120 +315,182 @@ pub fn HubTile(props: HubTileProps, cx: Scope<HubTileEvent>) -> impl IntoElement
                 cx.emit(HubTileEvent::Press);
             }),
     )
-    .child(dynamic(move || match active_state.get() {
-        HubTileState::Expanded => view()
-            .size_full()
-            .bg(tile_bg)
-            .flex_col()
-            .justify_between()
-            .p(px(tokens::SPACE_3))
-            .child(
-                view()
-                    .flex_1()
-                    .items_center()
-                    .justify_center()
-                    .child(dynamic(move || {
-                        props.icon.get().map(|ic| {
-                            icon(ic).size(px(48.0)).text_color(tile_fg).into_element()
-                        })
-                    })),
-            )
-            .child(
-                typography::body(text(move || props.title.get()))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .number_of_lines(1)
-                    .text_color(tile_fg),
-            )
-            .into_element(),
-        HubTileState::Semiexpanded => view()
-            .size_full()
-            .flex_col()
-            .child(
-                view()
-                    .w_full()
-                    .flex_1()
-                    .bg(move || t.inset())
-                    .items_center()
-                    .justify_center()
-                    .child(dynamic(move || {
-                        props.icon.get().map(|ic| {
-                            icon(ic).size(px(34.0)).text_color(tile_bg).into_element()
-                        })
-                    })),
-            )
-            .child(
-                view()
-                    .w_full()
-                    .flex_1()
-                    .bg(tile_bg)
-                    .p(px(tokens::SPACE_3))
-                    .flex_col()
-                    .justify_between()
-                    .child(
-                        typography::caption(text(move || {
-                            if props.display_notification.get() {
-                                props
-                                    .notification
-                                    .get()
-                                    .or_else(|| props.message.get())
-                                    .unwrap_or_else(|| props.title.get())
+    .child(dynamic(move || {
+        let compact = is_small.get();
+        let pad_x = if compact { 8.0 } else { 10.0 };
+        let pad_b = if compact { 4.0 } else { 6.0 };
+        match active_state.get() {
+            HubTileState::Expanded => view()
+                .size_full()
+                .bg(tile_bg)
+                .flex_col()
+                .justify_between()
+                .px(px(pad_x))
+                .pt(px(pad_x))
+                .pb(px(pad_b))
+                .child(
+                    view()
+                        .flex_1()
+                        .items_center()
+                        .justify_center()
+                        .child(dynamic(move || {
+                            let ic_sz = if compact { 32.0 } else { 48.0 };
+                            props.icon.get().map(|ic| {
+                                icon(ic).size(px(ic_sz)).text_color(tile_fg).into_element()
+                            })
+                        })),
+                )
+                .child(
+                    typography::body(text(move || props.title.get()))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .number_of_lines(1)
+                        .text_color(tile_fg),
+                )
+                .into_element(),
+            HubTileState::Semiexpanded => view()
+                .size_full()
+                .flex_col()
+                .child(
+                    // Generic.xaml TitlePanel sliding halfway down (~54% curtain)
+                    view()
+                        .w_full()
+                        .h(Length::Definite(relative(0.54)))
+                        .bg(tile_bg)
+                        .px(px(pad_x))
+                        .pt(px(pad_b))
+                        .pb(px(pad_b))
+                        .flex_col()
+                        .justify_between()
+                        .child(dynamic(move || {
+                            let secondary = if props.display_notification.get() {
+                                props.notification.get().or_else(|| props.message.get())
                             } else {
-                                props
-                                    .message
-                                    .get()
-                                    .or_else(|| props.notification.get())
-                                    .unwrap_or_default()
-                            }
+                                props.message.get().or_else(|| props.notification.get())
+                            };
+                            secondary.map(|s| {
+                                typography::caption(text(s))
+                                    .number_of_lines(1)
+                                    .text_color(tile_fg)
+                                    .into_element()
+                            })
                         }))
-                        .number_of_lines(2)
+                        .child(
+                            view().child(if compact {
+                                typography::body(text(move || props.title.get()))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .number_of_lines(1)
+                                    .text_color(tile_fg)
+                            } else {
+                                typography::title(text(move || props.title.get()))
+                                    .number_of_lines(1)
+                                    .text_color(tile_fg)
+                            }),
+                        ),
+                )
+                .child(
+                    view()
+                        .w_full()
+                        .flex_1()
+                        .bg(move || t.inset())
+                        .items_center()
+                        .justify_center()
+                        .child(dynamic(move || {
+                            let ic_sz = if compact { 22.0 } else { 34.0 };
+                            props.icon.get().map(|ic| {
+                                icon(ic).size(px(ic_sz)).text_color(tile_bg).into_element()
+                            })
+                        })),
+                )
+                .into_element(),
+            HubTileState::Collapsed => view()
+                .size_full()
+                .bg(tile_bg)
+                .px(px(pad_x))
+                .pt(px(pad_x))
+                .pb(px(pad_b))
+                .flex_col()
+                .justify_between()
+                .child(dynamic(move || {
+                    let secondary = if props.display_notification.get() {
+                        props.notification.get().or_else(|| props.message.get())
+                    } else {
+                        props.message.get().or_else(|| props.notification.get())
+                    };
+                    secondary.map(|s| {
+                        typography::caption(text(s))
+                            .number_of_lines(if compact { 1 } else { 3 })
+                            .text_color(tile_fg)
+                            .into_element()
+                    })
+                }))
+                .child(if compact {
+                    typography::subtitle(text(move || props.title.get()))
+                        .number_of_lines(1)
+                        .text_color(tile_fg)
+                } else {
+                    typography::subheader(text(move || props.title.get()))
+                        .number_of_lines(1)
+                        .text_color(tile_fg)
+                })
+                .into_element(),
+            HubTileState::Flipped => view()
+                .size_full()
+                .bg(tile_bg)
+                .px(px(pad_x))
+                .pt(px(pad_x))
+                .pb(px(pad_b))
+                .flex_col()
+                .justify_between()
+                .child(dynamic(move || {
+                    // Generic.xaml BackPanel: NotificationBlock when display_notification, else MessageBlock
+                    if props.display_notification.get() {
+                        if let Some(n) = props.notification.get().filter(|s| !s.is_empty()) {
+                            return view()
+                                .w_full()
+                                .flex_col()
+                                .gap(px(2.0))
+                                .child(if compact {
+                                    typography::subtitle(text(n))
+                                        .number_of_lines(1)
+                                        .text_color(tile_fg)
+                                } else {
+                                    typography::title(text(n))
+                                        .number_of_lines(2)
+                                        .text_color(tile_fg)
+                                })
+                                .child(dynamic(move || {
+                                    if compact {
+                                        return None;
+                                    }
+                                    props.message.get().map(|m| {
+                                        typography::caption(text(m))
+                                            .number_of_lines(2)
+                                            .text_color(tile_fg)
+                                            .into_element()
+                                    })
+                                }))
+                                .into_element();
+                        }
+                    }
+                    let msg = props
+                        .message
+                        .get()
+                        .or_else(|| props.notification.get())
+                        .unwrap_or_else(|| props.title.get());
+                    typography::body(text(msg))
+                        .number_of_lines(if compact { 2 } else { 4 })
+                        .text_color(tile_fg)
+                        .into_element()
+                }))
+                .child(
+                    // Generic.xaml BackTitleBlock: SemiBold PhoneFontSizeNormal bottom-left
+                    typography::body(text(move || props.title.get()))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .number_of_lines(1)
                         .text_color(tile_fg),
-                    )
-                    .child(
-                        typography::body(text(move || props.title.get()))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .number_of_lines(1)
-                            .text_color(tile_fg),
-                    ),
-            )
-            .into_element(),
-        HubTileState::Collapsed | HubTileState::Flipped => view()
-            .size_full()
-            .bg(tile_bg)
-            .p(px(tokens::SPACE_3))
-            .flex_col()
-            .justify_between()
-            .child(
-                view()
-                    .w_full()
-                    .flex_col()
-                    .gap(px(4.0))
-                    .child(dynamic(move || {
-                        props.notification.get().map(|n| {
-                            typography::caption(text(n))
-                                .font_weight(FontWeight::BOLD)
-                                .number_of_lines(1)
-                                .text_color(tile_fg)
-                                .into_element()
-                        })
-                    }))
-                    .child(
-                        typography::body(text(move || {
-                            props
-                                .message
-                                .get()
-                                .unwrap_or_else(|| props.title.get())
-                        }))
-                        .number_of_lines(4)
-                        .text_color(tile_fg),
-                    ),
-            )
-            .child(
-                typography::caption(text(move || props.title.get()))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .number_of_lines(1)
-                    .text_color(tile_fg),
-            )
-            .into_element(),
+                )
+                .into_element(),
+        }
     }))
 }
 
@@ -382,15 +507,17 @@ pub struct ExpanderViewProps {
     pub expander: Prop<Option<SharedString>>,
     /// Optional trailing metadata / count badge (e.g. `"3"`).
     pub badge: Prop<Option<SharedString>>,
+    /// Optional header text displayed in the `NonExpandable` state (defaults to `header`).
+    pub non_expandable_header: Prop<Option<SharedString>>,
     /// Controlled expanded state.
     pub expanded: Prop<Option<bool>>,
     /// Initial expanded state when uncontrolled (default `false`).
     #[prop(default)]
     pub default_expanded: Prop<bool>,
-    /// Prevents expanding when `true` (renders as a flat non-expandable item).
+    /// Prevents expanding when `true` (renders the flat `NonExpandableHeader` state).
     #[prop(default)]
     pub non_expandable: Prop<bool>,
-    /// Nested items revealed beneath the header alongside the `2px` accent thread rail.
+    /// Nested items revealed beneath the header alongside the left vertical connector line.
     pub children: Prop<Children>,
 }
 
@@ -403,8 +530,9 @@ pub enum ExpanderViewEvent {
 }
 
 /// Windows Phone Toolkit `ExpanderView` (`Microsoft.Phone.Controls.ExpanderView`):
-/// Outlook Mail style conversation expander with header, summary preview, and
-/// an authentic `2px` `PhoneAccentBrush` vertical thread connector rail when open.
+/// Outlook Mail style conversation expander calibrated to `WP8/Themes/Generic.xaml`
+/// with a left-hand circular toggle, `3px` vertical connector line alongside expanded
+/// items, and a flat `NonExpandableHeader` visual state.
 #[component]
 pub fn ExpanderView(props: ExpanderViewProps, cx: Scope<ExpanderViewEvent>) -> impl IntoElement {
     let t = scoped_theme();
@@ -416,97 +544,186 @@ pub fn ExpanderView(props: ExpanderViewProps, cx: Scope<ExpanderViewEvent>) -> i
     view()
         .w_full()
         .flex_col()
-        .gap(px(tokens::SPACE_2))
-        .child(
-            transition_colors(
+        .child(dynamic(move || {
+            if non_exp() {
+                let text_lbl = props
+                    .non_expandable_header
+                    .get()
+                    .unwrap_or_else(|| props.header.get());
                 view()
-                    .role(AccessibilityRole::Button)
-                    .label(move || props.header.get())
-                    .focusable(move || !non_exp())
-                    .cursor_pointer()
                     .w_full()
                     .py(px(tokens::SPACE_2))
                     .flex_col()
                     .gap(px(2.0))
-                    .hover(|s| s.bg(move || t.foreground().opacity(0.06)))
-                    .active(move |s| press_tilt(s, non_exp))
-                    .on_press(move || {
-                        if non_exp() {
-                            return;
-                        }
-                        let next = !is_expanded.get_untracked();
-                        if props.expanded.get_untracked().is_none() {
-                            own_expanded.set(next);
-                        }
-                        cx.emit(ExpanderViewEvent::ExpandedChange(next));
-                    }),
-            )
-            .child(
-                view()
-                    .w_full()
-                    .flex_row()
-                    .items_center()
-                    .justify_between()
-                    .gap(px(tokens::SPACE_2))
                     .child(
-                        typography::title(text(move || props.header.get()))
-                            .flex_1()
-                            .min_w(px(0.0))
-                            .number_of_lines(1)
-                            .text_color(move || t.foreground()),
+                        view()
+                            .w_full()
+                            .flex_row()
+                            .items_center()
+                            .justify_between()
+                            .gap(px(tokens::SPACE_2))
+                            .child(
+                                typography::title(text(text_lbl))
+                                    .flex_1()
+                                    .min_w(px(0.0))
+                                    .number_of_lines(1)
+                                    .text_color(move || t.foreground()),
+                            )
+                            .child(dynamic(move || {
+                                props.badge.get().map(|b| {
+                                    view()
+                                        .px(px(6.0))
+                                        .py(px(1.0))
+                                        .bg(move || t.inset())
+                                        .child(
+                                            typography::caption(text(b))
+                                                .tabular_nums()
+                                                .text_color(move || t.subtle()),
+                                        )
+                                        .into_element()
+                                })
+                            })),
                     )
                     .child(dynamic(move || {
-                        props.badge.get().map(|b| {
-                            view()
-                                .px(px(6.0))
-                                .py(px(1.0))
-                                .bg(move || t.accent())
-                                .child(
-                                    typography::caption(text(b))
-                                        .tabular_nums()
-                                        .font_weight(FontWeight::BOLD)
-                                        .text_color(move || t.on_accent()),
-                                )
+                        props.expander.get().map(|summary| {
+                            typography::body(text(summary))
+                                .number_of_lines(1)
+                                .text_color(move || t.subtle())
                                 .into_element()
                         })
                     }))
-                    .child(when(
-                        move || !non_exp(),
-                        move || {
-                            icon(if is_expanded.get() {
-                                IconName::ChevronUp
-                            } else {
-                                IconName::ChevronDown
+                    .into_element()
+            } else {
+                transition_colors(
+                    view()
+                        .role(AccessibilityRole::Button)
+                        .label(move || props.header.get())
+                        .focusable(true)
+                        .cursor_pointer()
+                        .w_full()
+                        .py(px(tokens::SPACE_2))
+                        .flex_row()
+                        .items_start()
+                        .gap(px(tokens::SPACE_2))
+                        .hover(|s| s.bg(move || t.foreground().opacity(0.06)))
+                        .active(|s| press_tilt(s, || false))
+                        .on_press(move || {
+                            let next = !is_expanded.get_untracked();
+                            if props.expanded.get_untracked().is_none() {
+                                own_expanded.set(next);
+                            }
+                            cx.emit(ExpanderViewEvent::ExpandedChange(next));
+                        }),
+                )
+                .child(
+                    // Generic.xaml 41pt left column holding circular toggle indicator
+                    view()
+                        .w(px(36.0))
+                        .pt(px(4.0))
+                        .flex_shrink_0()
+                        .items_center()
+                        .justify_center()
+                        .child(
+                            view()
+                                .size(px(24.0))
+                                .rounded_full()
+                                .border_2()
+                                .border_color(move || {
+                                    if is_expanded.get() {
+                                        t.accent()
+                                    } else {
+                                        t.control_border()
+                                    }
+                                })
+                                .bg(move || {
+                                    if is_expanded.get() {
+                                        t.accent()
+                                    } else {
+                                        AdaptiveColor::TRANSPARENT
+                                    }
+                                })
+                                .items_center()
+                                .justify_center()
+                                .child(dynamic(move || {
+                                    let expanded = is_expanded.get();
+                                    icon(if expanded {
+                                        IconName::ChevronUp
+                                    } else {
+                                        IconName::ChevronDown
+                                    })
+                                    .size(px(12.0))
+                                    .text_color(move || {
+                                        if expanded {
+                                            t.on_accent()
+                                        } else {
+                                            t.foreground()
+                                        }
+                                    })
+                                })),
+                        ),
+                )
+                .child(
+                    view()
+                        .flex_1()
+                        .min_w(px(0.0))
+                        .flex_col()
+                        .gap(px(2.0))
+                        .child(
+                            view()
+                                .w_full()
+                                .flex_row()
+                                .items_center()
+                                .justify_between()
+                                .gap(px(tokens::SPACE_2))
+                                .child(
+                                    typography::title(text(move || props.header.get()))
+                                        .flex_1()
+                                        .min_w(px(0.0))
+                                        .number_of_lines(1)
+                                        .text_color(move || t.foreground()),
+                                )
+                                .child(dynamic(move || {
+                                    props.badge.get().map(|b| {
+                                        view()
+                                            .px(px(6.0))
+                                            .py(px(1.0))
+                                            .bg(move || t.accent())
+                                            .child(
+                                                typography::caption(text(b))
+                                                    .tabular_nums()
+                                                    .font_weight(FontWeight::BOLD)
+                                                    .text_color(move || t.on_accent()),
+                                            )
+                                            .into_element()
+                                    })
+                                })),
+                        )
+                        .child(dynamic(move || {
+                            props.expander.get().map(|summary| {
+                                typography::body(text(summary))
+                                    .number_of_lines(1)
+                                    .text_color(move || t.subtle())
+                                    .into_element()
                             })
-                            .size(px(16.0))
-                            .text_color(move || t.accent())
-                        },
-                    )),
-            )
-            .child(dynamic(move || {
-                props.expander.get().map(|summary| {
-                    typography::body(text(summary))
-                        .number_of_lines(1)
-                        .text_color(move || t.subtle())
-                        .into_element()
-                })
-            })),
-        )
+                        })),
+                )
+                .into_element()
+            }
+        }))
         .child(
             view()
                 .w_full()
-                .pl(px(tokens::SPACE_2))
                 .flex_row()
                 .items_stretch()
-                .gap(px(tokens::SPACE_3))
+                .gap(px(tokens::SPACE_2))
                 .style_when(move || !is_expanded.get() || non_exp(), |s| s.hidden())
                 .child(
+                    // Vertical 3px connector line centered under the 36pt left toggle column
                     view()
-                        .flex_col()
+                        .w(px(36.0))
+                        .flex_shrink_0()
                         .items_center()
-                        .pt(px(4.0))
-                        .child(view().size(px(8.0)).bg(move || t.accent()))
-                        .child(view().w(px(2.0)).flex_1().bg(move || t.accent())),
+                        .child(view().w(px(3.0)).flex_1().bg(move || t.subtle())),
                 )
                 .child(
                     view()
@@ -514,6 +731,7 @@ pub fn ExpanderView(props: ExpanderViewProps, cx: Scope<ExpanderViewEvent>) -> i
                         .min_w(px(0.0))
                         .flex_col()
                         .gap(px(tokens::SPACE_2))
+                        .pl(px(tokens::SPACE_1))
                         .pb(px(tokens::SPACE_2))
                         .child(props.children),
                 ),
@@ -540,14 +758,15 @@ pub struct PhoneTextBoxProps {
     pub action_icon: Prop<Option<IconName>>,
     /// Accessible label for the trailing `ActionIcon` button (defaults to `"Action"`).
     pub action_label: Prop<Option<SharedString>>,
-    /// Shows the `tabular_nums` length counter below the input box (default `false`).
+    /// Shows the right-aligned `"{len}/{max}"` length counter below the input box (default `false`).
     #[prop(default)]
     pub length_indicator_visible: Prop<bool>,
-    /// Minimum character count before the length indicator appears (default `0`).
+    /// Minimum character count before the length indicator becomes visible (default `0`).
     #[prop(default)]
-    pub length_indicator_threshold: Prop<u32>,
-    /// Displayed denominator in the length counter (e.g. `140` -> `"12/140"`).
-    pub displayed_max_length: Prop<Option<u32>>,
+    pub length_indicator_threshold: Prop<usize>,
+    /// Displayed denominator in the length counter (e.g. `140` -> `"12/140"`; `0` falls back to `max_length`).
+    #[prop(default)]
+    pub displayed_max_length: Prop<usize>,
     /// Hard maximum character count enforced by the underlying input.
     pub max_length: Prop<Option<u32>>,
     /// Disables editing and the action icon when `true`.
@@ -567,8 +786,9 @@ pub enum PhoneTextBoxEvent {
 }
 
 /// Windows Phone Toolkit `PhoneTextBox` (`Microsoft.Phone.Controls.PhoneTextBox`):
-/// Metro text box with watermark `hint`, embedded trailing `ActionIcon` button,
-/// and optional `tabular_nums` character `length_indicator`.
+/// Metro text box calibrated to `WP8/Themes/Generic.xaml` with watermark `hint`,
+/// crisp `36x36` right `ActionIcon` hit target (`26x26` icon), and right-aligned
+/// `"{len}/{max}"` `LengthIndicator` below the input box.
 #[component]
 pub fn PhoneTextBox(props: PhoneTextBoxProps, cx: Scope<PhoneTextBoxEvent>) -> impl IntoElement {
     let t = scoped_theme();
@@ -578,9 +798,10 @@ pub fn PhoneTextBox(props: PhoneTextBoxProps, cx: Scope<PhoneTextBoxEvent>) -> i
 
     let box_row = view()
         .w_full()
+        .relative()
         .flex_row()
         .items_center()
-        .gap(px(tokens::SPACE_2))
+        .gap(px(tokens::SPACE_1))
         .child(
             view().flex_1().min_w(px(0.0)).child(
                 input()
@@ -609,7 +830,7 @@ pub fn PhoneTextBox(props: PhoneTextBoxProps, cx: Scope<PhoneTextBoxEvent>) -> i
                         .focusable(move || !is_disabled())
                         .disabled(is_disabled)
                         .cursor_pointer()
-                        .size(px(tokens::TOUCH_TARGET))
+                        .size(px(36.0))
                         .border_2()
                         .border_color(move || t.control_border())
                         .bg(move || t.surface())
@@ -625,7 +846,7 @@ pub fn PhoneTextBox(props: PhoneTextBoxProps, cx: Scope<PhoneTextBoxEvent>) -> i
                 )
                 .child(
                     icon(ic)
-                        .size(px(20.0))
+                        .size(px(26.0))
                         .text_color(move || {
                             if is_disabled() {
                                 t.disabled()
@@ -649,12 +870,16 @@ pub fn PhoneTextBox(props: PhoneTextBoxProps, cx: Scope<PhoneTextBoxEvent>) -> i
         .child(when(
             move || {
                 props.length_indicator_visible.get()
-                    && (cur_val.get().chars().count() as u32)
-                        >= props.length_indicator_threshold.get()
+                    && cur_val.get().chars().count() >= props.length_indicator_threshold.get()
             },
             move || {
-                let len = cur_val.get().chars().count() as u32;
-                let max = props.displayed_max_length.get().or_else(|| props.max_length.get());
+                let len = cur_val.get().chars().count();
+                let displayed_max = props.displayed_max_length.get();
+                let max = if displayed_max > 0 {
+                    Some(displayed_max)
+                } else {
+                    props.max_length.get().map(|m| m as usize)
+                };
                 let over = max.is_some_and(|m| m > 0 && len > m);
                 let label_text: SharedString = match max {
                     Some(m) => format!("{len}/{m}").into(),
@@ -672,6 +897,17 @@ pub fn PhoneTextBox(props: PhoneTextBoxProps, cx: Scope<PhoneTextBoxEvent>) -> i
 // ============================================================================
 // LongListMultiSelector (Microsoft.Phone.Controls.LongListMultiSelector)
 // ============================================================================
+
+/// Layout mode of [`LongListMultiSelector`] (`LongListSelectorLayoutMode` in WP8).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PropEnum)]
+#[non_exhaustive]
+pub enum LongListLayoutMode {
+    /// Vertical grouped list rows with sliding left-edge checkboxes (`LongListMultiSelectorItemListStyle`).
+    #[default]
+    List,
+    /// Square grid tiles with top-right corner accent check badges (`LongListMultiSelectorItemGridStyle`).
+    Grid,
+}
 
 /// Data item rendered inside [`LongListMultiSelector`].
 #[derive(Debug, Clone, PartialEq, Default, JsObject)]
@@ -729,16 +965,25 @@ impl LongListMultiItem {
 /// Props of [`LongListMultiSelector`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct LongListMultiSelectorProps {
-    /// Grouped items displayed in the list.
+    /// Grouped items displayed in the list or grid.
     #[prop(default)]
     pub items: Prop<Vec<LongListMultiItem>>,
     /// Controlled list of currently selected item IDs.
     pub selected_ids: Prop<Option<Vec<SharedString>>>,
-    /// Controlled multi-selection mode flag (slides `30x30` checkboxes into view).
+    /// Controlled multi-selection mode flag (slides checkboxes / shows grid selection borders).
     pub selection_enabled: Prop<Option<bool>>,
     /// Initial multi-selection mode when uncontrolled (default `false`).
     #[prop(default)]
     pub default_selection_enabled: Prop<bool>,
+    /// Keeps selection mode permanently enabled even when selection becomes empty (default `false`).
+    #[prop(default)]
+    pub enforce_selection_enabled: Prop<bool>,
+    /// Presentation mode (`"list"` or `"grid"`).
+    #[prop(default)]
+    pub layout_mode: Prop<LongListLayoutMode>,
+    /// Number of columns per row when `layout_mode` is `"grid"` (default `4`).
+    #[prop(default = 4)]
+    pub grid_columns: Prop<u32>,
     /// Renders accent-bordered square group headers when `true` (default `true`).
     #[prop(default = true)]
     pub show_group_headers: Prop<bool>,
@@ -753,15 +998,16 @@ pub enum LongListMultiSelectorEvent {
     /// Multi-selection mode toggled on or off.
     #[args(enabled)]
     SelectionEnabledChange(bool),
-    /// User tapped a row body while not in multi-selection mode.
+    /// User tapped an item while not in multi-selection mode.
     #[args(id)]
     ItemTap(SharedString),
 }
 
 /// Windows Phone Toolkit `LongListMultiSelector`
-/// (`Microsoft.Phone.Controls.LongListMultiSelector`): grouped Metro list where
-/// tapping the left edge of any row enters multi-select mode and slides
-/// `30x30pt` square checkboxes onto every row.
+/// (`Microsoft.Phone.Controls.LongListMultiSelector`): grouped Metro list/grid
+/// supporting both `LongListMultiSelectorItemListStyle` (left-edge sliding checkboxes)
+/// and `LongListMultiSelectorItemGridStyle` (square grid cells with top-right corner
+/// accent check badges).
 #[component]
 pub fn LongListMultiSelector(
     props: LongListMultiSelectorProps,
@@ -775,20 +1021,24 @@ pub fn LongListMultiSelector(
 
     let sel_ids = computed(move || props.selected_ids.get().unwrap_or_else(|| own_sel.get()));
     let is_sel_mode = computed(move || {
-        props
-            .selection_enabled
-            .get()
-            .unwrap_or_else(|| own_enabled.get())
+        props.enforce_selection_enabled.get()
+            || props
+                .selection_enabled
+                .get()
+                .unwrap_or_else(|| own_enabled.get())
     });
 
     let set_sel_mode = move |next: bool| {
-        if is_sel_mode.get_untracked() == next {
+        let effective_next = next || props.enforce_selection_enabled.get_untracked();
+        if is_sel_mode.get_untracked() == effective_next {
             return;
         }
         if props.selection_enabled.get_untracked().is_none() {
-            own_enabled.set(next);
+            own_enabled.set(effective_next);
         }
-        cx.emit(LongListMultiSelectorEvent::SelectionEnabledChange(next));
+        cx.emit(LongListMultiSelectorEvent::SelectionEnabledChange(
+            effective_next,
+        ));
     };
 
     let toggle_id = move |id: SharedString, enter_mode: bool| {
@@ -805,7 +1055,10 @@ pub fn LongListMultiSelector(
         cx.emit(LongListMultiSelectorEvent::SelectionChange(list));
         if enter_mode {
             set_sel_mode(true);
-        } else if empty && props.selection_enabled.get_untracked().is_none() {
+        } else if empty
+            && !props.enforce_selection_enabled.get_untracked()
+            && props.selection_enabled.get_untracked().is_none()
+        {
             set_sel_mode(false);
         }
     };
@@ -882,6 +1135,8 @@ pub fn LongListMultiSelector(
             let items = props.items.get();
             let active_filter = filter_group.get();
             let show_headers = props.show_group_headers.get();
+            let mode = props.layout_mode.get();
+            let cols = props.grid_columns.get().clamp(1, 8) as u16;
 
             let mut groups: Vec<(SharedString, Vec<LongListMultiItem>)> = Vec::new();
             for item in items {
@@ -926,145 +1181,293 @@ pub fn LongListMultiSelector(
                     );
                 }
 
-                for item in bucket {
-                    let id_edge = item.id.clone();
-                    let id_row = item.id.clone();
-                    let id_chk = item.id.clone();
-                    let title_edge = item.title.clone();
-                    let title_row = item.title.clone();
-                    let is_checked =
-                        computed(move || sel_ids.with(|s| s.iter().any(|x| x == &id_chk)));
+                match mode {
+                    LongListLayoutMode::List => {
+                        for item in bucket {
+                            let id_edge = item.id.clone();
+                            let id_row = item.id.clone();
+                            let id_chk = item.id.clone();
+                            let title_edge = item.title.clone();
+                            let title_row = item.title.clone();
+                            let is_checked = computed(move || {
+                                sel_ids.with(|s| s.iter().any(|x| x == &id_chk))
+                            });
 
-                    g_col = g_col.child(
-                        view()
-                            .w_full()
-                            .min_h(px(tokens::TOUCH_TARGET))
-                            .flex_row()
-                            .items_center()
-                            .gap(px(tokens::SPACE_2))
-                            .child(
-                                // Left edge multi-select trigger / sliding 30x30 Metro checkbox
+                            g_col = g_col.child(
                                 view()
-                                    .role(AccessibilityRole::Button)
-                                    .label(format!("Select {title_edge}"))
-                                    .focusable(true)
-                                    .cursor_pointer()
-                                    .w(move || if is_sel_mode.get() { px(34.0) } else { px(24.0) })
-                                    .h(px(36.0))
+                                    .w_full()
+                                    .min_h(px(tokens::TOUCH_TARGET))
+                                    .flex_row()
                                     .items_center()
-                                    .justify_center()
-                                    .on_press(move || {
-                                        play_sound(WpSound::Tap);
-                                        toggle_id(id_edge.clone(), !is_sel_mode.get_untracked());
-                                    })
-                                    .child(dynamic(move || {
-                                        if is_sel_mode.get() {
-                                            let checked = is_checked.get();
+                                    .gap(px(tokens::SPACE_2))
+                                    .child(
+                                        // Left edge multi-select trigger / sliding 30x30 Metro checkbox
+                                        view()
+                                            .role(AccessibilityRole::Button)
+                                            .label(format!("Select {title_edge}"))
+                                            .focusable(true)
+                                            .cursor_pointer()
+                                            .w(move || {
+                                                if is_sel_mode.get() {
+                                                    px(34.0)
+                                                } else {
+                                                    px(24.0)
+                                                }
+                                            })
+                                            .h(px(36.0))
+                                            .items_center()
+                                            .justify_center()
+                                            .on_press(move || {
+                                                play_sound(WpSound::Tap);
+                                                toggle_id(
+                                                    id_edge.clone(),
+                                                    !is_sel_mode.get_untracked(),
+                                                );
+                                            })
+                                            .child(dynamic(move || {
+                                                if is_sel_mode.get() {
+                                                    let checked = is_checked.get();
+                                                    view()
+                                                        .size(px(26.0))
+                                                        .border_2()
+                                                        .border_color(move || {
+                                                            if checked {
+                                                                t.accent()
+                                                            } else {
+                                                                t.control_border()
+                                                            }
+                                                        })
+                                                        .bg(move || {
+                                                            if checked {
+                                                                t.accent()
+                                                            } else {
+                                                                AdaptiveColor::TRANSPARENT
+                                                            }
+                                                        })
+                                                        .items_center()
+                                                        .justify_center()
+                                                        .child(when(
+                                                            move || checked,
+                                                            move || {
+                                                                icon(IconName::Check)
+                                                                    .size(px(15.0))
+                                                                    .text_color(move || {
+                                                                        t.on_accent()
+                                                                    })
+                                                            },
+                                                        ))
+                                                        .into_element()
+                                                } else {
+                                                    // Subtle left-edge WP8 tap-to-select rail indicator
+                                                    view()
+                                                        .w(px(3.0))
+                                                        .h(px(22.0))
+                                                        .bg(move || t.border())
+                                                        .into_element()
+                                                }
+                                            })),
+                                    )
+                                    .child(
+                                        transition_colors(
                                             view()
-                                                .size(px(26.0))
-                                                .border_2()
-                                                .border_color(move || {
-                                                    if checked {
-                                                        t.accent()
-                                                    } else {
-                                                        t.control_border()
-                                                    }
-                                                })
+                                                .role(AccessibilityRole::Button)
+                                                .label(title_row)
+                                                .focusable(true)
+                                                .cursor_pointer()
+                                                .flex_1()
+                                                .min_w(px(0.0))
+                                                .py(px(tokens::SPACE_2))
+                                                .px(px(tokens::SPACE_2))
+                                                .flex_row()
+                                                .items_center()
+                                                .gap(px(tokens::SPACE_3))
                                                 .bg(move || {
-                                                    if checked {
-                                                        t.accent()
+                                                    if is_checked.get() {
+                                                        t.accent().opacity(0.18)
                                                     } else {
                                                         AdaptiveColor::TRANSPARENT
                                                     }
                                                 })
-                                                .items_center()
-                                                .justify_center()
-                                                .child(when(
-                                                    move || checked,
-                                                    move || {
-                                                        icon(IconName::Check)
-                                                            .size(px(15.0))
-                                                            .text_color(move || t.on_accent())
-                                                    },
-                                                ))
-                                                .into_element()
-                                        } else {
-                                            // Subtle left-edge WP8 tap-to-select rail indicator
+                                                .hover(|s| {
+                                                    s.bg(move || t.foreground().opacity(0.07))
+                                                })
+                                                .active(|s| press_tilt(s, || false))
+                                                .on_press(move || {
+                                                    if is_sel_mode.get_untracked() {
+                                                        toggle_id(id_row.clone(), false);
+                                                    } else {
+                                                        cx.emit(
+                                                            LongListMultiSelectorEvent::ItemTap(
+                                                                id_row.clone(),
+                                                            ),
+                                                        );
+                                                    }
+                                                }),
+                                        )
+                                        .child(item.icon.map(|ic| {
+                                            icon(ic)
+                                                .size(px(20.0))
+                                                .text_color(move || t.foreground())
+                                        }))
+                                        .child(
                                             view()
-                                                .w(px(3.0))
-                                                .h(px(22.0))
-                                                .bg(move || t.border())
-                                                .into_element()
-                                        }
-                                    })),
-                            )
-                            .child(
+                                                .flex_1()
+                                                .min_w(px(0.0))
+                                                .flex_col()
+                                                .gap(px(2.0))
+                                                .child(
+                                                    typography::title(text(item.title))
+                                                        .number_of_lines(1)
+                                                        .text_color(move || t.foreground()),
+                                                )
+                                                .child(item.subtitle.map(|sub| {
+                                                    typography::body(text(sub))
+                                                        .number_of_lines(1)
+                                                        .text_color(move || t.subtle())
+                                                })),
+                                        )
+                                        .child(item.meta.map(|m| {
+                                            typography::caption(text(m))
+                                                .tabular_nums()
+                                                .text_color(move || t.subtle())
+                                        })),
+                                    ),
+                            );
+                        }
+                    }
+                    LongListLayoutMode::Grid => {
+                        let grid_el = view()
+                            .grid()
+                            .grid_cols(cols)
+                            .w_full()
+                            .gap(px(tokens::SPACE_2))
+                            .children(bucket.into_iter().map(move |item| {
+                                let id_tap = item.id.clone();
+                                let id_chk = item.id.clone();
+                                let title_lbl = item.title.clone();
+                                let is_checked = computed(move || {
+                                    sel_ids.with(|s| s.iter().any(|x| x == &id_chk))
+                                });
+
                                 transition_colors(
                                     view()
                                         .role(AccessibilityRole::Button)
-                                        .label(title_row)
+                                        .label(title_lbl)
                                         .focusable(true)
                                         .cursor_pointer()
-                                        .flex_1()
-                                        .min_w(px(0.0))
-                                        .py(px(tokens::SPACE_2))
-                                        .px(px(tokens::SPACE_2))
-                                        .flex_row()
-                                        .items_center()
-                                        .gap(px(tokens::SPACE_3))
-                                        .bg(move || {
-                                            if is_checked.get() {
-                                                t.accent().opacity(0.18)
+                                        .relative()
+                                        .h(px(96.0))
+                                        .p(px(tokens::SPACE_2))
+                                        .bg(move || t.surface())
+                                        .border_2()
+                                        .border_color(move || {
+                                            if is_sel_mode.get() {
+                                                t.accent()
                                             } else {
-                                                AdaptiveColor::TRANSPARENT
+                                                t.border()
                                             }
                                         })
-                                        .hover(|s| s.bg(move || t.foreground().opacity(0.07)))
+                                        .flex_col()
+                                        .justify_between()
                                         .active(|s| press_tilt(s, || false))
                                         .on_press(move || {
+                                            play_sound(WpSound::Tap);
                                             if is_sel_mode.get_untracked() {
-                                                toggle_id(id_row.clone(), false);
+                                                toggle_id(id_tap.clone(), false);
                                             } else {
                                                 cx.emit(LongListMultiSelectorEvent::ItemTap(
-                                                    id_row.clone(),
+                                                    id_tap.clone(),
                                                 ));
                                             }
                                         }),
                                 )
-                                .child(item.icon.map(|ic| {
-                                    icon(ic)
-                                        .size(px(20.0))
-                                        .text_color(move || t.foreground())
-                                }))
                                 .child(
                                     view()
                                         .flex_1()
-                                        .min_w(px(0.0))
+                                        .items_center()
+                                        .justify_center()
+                                        .child(item.icon.map(|ic| {
+                                            icon(ic)
+                                                .size(px(26.0))
+                                                .text_color(move || t.foreground())
+                                        })),
+                                )
+                                .child(
+                                    view()
+                                        .w_full()
                                         .flex_col()
-                                        .gap(px(2.0))
                                         .child(
-                                            typography::title(text(item.title))
+                                            typography::caption(text(item.title))
+                                                .font_weight(FontWeight::SEMIBOLD)
                                                 .number_of_lines(1)
                                                 .text_color(move || t.foreground()),
                                         )
                                         .child(item.subtitle.map(|sub| {
-                                            typography::body(text(sub))
+                                            typography::caption(text(sub))
                                                 .number_of_lines(1)
                                                 .text_color(move || t.subtle())
                                         })),
                                 )
-                                .child(item.meta.map(|m| {
-                                    typography::caption(text(m))
-                                        .tabular_nums()
-                                        .text_color(move || t.subtle())
-                                })),
-                            ),
-                    );
+                                .child(when(
+                                    move || is_checked.get(),
+                                    move || {
+                                        // Generic.xaml LongListMultiSelectorItemGridStyle top-right corner triangle + check
+                                        view()
+                                            .absolute()
+                                            .top(px(0.0))
+                                            .right(px(0.0))
+                                            .size(px(30.0))
+                                            .child(
+                                                canvas(move || {
+                                                    let fill =
+                                                        resolve_canvas_color(t, t.accent());
+                                                    Painter::new()
+                                                        .fill_color(fill)
+                                                        .begin_path()
+                                                        .move_to(px(0.0), px(0.0))
+                                                        .line_to(px(30.0), px(0.0))
+                                                        .line_to(px(30.0), px(30.0))
+                                                        .close_path()
+                                                        .fill()
+                                                        .finish()
+                                                })
+                                                .size_full(),
+                                            )
+                                            .child(
+                                                view()
+                                                    .absolute()
+                                                    .top(px(2.0))
+                                                    .right(px(2.0))
+                                                    .child(
+                                                        icon(IconName::Check)
+                                                            .size(px(12.0))
+                                                            .text_color(move || t.on_accent()),
+                                                    ),
+                                            )
+                                    },
+                                ))
+                            }));
+                        g_col = g_col.child(grid_el);
+                    }
                 }
                 col = col.child(g_col);
             }
             col
         }))
+}
+
+/// Rust alias for [`LongListMultiSelector`] matching WP7 `Microsoft.Phone.Controls.MultiselectList`.
+pub type MultiselectList = LongListMultiSelector;
+/// Rust alias for [`LongListMultiSelectorProps`].
+pub type MultiselectListProps = LongListMultiSelectorProps;
+/// Rust alias for [`LongListMultiSelectorEvent`].
+pub type MultiselectListEvent = LongListMultiSelectorEvent;
+/// Rust alias for [`LongListMultiSelectorElement`].
+pub type MultiselectListElement = LongListMultiSelectorElement;
+
+/// Creates a [`MultiselectList`] element (alias for [`long_list_multi_selector`]).
+pub fn multiselect_list() -> MultiselectListElement {
+    long_list_multi_selector()
 }
 
 // ============================================================================
@@ -1107,13 +1510,23 @@ impl TransferState {
             Self::Cancelled => "Cancelled",
         }
     }
+
+    fn shows_progress_bar(self) -> bool {
+        matches!(
+            self,
+            Self::Downloading | Self::Uploading | Self::Paused | Self::WaitingForWifi | Self::WaitingForPower
+        )
+    }
 }
 
 /// Props of [`TransferControl`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct TransferControlProps {
     /// Transfer item display name (e.g. app or podcast title).
+    #[prop(default)]
     pub title: Prop<SharedString>,
+    /// Optional WP8 `Header` text shown above the progress bar (overrides `title` when set).
+    pub header: Prop<Option<SharedString>>,
     /// Current transfer lifecycle state.
     #[prop(default)]
     pub state: Prop<TransferState>,
@@ -1124,6 +1537,9 @@ pub struct TransferControlProps {
     pub bytes_transferred: Prop<Option<SharedString>>,
     /// Optional custom status line overriding the default state message.
     pub status_text: Prop<Option<SharedString>>,
+    /// Collapses the control automatically once `Completed` or `Cancelled` (default `false`).
+    #[prop(default)]
+    pub auto_hide: Prop<bool>,
     /// Optional leading Windows Phone icon inside the `44pt` accent tile.
     pub icon: Prop<Option<IconName>>,
 }
@@ -1143,7 +1559,8 @@ pub enum TransferControlEvent {
 
 /// Windows Phone Toolkit `TransferControl`
 /// (`Microsoft.Phone.Controls.TransferControl`): Store & Podcast style
-/// background transfer row with determinate progress track and action controls.
+/// background transfer row calibrated to `WP8/Themes/Generic.xaml` with `header`,
+/// `4px` progress track, `12pt` semibold `status_text`, `auto_hide`, and action controls.
 #[component]
 pub fn TransferControl(
     props: TransferControlProps,
@@ -1152,6 +1569,10 @@ pub fn TransferControl(
     let t = scoped_theme();
     let state = props.state;
     let pct = computed(move || props.progress.get().clamp(0.0, 100.0));
+    let is_hidden = computed(move || {
+        props.auto_hide.get()
+            && matches!(state.get(), TransferState::Completed | TransferState::Cancelled)
+    });
 
     let circle_btn = move |ic: IconName, a11y: &'static str| {
         transition_colors(
@@ -1181,6 +1602,7 @@ pub fn TransferControl(
         .flex_row()
         .items_center()
         .gap(px(tokens::SPACE_3))
+        .style_when(move || is_hidden.get(), |s| s.hidden())
         .child(
             view()
                 .size(px(44.0))
@@ -1205,28 +1627,33 @@ pub fn TransferControl(
                 .flex_col()
                 .gap(px(4.0))
                 .child(
-                    typography::subtitle(text(move || props.title.get()))
-                        .number_of_lines(1)
-                        .text_color(move || t.foreground()),
+                    typography::title(text(move || {
+                        props.header.get().unwrap_or_else(|| props.title.get())
+                    }))
+                    .number_of_lines(1)
+                    .text_color(move || t.foreground()),
                 )
-                .child(
-                    view()
-                        .w_full()
-                        .h(px(4.0))
-                        .bg(move || t.inset())
-                        .child(
-                            view()
-                                .h_full()
-                                .w(move || pct_val(pct.get()))
-                                .bg(move || match state.get() {
-                                    TransferState::Failed => t.danger(),
-                                    TransferState::Paused
-                                    | TransferState::WaitingForWifi
-                                    | TransferState::WaitingForPower => t.subtle(),
-                                    _ => t.accent(),
-                                }),
-                        ),
-                )
+                .child(when(
+                    move || state.get().shows_progress_bar(),
+                    move || {
+                        view()
+                            .w_full()
+                            .h(px(4.0))
+                            .bg(move || t.inset())
+                            .child(
+                                view()
+                                    .h_full()
+                                    .w(move || pct_val(pct.get()))
+                                    .bg(move || match state.get() {
+                                        TransferState::Failed => t.danger(),
+                                        TransferState::Paused
+                                        | TransferState::WaitingForWifi
+                                        | TransferState::WaitingForPower => t.subtle(),
+                                        _ => t.accent(),
+                                    }),
+                            )
+                    },
+                ))
                 .child(
                     view()
                         .w_full()
@@ -1240,6 +1667,7 @@ pub fn TransferControl(
                                     SharedString::from(state.get().default_label())
                                 })
                             }))
+                            .font_weight(FontWeight::SEMIBOLD)
                             .number_of_lines(1)
                             .text_color(move || match state.get() {
                                 TransferState::Failed => t.danger(),
@@ -2911,11 +3339,1073 @@ pub fn TimeSpanPicker(
 }
 
 // ============================================================================
+// CustomMessageBox (Microsoft.Phone.Controls.CustomMessageBox)
+// ============================================================================
+
+/// Dismissal outcome of [`CustomMessageBox`] (`CustomMessageBoxResult` in WPToolkit).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PropEnum)]
+#[non_exhaustive]
+pub enum CustomMessageBoxResult {
+    /// User pressed the left action button.
+    LeftButton,
+    /// User pressed the right action button.
+    RightButton,
+    /// Dismissed without pressing either button (e.g. backdrop tap or hardware back).
+    #[default]
+    None,
+}
+
+/// Props of [`CustomMessageBox`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct CustomMessageBoxProps {
+    /// Optional small uppercase title rendered above `caption`.
+    pub title: Prop<Option<SharedString>>,
+    /// Primary bold dialog heading (`CaptionTextBlock`).
+    pub caption: Prop<Option<SharedString>>,
+    /// Wrapping body message text (`MessageTextBlock`).
+    pub message: Prop<Option<SharedString>>,
+    /// Optional label for the embedded checkbox (`CheckBox`).
+    pub check_box_content: Prop<Option<SharedString>>,
+    /// Displays the embedded checkbox row when `true` (default `false`).
+    #[prop(default)]
+    pub is_check_box_visible: Prop<bool>,
+    /// Controlled checked state of the embedded checkbox (default `false`).
+    #[prop(default)]
+    pub is_checked: Prop<bool>,
+    /// Label of the left action button (hidden when omitted).
+    pub left_button_content: Prop<Option<SharedString>>,
+    /// Label of the right action button (hidden when omitted).
+    pub right_button_content: Prop<Option<SharedString>>,
+    /// Disables the left action button when `true` (default `false`).
+    #[prop(default)]
+    pub left_button_disabled: Prop<bool>,
+    /// Disables the right action button when `true` (default `false`).
+    #[prop(default)]
+    pub right_button_disabled: Prop<bool>,
+    /// Expands the message box to fill the entire viewport when `true` (default `false`).
+    #[prop(default)]
+    pub is_full_screen: Prop<bool>,
+    /// Controls whether the message box overlay is open (default `false`).
+    #[prop(default)]
+    pub open: Prop<bool>,
+    /// Optional custom body content rendered below `message`.
+    pub children: Prop<Children>,
+}
+
+/// Events emitted by [`CustomMessageBox`].
+#[derive(Debug, Clone, PartialEq, Event)]
+pub enum CustomMessageBoxEvent {
+    /// Emitted when the user dismisses the message box via a button or backdrop tap.
+    #[args(result)]
+    Dismissed(CustomMessageBoxResult),
+    /// Emitted when the embedded checkbox value changes.
+    #[args(checked)]
+    CheckChanged(bool),
+    /// Emitted when the message box requests to change its `open` state.
+    #[args(open)]
+    OpenChanged(bool),
+}
+
+/// Windows Phone Toolkit `CustomMessageBox`
+/// (`Microsoft.Phone.Controls.CustomMessageBox`): top-docked or full-screen
+/// `PhoneChromeBrush` dialog supporting `title`, `caption`, `message`, custom
+/// `children`, optional embedded checkbox, and left/right action buttons.
+#[component]
+pub fn CustomMessageBox(
+    props: CustomMessageBoxProps,
+    cx: Scope<CustomMessageBoxEvent>,
+) -> impl IntoElement {
+    let t = scoped_theme();
+    let checked_state = signal(props.is_checked.get_untracked());
+    effect(move || {
+        checked_state.set(props.is_checked.get());
+    });
+
+    let presence = WpPresence::with_default(move || props.open.get());
+    let children_prop = props.children;
+
+    let dismiss = move |res: CustomMessageBoxResult| {
+        cx.emit(CustomMessageBoxEvent::Dismissed(res));
+        cx.emit(CustomMessageBoxEvent::OpenChanged(false));
+    };
+
+    overlay().child(when(
+        move || presence.mounted.get(),
+        move || {
+            let full_screen = props.is_full_screen;
+            view()
+                .size_full()
+                .bg(move || t.scrim())
+                .flex_col()
+                .justify_start()
+                .pointer_events(move || presence.pointer_events())
+                .bind_opacity(&presence.progress)
+                .child(
+                    view()
+                        .w_full()
+                        .bg(move || t.chrome())
+                        .border_b_1()
+                        .border_color(move || t.border())
+                        .px(px(tokens::SPACE_6))
+                        .pt(px(tokens::SPACE_4))
+                        .pb(px(tokens::SPACE_3))
+                        .flex_col()
+                        .justify_between()
+                        .gap(px(tokens::SPACE_3))
+                        .style_when(move || full_screen.get(), |s| s.flex_1().h_full())
+                        .child(
+                            view()
+                                .w_full()
+                                .flex_col()
+                                .gap(px(tokens::SPACE_2))
+                                .child(dynamic(move || {
+                                    props
+                                        .title
+                                        .get()
+                                        .filter(|s| !s.is_empty())
+                                        .map(|ttl| {
+                                            typography::kicker(text(ttl))
+                                                .font_weight(FontWeight::SEMIBOLD)
+                                                .text_color(move || t.foreground())
+                                                .into_element()
+                                        })
+                                }))
+                                .child(dynamic(move || {
+                                    props
+                                        .caption
+                                        .get()
+                                        .filter(|s| !s.is_empty())
+                                        .map(|cap| {
+                                            typography::title(text(cap))
+                                                .font_weight(FontWeight::SEMIBOLD)
+                                                .text_color(move || t.foreground())
+                                                .into_element()
+                                        })
+                                }))
+                                .child(dynamic(move || {
+                                    props
+                                        .message
+                                        .get()
+                                        .filter(|s| !s.is_empty())
+                                        .map(|msg| {
+                                            typography::body(text(msg))
+                                                .text_color(move || t.foreground())
+                                                .into_element()
+                                        })
+                                }))
+                                .child(when(
+                                    move || props.is_check_box_visible.get(),
+                                    move || {
+                                        view().pt(px(tokens::SPACE_1)).child(
+                                            checkbox()
+                                                .label(move || {
+                                                    props
+                                                        .check_box_content
+                                                        .get()
+                                                        .unwrap_or_default()
+                                                })
+                                                .checked(move || Some(checked_state.get()))
+                                                .on_change(move |next: &bool| {
+                                                    checked_state.set(*next);
+                                                    cx.emit(CustomMessageBoxEvent::CheckChanged(
+                                                        *next,
+                                                    ));
+                                                }),
+                                        )
+                                    },
+                                ))
+                                .child(view().w_full().child(children_prop.clone())),
+                        )
+                        .child(dynamic(move || {
+                            let left = props.left_button_content.get().filter(|s| !s.is_empty());
+                            let right = props.right_button_content.get().filter(|s| !s.is_empty());
+                            if left.is_none() && right.is_none() {
+                                return None;
+                            }
+                            let mut row = view()
+                                .w_full()
+                                .pt(px(tokens::SPACE_2))
+                                .flex_row()
+                                .gap(px(tokens::SPACE_3));
+                            if let Some(lbl) = left {
+                                row = row.child(
+                                    view().flex_1().child(
+                                        button(lbl)
+                                            .disabled(move || props.left_button_disabled.get())
+                                            .on_press(move || {
+                                                if !props.left_button_disabled.get_untracked() {
+                                                    dismiss(CustomMessageBoxResult::LeftButton);
+                                                }
+                                            }),
+                                    ),
+                                );
+                            }
+                            if let Some(lbl) = right {
+                                row = row.child(
+                                    view().flex_1().child(
+                                        button(lbl)
+                                            .disabled(move || props.right_button_disabled.get())
+                                            .on_press(move || {
+                                                if !props.right_button_disabled.get_untracked() {
+                                                    dismiss(CustomMessageBoxResult::RightButton);
+                                                }
+                                            }),
+                                    ),
+                                );
+                            }
+                            Some(row.into_element())
+                        })),
+                )
+                .child(when(
+                    move || !full_screen.get(),
+                    move || {
+                        view()
+                            .flex_1()
+                            .w_full()
+                            .on_press(move || dismiss(CustomMessageBoxResult::None))
+                    },
+                ))
+        },
+    ))
+}
+
+// ============================================================================
+// HeaderedContentControl & HeaderedItemsControl (WPToolkit + Cimbalino)
+// ============================================================================
+
+/// Props of [`HeaderedContentControl`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct HeaderedContentControlProps {
+    /// Text header styled with Metro `PhoneTextSubtleStyle` when `header_slot` is omitted.
+    pub header: Prop<Option<SharedString>>,
+    /// Optional custom header element rendered instead of the plain text `header`.
+    pub header_slot: Prop<Option<Slot>>,
+    /// Body content rendered beneath the header.
+    pub children: Prop<Children>,
+}
+
+/// Windows Phone / Cimbalino `HeaderedContentControl`
+/// (`System.Windows.Controls.HeaderedContentControl`): vertical 2-row Metro
+/// container pairing a `PhoneTextSubtleStyle` header (or custom `header_slot`)
+/// with arbitrary body content.
+#[component]
+pub fn HeaderedContentControl(
+    props: HeaderedContentControlProps,
+    _cx: Scope<NoEvent>,
+) -> impl IntoElement {
+    let t = scoped_theme();
+    view()
+        .w_full()
+        .flex_col()
+        .gap(px(tokens::SPACE_1))
+        .child(dynamic(move || {
+            if let Some(slot) = props.header_slot.get() {
+                Some(view().w_full().slot(Some(slot), |s| s).into_element())
+            } else {
+                props.header.get().filter(|s| !s.is_empty()).map(|h| {
+                    typography::body(text(h))
+                        .text_color(move || t.subtle())
+                        .into_element()
+                })
+            }
+        }))
+        .child(view().w_full().child(props.children))
+}
+
+/// Props of [`HeaderedItemsControl`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct HeaderedItemsControlProps {
+    /// Text header styled with Metro `PhoneTextSubtleStyle` when `header_slot` is omitted.
+    pub header: Prop<Option<SharedString>>,
+    /// Optional custom header element rendered instead of the plain text `header`.
+    pub header_slot: Prop<Option<Slot>>,
+    /// String items rendered vertically beneath the header.
+    #[prop(default)]
+    pub items: Prop<Vec<SharedString>>,
+    /// Spacing in points between item rows (default `8.0`).
+    #[prop(default = 8.0)]
+    pub gap: Prop<f32>,
+    /// Optional additional custom item children rendered after `items`.
+    pub children: Prop<Children>,
+}
+
+/// Windows Phone Toolkit `HeaderedItemsControl`
+/// (`System.Windows.Controls.HeaderedItemsControl`): vertical Metro items
+/// container pairing a `PhoneTextSubtleStyle` header (or `header_slot`) with
+/// stacked `items` and optional child elements.
+#[component]
+pub fn HeaderedItemsControl(
+    props: HeaderedItemsControlProps,
+    _cx: Scope<NoEvent>,
+) -> impl IntoElement {
+    let t = scoped_theme();
+    let gap = props.gap;
+    view()
+        .w_full()
+        .flex_col()
+        .gap(px(tokens::SPACE_2))
+        .child(dynamic(move || {
+            if let Some(slot) = props.header_slot.get() {
+                Some(view().w_full().slot(Some(slot), |s| s).into_element())
+            } else {
+                props.header.get().filter(|s| !s.is_empty()).map(|h| {
+                    typography::body(text(h))
+                        .text_color(move || t.subtle())
+                        .into_element()
+                })
+            }
+        }))
+        .child(
+            view()
+                .w_full()
+                .flex_col()
+                .gap(move || px(gap.get().max(0.0)))
+                .child(dynamic(move || {
+                    let list = props.items.get();
+                    if list.is_empty() {
+                        return None;
+                    }
+                    Some(
+                        view()
+                            .w_full()
+                            .flex_col()
+                            .gap(move || px(gap.get().max(0.0)))
+                            .children(list.into_iter().map(move |item| {
+                                typography::body(text(item))
+                                    .text_color(move || t.foreground())
+                            }))
+                            .into_element(),
+                    )
+                }))
+                .child(props.children),
+        )
+}
+
+// ============================================================================
+// GestureListener (Microsoft.Phone.Controls.GestureListener)
+// ============================================================================
+
+/// Dominant cardinal direction of a drag or flick gesture in [`GestureListener`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PropEnum)]
+#[non_exhaustive]
+pub enum GestureDirection {
+    /// Motion predominantly toward negative X (left).
+    #[default]
+    Left,
+    /// Motion predominantly toward positive X (right).
+    Right,
+    /// Motion predominantly toward negative Y (up).
+    Up,
+    /// Motion predominantly toward positive Y (down).
+    Down,
+}
+
+fn classify_gesture_direction(dx: f32, dy: f32) -> GestureDirection {
+    if dx.abs() >= dy.abs() {
+        if dx >= 0.0 {
+            GestureDirection::Right
+        } else {
+            GestureDirection::Left
+        }
+    } else if dy >= 0.0 {
+        GestureDirection::Down
+    } else {
+        GestureDirection::Up
+    }
+}
+
+fn flick_angle_deg(vx: f32, vy: f32) -> f32 {
+    let mut deg = vy.atan2(vx).to_degrees();
+    if deg < 0.0 {
+        deg += 360.0;
+    }
+    deg
+}
+
+/// Incremental and cumulative pointer displacement emitted with [`GestureListenerEvent::DragDelta`].
+#[derive(Debug, Clone, Copy, PartialEq, Default, JsObject)]
+pub struct GestureDragDelta {
+    /// Horizontal change in points since the previous drag sample.
+    #[prop(default)]
+    pub dx: f32,
+    /// Vertical change in points since the previous drag sample.
+    #[prop(default)]
+    pub dy: f32,
+    /// Total horizontal displacement in points from the drag origin.
+    #[prop(default)]
+    pub total_dx: f32,
+    /// Total vertical displacement in points from the drag origin.
+    #[prop(default)]
+    pub total_dy: f32,
+    /// Dominant cardinal direction of the drag motion.
+    #[prop(default)]
+    pub direction: GestureDirection,
+}
+
+/// Velocity and direction payload emitted with [`GestureListenerEvent::Flick`].
+#[derive(Debug, Clone, Copy, PartialEq, Default, JsObject)]
+pub struct GestureFlick {
+    /// Horizontal flick velocity in points per second.
+    #[prop(default)]
+    pub vx: f32,
+    /// Vertical flick velocity in points per second.
+    #[prop(default)]
+    pub vy: f32,
+    /// Flick angle in degrees (`0.0..360.0`, where `0°` is right and `90°` is down).
+    #[prop(default)]
+    pub angle: f32,
+    /// Dominant cardinal direction of the flick.
+    #[prop(default)]
+    pub direction: GestureDirection,
+}
+
+/// Props of [`GestureListener`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct GestureListenerProps {
+    /// Maximum interval in milliseconds between two taps to emit `DoubleTap` (default `320`).
+    #[prop(default = 320)]
+    pub double_tap_ms: Prop<u32>,
+    /// Hold duration in milliseconds required to emit `Hold` (default `600`).
+    #[prop(default = 600)]
+    pub hold_ms: Prop<u32>,
+    /// Pointer travel distance in points required to start a drag gesture (default `8.0`).
+    #[prop(default = 8.0)]
+    pub drag_threshold: Prop<f32>,
+    /// Minimum release speed in points per second required to emit `Flick` (default `450.0`).
+    #[prop(default = 450.0)]
+    pub flick_velocity: Prop<f32>,
+    /// Disables all gesture detection when `true` (default `false`).
+    #[prop(default)]
+    pub disabled: Prop<bool>,
+    /// Child elements wrapped inside the interactive gesture region.
+    pub children: Prop<Children>,
+}
+
+/// Events emitted by [`GestureListener`].
+#[derive(Debug, Clone, PartialEq, Event)]
+pub enum GestureListenerEvent {
+    /// Single tap (press and release without dragging or holding).
+    Tap,
+    /// Two consecutive taps within `double_tap_ms`.
+    DoubleTap,
+    /// Press held stationary for at least `hold_ms`.
+    Hold,
+    /// Pointer movement exceeded `drag_threshold`.
+    DragStarted,
+    /// Incremental drag movement after `DragStarted`.
+    #[args(delta)]
+    DragDelta(GestureDragDelta),
+    /// Active drag finished on pointer release or cancellation.
+    DragCompleted,
+    /// Fast drag release exceeding `flick_velocity`.
+    #[args(flick)]
+    Flick(GestureFlick),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum GesturePointerSource {
+    Mouse,
+    Touch,
+}
+
+struct GestureTrackState {
+    active: Option<(GesturePointerSource, (f32, f32), (f32, f32), Instant)>,
+    dragging: bool,
+    held: bool,
+    hold_gen: u64,
+    last_tap: Option<(Instant, (f32, f32))>,
+    pointer_handled_press: bool,
+}
+
+impl Default for GestureTrackState {
+    fn default() -> Self {
+        Self {
+            active: None,
+            dragging: false,
+            held: false,
+            hold_gen: 0,
+            last_tap: None,
+            pointer_handled_press: false,
+        }
+    }
+}
+
+/// Windows Phone Toolkit `GestureListener` (`Microsoft.Phone.Controls.GestureListener`):
+/// declarative gesture detector wrapping arbitrary `children` and emitting
+/// `Tap`, `DoubleTap`, `Hold`, `DragStarted`, `DragDelta`, `DragCompleted`, and `Flick`.
+#[component]
+pub fn GestureListener(
+    props: GestureListenerProps,
+    cx: Scope<GestureListenerEvent>,
+) -> impl IntoElement {
+    let state = Rc::new(RefCell::new(GestureTrackState::default()));
+
+    let start_gesture = {
+        let state = state.clone();
+        move |src: GesturePointerSource, x: f32, y: f32| {
+            if props.disabled.get_untracked() {
+                return;
+            }
+            let gen_id = {
+                let mut st = state.borrow_mut();
+                if st.active.is_some() {
+                    return;
+                }
+                st.hold_gen = st.hold_gen.wrapping_add(1);
+                st.active = Some((src, (x, y), (x, y), Instant::now()));
+                st.dragging = false;
+                st.held = false;
+                st.hold_gen
+            };
+            let hold_ms = props.hold_ms.get_untracked().max(50);
+            let st_hold = state.clone();
+            set_timeout(Duration::from_millis(hold_ms as u64), move || {
+                let should_fire = {
+                    let mut st = st_hold.borrow_mut();
+                    if st.active.is_some() && !st.dragging && !st.held && st.hold_gen == gen_id {
+                        st.held = true;
+                        true
+                    } else {
+                        false
+                    }
+                };
+                if should_fire && !props.disabled.get_untracked() {
+                    cx.emit(GestureListenerEvent::Hold);
+                }
+            });
+        }
+    };
+
+    let move_gesture = {
+        let state = state.clone();
+        move |src: GesturePointerSource, x: f32, y: f32| {
+            if props.disabled.get_untracked() {
+                return;
+            }
+            let threshold = props.drag_threshold.get_untracked().max(1.0);
+            let mut emit_started = false;
+            let mut emit_delta = None;
+            {
+                let mut st = state.borrow_mut();
+                let Some((active_src, (sx, sy), (lx, ly), started_at)) = st.active else {
+                    return;
+                };
+                if active_src != src {
+                    return;
+                }
+                let total_dx = x - sx;
+                let total_dy = y - sy;
+                let dx = x - lx;
+                let dy = y - ly;
+                if !st.dragging && total_dx.hypot(total_dy) >= threshold {
+                    st.dragging = true;
+                    st.hold_gen = st.hold_gen.wrapping_add(1);
+                    emit_started = true;
+                }
+                if st.dragging && (dx.abs() > 0.0 || dy.abs() > 0.0) {
+                    st.active = Some((active_src, (sx, sy), (x, y), started_at));
+                    emit_delta = Some(GestureDragDelta {
+                        dx,
+                        dy,
+                        total_dx,
+                        total_dy,
+                        direction: classify_gesture_direction(total_dx, total_dy),
+                    });
+                }
+            }
+            if emit_started {
+                cx.emit(GestureListenerEvent::DragStarted);
+            }
+            if let Some(delta) = emit_delta {
+                cx.emit(GestureListenerEvent::DragDelta(delta));
+            }
+        }
+    };
+
+    let end_gesture = {
+        let state = state.clone();
+        move |src: GesturePointerSource, x: f32, y: f32, cancelled: bool| {
+            let (was_dragging, was_held, total_dx, total_dy, elapsed, is_double) = {
+                let mut st = state.borrow_mut();
+                let Some((active_src, (sx, sy), _, started_at)) = st.active else {
+                    return;
+                };
+                if active_src != src {
+                    return;
+                }
+                st.active = None;
+                st.hold_gen = st.hold_gen.wrapping_add(1);
+                let dragging = st.dragging;
+                let held = st.held;
+                st.dragging = false;
+                st.held = false;
+                let elapsed = started_at.elapsed().as_secs_f32().max(0.001);
+                let total_dx = x - sx;
+                let total_dy = y - sy;
+
+                let mut is_double = false;
+                if !cancelled && !dragging && !held {
+                    st.pointer_handled_press = true;
+                    let now = Instant::now();
+                    let dbl_ms = props.double_tap_ms.get_untracked() as u128;
+                    if let Some((prev_t, (px_prev, py_prev))) = st.last_tap {
+                        if now.duration_since(prev_t).as_millis() <= dbl_ms
+                            && (x - px_prev).hypot(y - py_prev) <= 44.0
+                        {
+                            is_double = true;
+                            st.last_tap = None;
+                        } else {
+                            st.last_tap = Some((now, (x, y)));
+                        }
+                    } else {
+                        st.last_tap = Some((now, (x, y)));
+                    }
+                }
+                (dragging, held, total_dx, total_dy, elapsed, is_double)
+            };
+
+            if !cancelled && !was_dragging && !was_held {
+                let st_clr = state.clone();
+                set_timeout(Duration::ZERO, move || {
+                    st_clr.borrow_mut().pointer_handled_press = false;
+                });
+            }
+
+            if props.disabled.get_untracked() {
+                return;
+            }
+
+            if was_dragging {
+                cx.emit(GestureListenerEvent::DragCompleted);
+                if !cancelled {
+                    let vx = total_dx / elapsed;
+                    let vy = total_dy / elapsed;
+                    let speed = vx.hypot(vy);
+                    if speed >= props.flick_velocity.get_untracked().max(1.0) {
+                        cx.emit(GestureListenerEvent::Flick(GestureFlick {
+                            vx,
+                            vy,
+                            angle: flick_angle_deg(vx, vy),
+                            direction: classify_gesture_direction(vx, vy),
+                        }));
+                    }
+                }
+            } else if !cancelled && !was_held {
+                if is_double {
+                    cx.emit(GestureListenerEvent::DoubleTap);
+                } else {
+                    cx.emit(GestureListenerEvent::Tap);
+                }
+            }
+        }
+    };
+
+    let start_mouse = start_gesture.clone();
+    let move_mouse = move_gesture.clone();
+    let end_mouse = end_gesture.clone();
+    let leave_mouse = end_gesture.clone();
+    let state_press = state.clone();
+
+    view()
+        .w_full()
+        .on_press(move || {
+            if props.disabled.get_untracked() {
+                return;
+            }
+            let is_double = {
+                let mut st = state_press.borrow_mut();
+                if st.active.is_some() || st.pointer_handled_press {
+                    st.pointer_handled_press = false;
+                    return;
+                }
+                let now = Instant::now();
+                let dbl_ms = props.double_tap_ms.get_untracked() as u128;
+                if let Some((prev_t, _)) = st.last_tap {
+                    if now.duration_since(prev_t).as_millis() <= dbl_ms {
+                        st.last_tap = None;
+                        true
+                    } else {
+                        st.last_tap = Some((now, (0.0, 0.0)));
+                        false
+                    }
+                } else {
+                    st.last_tap = Some((now, (0.0, 0.0)));
+                    false
+                }
+            };
+            if is_double {
+                cx.emit(GestureListenerEvent::DoubleTap);
+            } else {
+                cx.emit(GestureListenerEvent::Tap);
+            }
+        })
+        .on_press_down(move |ev: &PressEvent| {
+            start_mouse(
+                GesturePointerSource::Mouse,
+                f32::from(ev.position.x),
+                f32::from(ev.position.y),
+            );
+        })
+        .on_mouse_move(move |ev: &MouseEvent| {
+            move_mouse(
+                GesturePointerSource::Mouse,
+                f32::from(ev.position.x),
+                f32::from(ev.position.y),
+            );
+        })
+        .on_press_up(move |ev: &PressEvent| {
+            end_mouse(
+                GesturePointerSource::Mouse,
+                f32::from(ev.position.x),
+                f32::from(ev.position.y),
+                false,
+            );
+        })
+        .on_mouse_leave(move |ev: &MouseEvent| {
+            leave_mouse(
+                GesturePointerSource::Mouse,
+                f32::from(ev.position.x),
+                f32::from(ev.position.y),
+                true,
+            );
+        })
+        .on_touch(move |ev: &TouchEvent| {
+            if let Some(pt) = ev.points.first() {
+                let x = f32::from(pt.location.x);
+                let y = f32::from(pt.location.y);
+                match ev.phase {
+                    TouchPhase::Start => start_gesture(GesturePointerSource::Touch, x, y),
+                    TouchPhase::Move => move_gesture(GesturePointerSource::Touch, x, y),
+                    TouchPhase::End => end_gesture(GesturePointerSource::Touch, x, y, false),
+                    TouchPhase::Cancel => end_gesture(GesturePointerSource::Touch, x, y, true),
+                }
+            }
+        })
+        .child(props.children)
+}
+
+// ============================================================================
+// PropertyGrid (Cimbalino.Phone.Toolkit.Controls.PropertyGrid)
+// ============================================================================
+
+/// Inline editor type rendered for a row inside [`PropertyGrid`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PropEnum)]
+#[non_exhaustive]
+pub enum PropertyEditorKind {
+    /// Single-line text editor (`Input`, default).
+    #[default]
+    Text,
+    /// Boolean toggle switch (`Switch`).
+    Bool,
+    /// Option picker (`Select`) populated from `PropertyGridEntry::options`.
+    Enum,
+    /// Numeric text editor (`Input`).
+    Number,
+    /// Non-editable disabled value display (`Input` disabled).
+    ReadOnly,
+}
+
+/// Property row definition displayed inside [`PropertyGrid`].
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct PropertyGridEntry {
+    /// Category header name (e.g. `"Appearance"`, `"Behavior"`, `"Misc"`).
+    pub group: SharedString,
+    /// Property display label rendered above the inline editor.
+    pub name: SharedString,
+    /// Serialized current value (`"true"`/`"false"` for `Bool`).
+    pub value: SharedString,
+    /// Inline editor kind (`"text"`, `"bool"`, `"enum"`, `"number"`, `"read-only"`).
+    #[prop(default)]
+    pub kind: PropertyEditorKind,
+    /// Selectable option labels when `kind` is `PropertyEditorKind::Enum`.
+    #[prop(default)]
+    pub options: Vec<SharedString>,
+    /// Enables editing when `true`; disables the editor when `false` (default `true`).
+    #[prop(default = true)]
+    pub writable: bool,
+}
+
+impl Default for PropertyGridEntry {
+    fn default() -> Self {
+        Self {
+            group: SharedString::from("Misc"),
+            name: SharedString::default(),
+            value: SharedString::default(),
+            kind: PropertyEditorKind::Text,
+            options: Vec::new(),
+            writable: true,
+        }
+    }
+}
+
+impl PropertyGridEntry {
+    /// Creates a writable [`PropertyEditorKind::Text`] property entry.
+    pub fn text(
+        group: impl Into<SharedString>,
+        name: impl Into<SharedString>,
+        value: impl Into<SharedString>,
+    ) -> Self {
+        Self {
+            group: group.into(),
+            name: name.into(),
+            value: value.into(),
+            kind: PropertyEditorKind::Text,
+            options: Vec::new(),
+            writable: true,
+        }
+    }
+
+    /// Creates a writable [`PropertyEditorKind::Bool`] property entry.
+    pub fn bool(
+        group: impl Into<SharedString>,
+        name: impl Into<SharedString>,
+        value: bool,
+    ) -> Self {
+        Self {
+            group: group.into(),
+            name: name.into(),
+            value: SharedString::from(if value { "true" } else { "false" }),
+            kind: PropertyEditorKind::Bool,
+            options: Vec::new(),
+            writable: true,
+        }
+    }
+
+    /// Creates a writable [`PropertyEditorKind::Enum`] property entry with `options`.
+    pub fn enum_choice(
+        group: impl Into<SharedString>,
+        name: impl Into<SharedString>,
+        value: impl Into<SharedString>,
+        options: Vec<SharedString>,
+    ) -> Self {
+        Self {
+            group: group.into(),
+            name: name.into(),
+            value: value.into(),
+            kind: PropertyEditorKind::Enum,
+            options,
+            writable: true,
+        }
+    }
+
+    /// Creates a writable [`PropertyEditorKind::Number`] property entry.
+    pub fn number(
+        group: impl Into<SharedString>,
+        name: impl Into<SharedString>,
+        value: impl Into<SharedString>,
+    ) -> Self {
+        Self {
+            group: group.into(),
+            name: name.into(),
+            value: value.into(),
+            kind: PropertyEditorKind::Number,
+            options: Vec::new(),
+            writable: true,
+        }
+    }
+
+    /// Creates a [`PropertyEditorKind::ReadOnly`] property entry.
+    pub fn read_only(
+        group: impl Into<SharedString>,
+        name: impl Into<SharedString>,
+        value: impl Into<SharedString>,
+    ) -> Self {
+        Self {
+            group: group.into(),
+            name: name.into(),
+            value: value.into(),
+            kind: PropertyEditorKind::ReadOnly,
+            options: Vec::new(),
+            writable: false,
+        }
+    }
+}
+
+/// Payload emitted by [`PropertyGridEvent::Changed`] when a property is edited.
+#[derive(Debug, Clone, PartialEq, Default, JsObject)]
+pub struct PropertyGridChange {
+    /// Name of the modified property.
+    pub name: SharedString,
+    /// Newly serialized property value.
+    pub value: SharedString,
+}
+
+/// Props of [`PropertyGrid`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct PropertyGridProps {
+    /// Typed property entries grouped into Metro Accent category sections.
+    #[prop(default)]
+    pub entries: Prop<Vec<PropertyGridEntry>>,
+    /// Renders `PhoneAccentBrush` category group headers when `true` (default `true`).
+    #[prop(default = true)]
+    pub show_categories: Prop<bool>,
+}
+
+/// Events emitted by [`PropertyGrid`].
+#[derive(Debug, Clone, PartialEq, Event)]
+pub enum PropertyGridEvent {
+    /// Fired when a user modifies any writable property row.
+    #[args(change)]
+    Changed(PropertyGridChange),
+}
+
+/// Cimbalino Phone Toolkit `PropertyGrid`
+/// (`Cimbalino.Phone.Toolkit.Controls.PropertyGrid`): object inspector with
+/// Metro `PhoneAccentBrush` category header bars and typed inline `Switch`,
+/// `Select`, and `Input` property editors.
+#[component]
+pub fn PropertyGrid(props: PropertyGridProps, cx: Scope<PropertyGridEvent>) -> impl IntoElement {
+    let t = scoped_theme();
+    let local_overrides = signal(HashMap::<SharedString, SharedString>::new());
+
+    let commit_change = move |name: SharedString, value: SharedString| {
+        local_overrides.update(|m| {
+            m.insert(name.clone(), value.clone());
+        });
+        cx.emit(PropertyGridEvent::Changed(PropertyGridChange {
+            name,
+            value,
+        }));
+    };
+
+    view().w_full().flex_col().child(dynamic(move || {
+        let entries = props.entries.get();
+        let show_cats = props.show_categories.get();
+
+        let mut groups: Vec<(SharedString, Vec<PropertyGridEntry>)> = Vec::new();
+        for entry in entries {
+            let group_key = if show_cats {
+                if entry.group.is_empty() {
+                    SharedString::from("Misc")
+                } else {
+                    entry.group.clone()
+                }
+            } else {
+                SharedString::default()
+            };
+            if let Some((_, bucket)) = groups
+                .iter_mut()
+                .find(|(g, _)| g.eq_ignore_ascii_case(&group_key))
+            {
+                bucket.push(entry);
+            } else {
+                groups.push((group_key, vec![entry]));
+            }
+        }
+
+        let mut root = view().w_full().flex_col().gap(px(tokens::SPACE_4));
+        for (group_name, bucket) in groups {
+            let mut section = view().w_full().flex_col().gap(px(tokens::SPACE_3));
+            if show_cats && !group_name.is_empty() {
+                // Cimbalino Generic.xaml GroupHeaderTemplate: PhoneAccentBrush header bar
+                section = section.child(
+                    view()
+                        .w_full()
+                        .bg(move || t.accent())
+                        .px(px(tokens::SPACE_3))
+                        .py(px(tokens::SPACE_2))
+                        .child(
+                            typography::title(text(group_name))
+                                .text_color(move || t.on_accent()),
+                        ),
+                );
+            }
+
+            for entry in bucket {
+                let prop_name = entry.name.clone();
+                let default_val = entry.value.clone();
+                let name_for_val = prop_name.clone();
+                let current_val = computed(move || {
+                    local_overrides.with(|m| {
+                        m.get(&name_for_val)
+                            .cloned()
+                            .unwrap_or_else(|| default_val.clone())
+                    })
+                });
+                let editable = entry.writable && entry.kind != PropertyEditorKind::ReadOnly;
+
+                let editor_el: AnyElement = match entry.kind {
+                    PropertyEditorKind::Bool => {
+                        let n_cb = prop_name.clone();
+                        let a11y = prop_name.clone();
+                        switch()
+                            .checked(move || {
+                                let v = current_val.get();
+                                Some(v.eq_ignore_ascii_case("true") || v.as_ref() == "1")
+                            })
+                            .disabled(!editable)
+                            .accessibility_label(a11y)
+                            .on_change(move |checked: &bool| {
+                                commit_change(
+                                    n_cb.clone(),
+                                    SharedString::from(if *checked { "true" } else { "false" }),
+                                );
+                            })
+                            .into_element()
+                    }
+                    PropertyEditorKind::Enum => {
+                        let n_cb = prop_name.clone();
+                        let a11y = prop_name.clone();
+                        let items: Vec<SelectItem> = entry
+                            .options
+                            .iter()
+                            .map(|opt| SelectItem::new(opt.clone(), opt.clone()))
+                            .collect();
+                        select()
+                            .items(items)
+                            .value(move || SelectValue::Controlled(Some(current_val.get())))
+                            .disabled(!editable)
+                            .accessibility_label(a11y)
+                            .on_change(move |val: &Option<SharedString>| {
+                                if let Some(v) = val {
+                                    commit_change(n_cb.clone(), v.clone());
+                                }
+                            })
+                            .into_element()
+                    }
+                    PropertyEditorKind::Text | PropertyEditorKind::Number => {
+                        let n_cb = prop_name.clone();
+                        let a11y = prop_name.clone();
+                        input()
+                            .value(move || Some(current_val.get()))
+                            .disabled(!editable)
+                            .accessibility_label(a11y)
+                            .on_change(move |v: &SharedString| {
+                                commit_change(n_cb.clone(), v.clone());
+                            })
+                            .into_element()
+                    }
+                    PropertyEditorKind::ReadOnly => input()
+                        .value(move || Some(current_val.get()))
+                        .disabled(true)
+                        .accessibility_label(prop_name.clone())
+                        .into_element(),
+                };
+
+                section = section.child(
+                    view()
+                        .w_full()
+                        .flex_col()
+                        .gap(px(tokens::SPACE_1))
+                        .child(
+                            typography::caption(text(prop_name))
+                                .text_color(move || t.subtle()),
+                        )
+                        .child(editor_el),
+                );
+            }
+            root = root.child(section);
+        }
+        root
+    }))
+}
+
+// ============================================================================
 // TSX Registration
 // ============================================================================
 
-/// Registers all Visual Studio WPToolkit, WP8.1 WinRT XAML, and Coding4Fun
-/// controls for TSX (`import { ... } from "nsh-wpui"`).
+/// Registers all Visual Studio WPToolkit, WP8.1 WinRT XAML, Coding4Fun, and
+/// Cimbalino controls for TSX (`import { ... } from "nsh-wpui"`).
 pub(crate) fn register(registry: &mut Registry) {
     registry
         .register::<WrapPanel>()
@@ -2924,6 +4414,11 @@ pub(crate) fn register(registry: &mut Registry) {
         .register::<PhoneTextBox>()
         .register::<LongListMultiSelector>()
         .register::<TransferControl>()
+        .register::<CustomMessageBox>()
+        .register::<HeaderedContentControl>()
+        .register::<HeaderedItemsControl>()
+        .register::<GestureListener>()
+        .register::<PropertyGrid>()
         .register::<TurnstileFeather>()
         .register::<TurnstileFeatherItem>()
         .register::<GridView>()
@@ -2934,4 +4429,334 @@ pub(crate) fn register(registry: &mut Registry) {
         .register::<InputPrompt>()
         .register::<AboutPrompt>()
         .register::<TimeSpanPicker>();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use nsh_core::Size as Viewport;
+    use nsh_engine::EngineConfig;
+    use nsh_testing::{DragOptions, Headless};
+
+    fn start_harness<C: Component<Props = ()> + 'static>() -> Headless {
+        let mut config = EngineConfig {
+            viewport: Viewport::new(px(900.0), px(720.0)),
+            clock: nsh_engine::Clock::manual(std::time::SystemTime::now()),
+            ..EngineConfig::new(nsh_testing::windowed_root::<C>())
+        };
+        config.environment.os = nsh_core::platform::Os::Linux;
+        let mut app = Headless::start(config).unwrap();
+        app.first_render().unwrap();
+        app
+    }
+
+    #[test]
+    fn hub_tile_size_presets_match_wp_spec() {
+        assert_eq!(HubTileSize::Default.dimensions(), (173.0, 173.0));
+        assert_eq!(HubTileSize::Small.dimensions(), (99.0, 99.0));
+        assert_eq!(HubTileSize::Medium.dimensions(), (173.0, 173.0));
+        assert_eq!(HubTileSize::Large.dimensions(), (358.0, 173.0));
+    }
+
+    #[test]
+    fn gesture_geometry_helpers_classify_directions_and_angles() {
+        assert_eq!(classify_gesture_direction(30.0, 4.0), GestureDirection::Right);
+        assert_eq!(classify_gesture_direction(-30.0, 4.0), GestureDirection::Left);
+        assert_eq!(classify_gesture_direction(2.0, 40.0), GestureDirection::Down);
+        assert_eq!(classify_gesture_direction(2.0, -40.0), GestureDirection::Up);
+        assert!((flick_angle_deg(100.0, 0.0) - 0.0).abs() < 0.01);
+        assert!((flick_angle_deg(0.0, 100.0) - 90.0).abs() < 0.01);
+        assert!((flick_angle_deg(-100.0, 0.0) - 180.0).abs() < 0.01);
+        assert!((flick_angle_deg(0.0, -100.0) - 270.0).abs() < 0.01);
+    }
+
+    #[component]
+    fn CalibratedToolkitHarness() -> impl IntoElement {
+        crate::init();
+        let hub_state = signal(SharedString::from("init"));
+        let exp_state = signal(false);
+        let action_tapped = signal(SharedString::from("none"));
+        let multi_sel = signal(SharedString::from(""));
+        let multi_taps = signal(0u32);
+        let tx_paused = signal(0u32);
+
+        let items = vec![
+            LongListMultiItem::new("a", "P", "Alpha"),
+            LongListMultiItem::new("b", "P", "Beta"),
+        ];
+
+        wp_scroll().size_full().child(
+            view()
+                .w_full()
+                .p(px(12.0))
+                .flex_col()
+                .gap(px(10.0))
+                .child(text(move || format!("hub={}", hub_state.get())))
+                .child(
+                    hub_tile()
+                        .title("Photos")
+                        .notification("3 new")
+                        .message("Album updated")
+                        .display_notification(true)
+                        .group_tag("media")
+                        .tile_size(HubTileSize::Large)
+                        .on_state_change(move |st: &HubTileState| {
+                            hub_state.set(format!("{st:?}").into());
+                        }),
+                )
+                .child(text(move || format!("exp={}", exp_state.get())))
+                .child(
+                    expander_view()
+                        .header("Thread One")
+                        .expander("2 replies")
+                        .on_expanded_change(move |v: &bool| exp_state.set(*v))
+                        .child(text("Expanded body visible")),
+                )
+                .child(
+                    expander_view()
+                        .header("Ignored Header")
+                        .non_expandable(true)
+                        .non_expandable_header("Static NonExpandable")
+                        .child(text("Hidden child")),
+                )
+                .child(text(move || format!("act={}", action_tapped.get())))
+                .child(
+                    phone_text_box()
+                        .default_value("Hello")
+                        .length_indicator_visible(true)
+                        .length_indicator_threshold(3usize)
+                        .displayed_max_length(20usize)
+                        .action_icon(IconName::Send)
+                        .action_label("SendMsg")
+                        .on_action_icon_tap(move |v: &SharedString| action_tapped.set(v.clone())),
+                )
+                .child(text(move || {
+                    format!("multi={} taps={}", multi_sel.get(), multi_taps.get())
+                }))
+                .child(
+                    multiselect_list()
+                        .items(items)
+                        .layout_mode(LongListLayoutMode::Grid)
+                        .grid_columns(3)
+                        .enforce_selection_enabled(true)
+                        .on_selection_change(move |ids: &Vec<SharedString>| {
+                            let joined = ids.iter().map(|s| s.as_ref()).collect::<Vec<_>>().join(",");
+                            multi_sel.set(joined.into());
+                        })
+                        .on_item_tap(move |_: &SharedString| multi_taps.update(|n| *n += 1)),
+                )
+                .child(text(move || format!("tx_paused={}", tx_paused.get())))
+                .child(
+                    transfer_control()
+                        .header("Podcast Ep 42")
+                        .status_text("Syncing 45%")
+                        .progress(45.0)
+                        .auto_hide(true)
+                        .on_pause(move || tx_paused.update(|n| *n += 1)),
+                ),
+        )
+    }
+
+    #[test]
+    fn calibrated_toolkit_controls_work_end_to_end() {
+        let mut app = start_harness::<CalibratedToolkitHarness>();
+
+        // HubTile cycles state on tap
+        app.press("role:button[Photos]").unwrap();
+        app.wait_for("text:hub=Semiexpanded").unwrap();
+
+        // ExpanderView expands and shows NonExpandableHeader
+        app.wait_for("text:Static NonExpandable").unwrap();
+        app.press("role:button[Thread One]").unwrap();
+        app.wait_for("text:exp=true").unwrap();
+        app.wait_for("text:Expanded body visible").unwrap();
+
+        // PhoneTextBox length counter + ActionIcon
+        app.wait_for("text:5/20").unwrap();
+        app.press("role:button[SendMsg]").unwrap();
+        app.wait_for("text:act=Hello").unwrap();
+
+        // MultiselectList grid mode + enforce_selection_enabled
+        app.press("role:button[Alpha]").unwrap();
+        app.wait_for("text:multi=a taps=0").unwrap();
+        app.press("role:button[Alpha]").unwrap();
+        app.wait_for("text:multi= taps=0").unwrap();
+        app.press("role:button[Beta]").unwrap();
+        app.wait_for("text:multi=b taps=0").unwrap();
+
+        // TransferControl header + status_text + pause action
+        app.wait_for("text:Podcast Ep 42").unwrap();
+        app.wait_for("text:Syncing 45%").unwrap();
+        app.press("role:button[Pause transfer]").unwrap();
+        app.wait_for("text:tx_paused=1").unwrap();
+    }
+
+    #[component]
+    fn NewToolkitControlsHarness() -> impl IntoElement {
+        crate::init();
+        let mb_open = signal(true);
+        let mb_checked = signal(false);
+        let mb_result = signal(SharedString::from("pending"));
+        let pg_last = signal(SharedString::from("none"));
+
+        let entries = vec![
+            PropertyGridEntry::bool("Appearance", "DarkEnabled", false),
+            PropertyGridEntry::text("Appearance", "AccentTitle", "Metro"),
+            PropertyGridEntry::enum_choice(
+                "Behavior",
+                "Mode",
+                "Auto",
+                vec!["Auto".into(), "Manual".into()],
+            ),
+            PropertyGridEntry::number("Behavior", "RetryCount", "3"),
+            PropertyGridEntry::read_only("Behavior", "BuildId", "8.10.14219"),
+        ];
+
+        view()
+            .size_full()
+            .p(px(12.0))
+            .flex_col()
+            .gap(px(10.0))
+            .child(text(move || {
+                format!(
+                    "mb_open={} mb_chk={} mb_res={}",
+                    mb_open.get(),
+                    mb_checked.get(),
+                    mb_result.get()
+                )
+            }))
+            .child(
+                headered_content_control()
+                    .header("Account Info")
+                    .child(text("alex@lumia.local")),
+            )
+            .child(
+                headered_items_control()
+                    .header("Recent Devices")
+                    .items(vec!["Lumia 920".into(), "Lumia 1520".into()]),
+            )
+            .child(text(move || format!("pg={}", pg_last.get())))
+            .child(property_grid().entries(entries).on_changed(
+                move |chg: &PropertyGridChange| {
+                    pg_last.set(format!("{}={}", chg.name, chg.value).into());
+                },
+            ))
+            .child(
+                custom_message_box()
+                    .open(move || mb_open.get())
+                    .caption("Confirm Sync")
+                    .message("Upload camera roll to OneDrive?")
+                    .is_check_box_visible(true)
+                    .check_box_content("Remember choice")
+                    .is_checked(move || mb_checked.get())
+                    .left_button_content("ok")
+                    .right_button_content("cancel")
+                    .right_button_disabled(true)
+                    .on_check_changed(move |c: &bool| mb_checked.set(*c))
+                    .on_dismissed(move |r: &CustomMessageBoxResult| {
+                        mb_result.set(format!("{r:?}").into());
+                    })
+                    .on_open_changed(move |o: &bool| mb_open.set(*o))
+                    .child(text("Custom child note")),
+            )
+    }
+
+    #[test]
+    fn custom_message_box_headered_and_property_grid_work() {
+        let mut app = start_harness::<NewToolkitControlsHarness>();
+
+        // CustomMessageBox visible with caption, message, custom child, and checkbox
+        app.wait_for("text:Confirm Sync").unwrap();
+        app.wait_for("text:Upload camera roll to OneDrive?").unwrap();
+        app.wait_for("text:Custom child note").unwrap();
+
+        // Toggle checkbox
+        app.press("role:checkbox[Remember choice]").unwrap();
+        app.wait_for("text:mb_open=true mb_chk=true mb_res=pending")
+            .unwrap();
+
+        // Right button is disabled so left button dismisses with LeftButton
+        app.press("role:button[ok]").unwrap();
+        app.wait_for("text:mb_open=false mb_chk=true mb_res=LeftButton")
+            .unwrap();
+
+        // HeaderedContentControl & HeaderedItemsControl rendered
+        app.wait_for("text:Account Info").unwrap();
+        app.wait_for("text:alex@lumia.local").unwrap();
+        app.wait_for("text:Recent Devices").unwrap();
+        app.wait_for("text:Lumia 920").unwrap();
+        app.wait_for("text:Lumia 1520").unwrap();
+
+        // PropertyGrid accent categories and inline Switch editor
+        app.wait_for("text:Appearance").unwrap();
+        app.wait_for("text:Behavior").unwrap();
+        app.press("role:switch[DarkEnabled]").unwrap();
+        app.wait_for("text:pg=DarkEnabled=true").unwrap();
+    }
+
+    #[component]
+    fn GestureHarness() -> impl IntoElement {
+        crate::init();
+        let taps = signal(0u32);
+        let double_taps = signal(0u32);
+        let drags_started = signal(0u32);
+        let drags_completed = signal(0u32);
+        let last_dir = signal(SharedString::from("none"));
+
+        view()
+            .size_full()
+            .p(px(16.0))
+            .flex_col()
+            .gap(px(12.0))
+            .child(text(move || {
+                format!(
+                    "tap={} dbl={} ds={} dc={} dir={}",
+                    taps.get(),
+                    double_taps.get(),
+                    drags_started.get(),
+                    drags_completed.get(),
+                    last_dir.get()
+                )
+            }))
+            .child(
+                gesture_listener()
+                    .drag_threshold(6.0)
+                    .double_tap_ms(400)
+                    .on_tap(move || taps.update(|n| *n += 1))
+                    .on_double_tap(move || double_taps.update(|n| *n += 1))
+                    .on_drag_started(move || drags_started.update(|n| *n += 1))
+                    .on_drag_delta(move |d: &GestureDragDelta| {
+                        last_dir.set(format!("{:?}", d.direction).into());
+                    })
+                    .on_drag_completed(move || drags_completed.update(|n| *n += 1))
+                    .child(
+                        view()
+                            .w(px(300.0))
+                            .h(px(200.0))
+                            .items_center()
+                            .justify_center()
+                            .child(text("GestureTarget")),
+                    ),
+            )
+    }
+
+    #[test]
+    fn gesture_listener_detects_tap_double_tap_and_drag() {
+        let mut app = start_harness::<GestureHarness>();
+
+        app.press("text:GestureTarget").unwrap();
+        app.wait_for("text:tap=1 dbl=0 ds=0 dc=0 dir=none").unwrap();
+
+        app.press("text:GestureTarget").unwrap();
+        app.wait_for("text:tap=1 dbl=1 ds=0 dc=0 dir=none").unwrap();
+
+        app.drag(
+            "text:GestureTarget",
+            point(px(80.0), px(0.0)),
+            DragOptions::default(),
+        )
+        .unwrap();
+        app.wait_for("text:tap=1 dbl=1 ds=1 dc=1 dir=Right")
+            .unwrap();
+    }
 }
