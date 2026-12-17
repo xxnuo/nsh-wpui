@@ -18,6 +18,7 @@ pub mod shells;
 pub mod soft_input;
 pub mod tiles_data;
 pub mod toolkit;
+pub mod toolkit_ext;
 pub mod wp_controls;
 
 use nsh_core::prelude::*;
@@ -50,4 +51,5 @@ pub(crate) fn register(registry: &mut Registry) {
     contract_pickers::register(registry);
     shell_hud::register(registry);
     toolkit::register(registry);
+    toolkit_ext::register(registry);
 }

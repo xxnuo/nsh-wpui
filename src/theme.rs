@@ -853,6 +853,40 @@ pub fn set_custom_accent(hex: &str) -> Result<(), ThemeError> {
     Ok(())
 }
 
+/// Converts HSV (`h_deg` in `0..360`, `s`/`v` in `0..=1`) into an [`AdaptiveColor`]
+/// swatch and uppercase `#RRGGBB` hex string for color pickers such as `ColorHexagonPicker`.
+pub fn swatch_from_hsv(h_deg: f32, s: f32, v: f32) -> (AdaptiveColor, SharedString) {
+    let h = h_deg.rem_euclid(360.0);
+    let c = v * s;
+    let x = c * (1.0 - (((h / 60.0) % 2.0) - 1.0).abs());
+    let m = v - c;
+    let (r1, g1, b1) = if h < 60.0 {
+        (c, x, 0.0)
+    } else if h < 120.0 {
+        (x, c, 0.0)
+    } else if h < 180.0 {
+        (0.0, c, x)
+    } else if h < 240.0 {
+        (0.0, x, c)
+    } else if h < 300.0 {
+        (x, 0.0, c)
+    } else {
+        (c, 0.0, x)
+    };
+    let r = (r1 + m).clamp(0.0, 1.0);
+    let g = (g1 + m).clamp(0.0, 1.0);
+    let b = (b1 + m).clamp(0.0, 1.0);
+    let hex: SharedString = format!(
+        "#{:02X}{:02X}{:02X}",
+        (r * 255.0).round() as u8,
+        (g * 255.0).round() as u8,
+        (b * 255.0).round() as u8
+    )
+    .into();
+    let hsla = nsh_core::color::Rgba { r, g, b, a: 1.0 }.to_hsla();
+    (AdaptiveColor::new(hsla, hsla), hex)
+}
+
 // ---------------------------------------------------------------------------
 // Subtree ThemeScope & Reactive Token Resolution
 // ---------------------------------------------------------------------------

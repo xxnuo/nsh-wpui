@@ -3,8 +3,9 @@
 
 use nsh_core::prelude::*;
 use nsh_wpui::{
-    self as wp, GridViewItem, GridViewSelectionMode, IconName, LongListMultiItem, SelectItem,
-    TimeSpanValue, TransferState, WpAccent, tokens,
+    self as wp, AppBarPromptAction, ChatBubbleDirection, GridViewItem, GridViewSelectionMode,
+    IconName, LongListMultiItem, MetroFlowItemData, SelectItem, TimeSpanValue, TransferState,
+    WpAccent, tokens,
 };
 
 /// Category 11: Complete Visual Studio WPToolkit, WinRT XAML, and Coding4Fun showcase.
@@ -32,6 +33,19 @@ pub fn cat_wp_toolkit_winrt() -> AnyElement {
     let input_prompt_result = signal(SharedString::from("none"));
     let about_open = signal(false);
     let duration_val = signal(TimeSpanValue::new(0, 15, 30));
+    let drum_val = signal(SharedString::from("07"));
+    let recur_days = signal(vec![
+        SharedString::from("Monday"),
+        SharedString::from("Wednesday"),
+        SharedString::from("Friday"),
+    ]);
+    let speech_val = signal(SharedString::from(""));
+    let chat_val = signal(SharedString::from(""));
+    let hex_color = signal(SharedString::from("#1BA1E2"));
+    let flow_idx = signal(0_u32);
+    let appbar_prompt_open = signal(false);
+    let appbar_prompt_last = signal(SharedString::from("none"));
+    let busy_overlay = signal(false);
 
     let multi_items = vec![
         LongListMultiItem::new("m1", "a", "Alex Morgan")
@@ -82,6 +96,36 @@ pub fn cat_wp_toolkit_winrt() -> AnyElement {
         SelectItem::new("Espoo", "Espoo (Nokia HQ)"),
         SelectItem::new("Tokyo", "Tokyo"),
         SelectItem::new("London", "London"),
+    ];
+
+    let drum_items = vec![
+        SelectItem::new("05", "05"),
+        SelectItem::new("06", "06"),
+        SelectItem::new("07", "07"),
+        SelectItem::new("08", "08"),
+        SelectItem::new("09", "09"),
+        SelectItem::new("10", "10"),
+    ];
+
+    let flow_items = vec![
+        MetroFlowItemData::new("Lumia 930")
+            .subtitle("WP8.1 Flagship")
+            .icon(IconName::Phone)
+            .accent(WpAccent::Cyan),
+        MetroFlowItemData::new("Zune HD")
+            .subtitle("Metro Origin")
+            .icon(IconName::Music)
+            .accent(WpAccent::Magenta),
+        MetroFlowItemData::new("HERE Maps")
+            .subtitle("Offline Vector")
+            .icon(IconName::Map)
+            .accent(WpAccent::Emerald),
+    ];
+
+    let prompt_actions = vec![
+        AppBarPromptAction::new("pin", "pin to start"),
+        AppBarPromptAction::new("share", "share via bluetooth"),
+        AppBarPromptAction::new("export", "export theme"),
     ];
 
     view()
@@ -438,6 +482,183 @@ pub fn cat_wp_toolkit_winrt() -> AnyElement {
                             )
                         })),
                 ),
+        )
+        .child(
+            wp::metro_section()
+                .title("LoopingSelector & RecurringDaysPicker (WPToolkit)")
+                .description(
+                    "Infinite vertical looping drum tile wheel and Alarms day-of-week recurrence summarizer.",
+                )
+                .child(
+                    view()
+                        .w_full()
+                        .flex_col()
+                        .gap(px(tokens::SPACE_3))
+                        .child(
+                            wp::wrap_panel()
+                                .child(
+                                    wp::looping_selector()
+                                        .items(drum_items)
+                                        .value(move || Some(drum_val.get()))
+                                        .item_size(76.0)
+                                        .on_change(move |v: &SharedString| {
+                                            drum_val.set(v.clone())
+                                        }),
+                                )
+                                .child(wp::caption(move || {
+                                    format!("LoopingSelector hour: {}:00", drum_val.get())
+                                })),
+                        )
+                        .child(
+                            wp::recurring_days_picker()
+                                .label("alarm repeats")
+                                .selected_days(move || Some(recur_days.get()))
+                                .on_change(move |days: &Vec<SharedString>| {
+                                    recur_days.set(days.clone())
+                                }),
+                        ),
+                ),
+        )
+        .child(
+            wp::metro_section()
+                .title("SpeechTextBox & ChatBubbleTextBox")
+                .description(
+                    "WP8 SpeechTextBox dictation bar and Coding4Fun ChatBubbleTextBox with speech tail.",
+                )
+                .child(
+                    view()
+                        .w_full()
+                        .flex_col()
+                        .gap(px(tokens::SPACE_3))
+                        .child(
+                            wp::speech_text_box()
+                                .label("voice search")
+                                .value(move || Some(speech_val.get()))
+                                .on_change(move |v: &SharedString| speech_val.set(v.clone())),
+                        )
+                        .child(
+                            wp::chat_bubble_text_box()
+                                .hint("write a WP8 message...")
+                                .bubble_direction(ChatBubbleDirection::LowerRight)
+                                .value(move || Some(chat_val.get()))
+                                .on_change(move |v: &SharedString| chat_val.set(v.clone())),
+                        ),
+                ),
+        )
+        .child(
+            wp::metro_section()
+                .title("ColorHexagonPicker & MetroFlow (Coding4Fun)")
+                .description(
+                    "127-cell Coding4Fun hexagonal color palette and 120pt expanding MetroFlow strip.",
+                )
+                .child(
+                    view()
+                        .w_full()
+                        .flex_col()
+                        .gap(px(tokens::SPACE_3))
+                        .child(wp::caption(move || {
+                            format!("Selected hex: {}", hex_color.get())
+                        }))
+                        .child(
+                            wp::color_hexagon_picker()
+                                .color_size(16.0)
+                                .value(move || Some(hex_color.get()))
+                                .on_change(move |hex: &SharedString| hex_color.set(hex.clone())),
+                        )
+                        .child(
+                            wp::metro_flow()
+                                .items(flow_items)
+                                .selected_index(move || Some(flow_idx.get()))
+                                .on_selection_change(move |idx: &u32| flow_idx.set(*idx)),
+                        )
+                        .child(wp::caption(move || {
+                            format!("MetroFlow active index: {}", flow_idx.get())
+                        })),
+                ),
+        )
+        .child(
+            wp::metro_section()
+                .title("AppBarPrompt, ProgressOverlay, TileNotification & Diagnostics")
+                .description(
+                    "Bottom command prompt, busy ProgressOverlay, TileNotification, RelativeTimeText, and MemoryCounter.",
+                )
+                .child(
+                    view()
+                        .w_full()
+                        .flex_col()
+                        .gap(px(tokens::SPACE_3))
+                        .child(
+                            wp::wrap_panel()
+                                .child(
+                                    wp::tile_notification()
+                                        .title("Store")
+                                        .icon(IconName::Store)
+                                        .count(7)
+                                        .message("7 app updates")
+                                        .accent(WpAccent::Emerald)
+                                        .on_press(|| {
+                                            wp::toast("TileNotification tapped");
+                                        }),
+                                )
+                                .child(
+                                    view()
+                                        .flex_col()
+                                        .gap(px(tokens::SPACE_2))
+                                        .child(wp::memory_counter().current_mb(44.2).peak_mb(61.8))
+                                        .child(
+                                            wp::wrap_panel()
+                                                .child(wp::relative_time_text().seconds_ago(1380))
+                                                .child(
+                                                    wp::relative_time_text()
+                                                        .seconds_ago(90_000)
+                                                        .accent(true),
+                                                ),
+                                        ),
+                                ),
+                        )
+                        .child(
+                            wp::wrap_panel()
+                                .child(wp::button("AppBarPrompt").on_press(move || {
+                                    appbar_prompt_open.set(true);
+                                }))
+                                .child(
+                                    wp::button(move || {
+                                        if busy_overlay.get() {
+                                            SharedString::from("hide ProgressOverlay")
+                                        } else {
+                                            SharedString::from("show ProgressOverlay")
+                                        }
+                                    })
+                                    .on_press(move || busy_overlay.update(|v| *v = !*v)),
+                                ),
+                        )
+                        .child(wp::caption(move || {
+                            format!("AppBarPrompt choice: {}", appbar_prompt_last.get())
+                        }))
+                        .child(
+                            view()
+                                .relative()
+                                .w_full()
+                                .h(px(96.0))
+                                .p(px(tokens::SPACE_3))
+                                .bg(move || tokens::surface())
+                                .border_1()
+                                .border_color(move || tokens::border())
+                                .child(wp::body("Protected content container for ProgressOverlay."))
+                                .child(
+                                    wp::progress_overlay()
+                                        .visible(move || busy_overlay.get())
+                                        .label("Syncing OneDrive..."),
+                                ),
+                        ),
+                ),
+        )
+        .child(
+            wp::app_bar_prompt()
+                .open(move || Some(appbar_prompt_open.get()))
+                .on_open_change(move |v: &bool| appbar_prompt_open.set(*v))
+                .actions(prompt_actions)
+                .on_select(move |id: &SharedString| appbar_prompt_last.set(id.clone())),
         )
         .child(
             wp::list_picker_flyout()

@@ -51,6 +51,10 @@ pub enum WpTransition {
     Swivel,
     /// Metro directional horizontal slide entrance.
     Slide,
+    /// WPToolkit `RollTransition` Z-axis planar spin entrance (`Roll.xaml`).
+    Roll,
+    /// WPToolkit `RotateTransition` `90deg` planar rotation entrance (`RotateIn90*.xaml`).
+    Rotate,
     /// Instant switch without animation.
     None,
 }
@@ -230,6 +234,8 @@ pub fn NavigationFrame(
                 },
                 40.0,
             )),
+            WpTransition::Roll => Some(crate::foundation::motion::roll_in()),
+            WpTransition::Rotate => Some(crate::foundation::motion::rotate_in(forward)),
             WpTransition::None => None,
         };
         if let Some(spec) = spec {
@@ -314,9 +320,11 @@ pub fn NavigationFrame(
             .style_with(move |s| match active_transition.get() {
                 WpTransition::Turnstile => s.origin_left(),
                 WpTransition::Swivel => s.origin_top(),
-                WpTransition::Continuum | WpTransition::Slide | WpTransition::None => {
-                    s.origin_center()
-                }
+                WpTransition::Continuum
+                | WpTransition::Slide
+                | WpTransition::Roll
+                | WpTransition::Rotate
+                | WpTransition::None => s.origin_center(),
             })
             .bind_motion(&frame_motion)
             .child(props.children),

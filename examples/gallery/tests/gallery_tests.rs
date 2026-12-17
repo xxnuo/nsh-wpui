@@ -219,4 +219,25 @@ fn gallery_wp_toolkit_and_winrt_controls() {
     app.press("role:button[AboutPrompt]").unwrap();
     app.wait_for("text:version 1.0 · WP8.1 + WPToolkit").unwrap();
     app.press("role:button[ok]").unwrap();
+
+    // Drag down to LoopingSelector, ColorHexagonPicker & MetroFlow
+    app.drag(
+        "text:Flyouts, TimeSpanPicker & Coding4Fun Prompts",
+        point(px(0.0), px(-620.0)),
+        DragOptions::default(),
+    )
+    .unwrap();
+    app.wait(Duration::from_millis(80)).unwrap();
+    app.wait_for("text:Mon, Wed, Fri").unwrap();
+
+    app.drag(
+        "text:LoopingSelector & RecurringDaysPicker (WPToolkit)",
+        point(px(0.0), px(-640.0)),
+        DragOptions::default(),
+    )
+    .unwrap();
+    app.wait(Duration::from_millis(80)).unwrap();
+    app.wait_for("text:MetroFlow active index: 0").unwrap();
+    app.press("role:button[Zune HD]").unwrap();
+    app.wait_for("text:MetroFlow active index: 1").unwrap();
 }

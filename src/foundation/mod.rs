@@ -33,8 +33,9 @@ pub use motion::{
     duration_slow, loops_paused, norm_from_point, play_motion, press_tilt, set_loops_paused,
     slide_in, slide_out, spin_loop, swivel_in, swivel_out, tile_tilt, timing_fast, timing_normal,
     transition_all, transition_colors, transition_transform, trigger_wp_layout_spring,
-    turnstile_back_in, turnstile_back_out, turnstile_forward_in, turnstile_forward_out,
-    turnstile_in, turnstile_out, wp_ease_in, wp_ease_out, wp_layout_spring, wp_perspective_stage,
+    roll_in, rotate_in, turnstile_back_in, turnstile_back_out, turnstile_forward_in,
+    turnstile_forward_out, turnstile_in, turnstile_out, wp_ease_in, wp_ease_out,
+    wp_layout_spring, wp_perspective_stage,
     wp_spring_gesture, wp_spring_snappy,
 };
 pub use shorthand::{ButtonVariant, ControlSize};

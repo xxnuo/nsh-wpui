@@ -468,6 +468,17 @@ fn every_control_family_from_controls_md_is_exported_in_tsx() {
         "InputPrompt",
         "AboutPrompt",
         "TimeSpanPicker",
+        "LoopingSelector",
+        "RecurringDaysPicker",
+        "SpeechTextBox",
+        "RelativeTimeText",
+        "ColorHexagonPicker",
+        "ChatBubbleTextBox",
+        "AppBarPrompt",
+        "ProgressOverlay",
+        "MetroFlow",
+        "TileNotification",
+        "MemoryCounter",
     ];
 
     for name in required_components {
@@ -689,4 +700,43 @@ fn icon_name_variants_cover_all_1260_windows_icons_svgs() {
             );
         }
     }
+}
+
+#[test]
+fn recurring_days_and_relative_time_match_wptoolkit_specs() {
+    assert_eq!(nsh_wpui::summarize_days_of_week(&[]), "only once");
+    assert_eq!(
+        nsh_wpui::summarize_days_of_week(&[
+            "Monday".into(),
+            "Tuesday".into(),
+            "Wednesday".into(),
+            "Thursday".into(),
+            "Friday".into(),
+        ]),
+        "weekdays"
+    );
+    assert_eq!(
+        nsh_wpui::summarize_days_of_week(&["Saturday".into(), "Sunday".into()]),
+        "weekends"
+    );
+    assert_eq!(
+        nsh_wpui::summarize_days_of_week(&[
+            "Sunday".into(),
+            "Monday".into(),
+            "Tuesday".into(),
+            "Wednesday".into(),
+            "Thursday".into(),
+            "Friday".into(),
+            "Saturday".into(),
+        ]),
+        "every day"
+    );
+    assert_eq!(
+        nsh_wpui::summarize_days_of_week(&["Friday".into(), "Monday".into(), "Wednesday".into()]),
+        "Mon, Wed, Fri"
+    );
+    assert_eq!(nsh_wpui::format_wp_relative_time(30), "just now");
+    assert_eq!(nsh_wpui::format_wp_relative_time(65), "about a minute ago");
+    assert_eq!(nsh_wpui::format_wp_relative_time(1380), "23 minutes ago");
+    assert_eq!(nsh_wpui::format_wp_relative_time(90_000), "yesterday");
 }

@@ -20,7 +20,7 @@ use crate::{
         icons::{IconName, icon},
         motion::{
             WpPresence, loops_paused, play_motion, press_tilt, transition_colors,
-            turnstile_forward_in, wp_perspective_stage,
+            turnstile_back_in, turnstile_forward_in, wp_perspective_stage,
         },
         typography,
     },
@@ -1315,14 +1315,19 @@ struct TurnstileFeatherContext {
     next_idx: Rc<Cell<u32>>,
     stagger_ms: Prop<u32>,
     trigger: Prop<u32>,
+    backward: Prop<bool>,
 }
 
 /// Props of [`TurnstileFeather`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct TurnstileFeatherProps {
-    /// Delay increment in milliseconds between successive feathered items (default `55`).
-    #[prop(default = 55)]
+    /// Delay increment in milliseconds between successive feathered items
+    /// (default `40`, matching Microsoft `TurnstileFeatherEffect.ForwardInFeatheringDelay`).
+    #[prop(default = 40)]
     pub stagger_ms: Prop<u32>,
+    /// Plays the `BackwardIn` feathering storyboard (`+50° -> 0°`, `350ms`) when `true` (default `false`).
+    #[prop(default)]
+    pub backward: Prop<bool>,
     /// Monotonic counter; incrementing replays the 3D feathering cascade.
     #[prop(default)]
     pub trigger: Prop<u32>,
@@ -1332,13 +1337,14 @@ pub struct TurnstileFeatherProps {
 
 /// Windows Phone Toolkit `TurnstileFeatherEffect` container: establishes a 3D
 /// left-hinge perspective stage and coordinates staggered turnstile feathering
-/// across [`TurnstileFeatherItem`] children.
+/// across [`TurnstileFeatherItem`] children calibrated to `TurnstileFeatherEffect.cs`.
 #[component]
 pub fn TurnstileFeather(props: TurnstileFeatherProps, _cx: Scope<NoEvent>) -> impl IntoElement {
     provide_context(TurnstileFeatherContext {
         next_idx: Rc::new(Cell::new(0)),
         stagger_ms: props.stagger_ms,
         trigger: props.trigger,
+        backward: props.backward,
     });
 
     wp_perspective_stage(
@@ -1381,12 +1387,18 @@ pub fn TurnstileFeatherItem(
     effect(move || {
         let _trig = ctx_eff.as_ref().map(|c| c.trigger.get());
         let idx = props.index.get().unwrap_or(auto_idx);
+        let is_back = ctx_eff.as_ref().is_some_and(|c| c.backward.get());
         let step = ctx_eff
             .as_ref()
             .map(|c| c.stagger_ms.get())
-            .unwrap_or(55);
+            .unwrap_or(if is_back { 50 } else { 40 });
         let delay = (idx.saturating_mul(step)).min(550) as f32;
-        let spec = turnstile_forward_in().timing(|t| t.delay(delay));
+        let base = if is_back {
+            turnstile_back_in()
+        } else {
+            turnstile_forward_in()
+        };
+        let spec = base.timing(|t| t.delay(delay));
         play_motion(&item_motion, spec);
     });
 

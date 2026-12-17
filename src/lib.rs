@@ -57,6 +57,7 @@ pub use ui::shells::*;
 pub use ui::soft_input::*;
 pub use ui::tiles_data::*;
 pub use ui::toolkit::*;
+pub use ui::toolkit_ext::*;
 pub use ui::wp_controls::*;
 #[cfg(feature = "chart")]
 pub use ui::charts::*;

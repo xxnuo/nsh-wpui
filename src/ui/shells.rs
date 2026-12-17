@@ -1413,6 +1413,9 @@ pub struct PivotProps {
     /// Preserves original casing on Pivot headers (defaults to authentic WP lowercase).
     #[prop(default)]
     pub preserve_case: Prop<bool>,
+    /// Locks horizontal swipe and header switching (`LockablePivot` / `Pivot.IsLocked`) while active (default `false`).
+    #[prop(default)]
+    pub is_locked: Prop<bool>,
     /// [`PivotItem`] panels.
     pub children: Prop<Children>,
 }
@@ -1594,7 +1597,9 @@ pub fn Pivot(props: PivotProps, cx: Scope<PivotEvent>) -> impl IntoElement {
                         let is_selected = computed(move || active.get().as_ref() == Some(&val_sel));
                         let disabled_prop = e.disabled;
                         let header_prop = e.header;
-                        let is_disabled = move || disabled_prop.get();
+                        let is_disabled = move || {
+                            disabled_prop.get() || (props.is_locked.get() && !is_selected.get())
+                        };
                         let sel_fn = select.clone();
                         transition_colors(
                             view()
@@ -1698,6 +1703,10 @@ pub fn Pivot(props: PivotProps, cx: Scope<PivotEvent>) -> impl IntoElement {
                 .pb(px(tokens::SPACE_4))
                 .bind_translate_x(&drag_x)
                 .on_touch(move |ev: &TouchEvent| {
+                    if props.is_locked.get_untracked() {
+                        touch_swipe.set(None);
+                        return;
+                    }
                     let Some(pt) = ev.points.first() else {
                         return;
                     };
@@ -1832,6 +1841,21 @@ pub fn PivotItem(props: PivotItemProps, _cx: Scope<NoEvent>) -> impl IntoElement
         .accessibility_elements_hidden(move || !is_active.get())
         .style_when(move || !is_active.get(), |s| s.hidden())
         .child(props.children)
+}
+
+/// Rust alias for [`Pivot`] matching `Microsoft.Phone.Controls.LockablePivot`
+/// (use `.is_locked(true)` to lock horizontal swiping during multi-select or drag-reorder).
+pub type LockablePivot = Pivot;
+/// Rust alias for [`PivotProps`].
+pub type LockablePivotProps = PivotProps;
+/// Rust alias for [`PivotEvent`].
+pub type LockablePivotEvent = PivotEvent;
+/// Rust alias for [`PivotElement`].
+pub type LockablePivotElement = PivotElement;
+
+/// Creates a [`LockablePivot`] element (alias for [`pivot`]).
+pub fn lockable_pivot() -> LockablePivotElement {
+    pivot()
 }
 
 // ============================================================================

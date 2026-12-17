@@ -183,25 +183,22 @@ pub fn tile_tilt(
     })
 }
 
-/// WP `Turnstile` page entrance (`RotateY` `-22° -> 0°`, `TranslateX` `24 -> 0`, `Opacity` `0 -> 1`).
+/// WP `Turnstile` page entrance calibrated to Microsoft `TurnstileForwardIn.xaml`
+/// (`RotateY` `-80° -> 0°`, `350ms` [`wp_ease_out`], `Opacity` `0 -> 1`).
 pub fn turnstile_in() -> MotionSpec {
-    MotionSpec::new(KeyframeTiming::new(tokens::DURATION_SLOW).easing(wp_ease_out()))
-        .values(MotionChannel::Opacity, [0.0, 1.0])
-        .values(MotionChannel::RotateY, [-22.0, 0.0])
-        .values(MotionChannel::TranslateX, [24.0, 0.0])
+    turnstile_forward_in()
 }
 
-/// WP `Turnstile` page exit (`RotateY` `0° -> 22°`, `TranslateX` `0 -> -24`, `Opacity` `1 -> 0`).
+/// WP `Turnstile` page exit calibrated to Microsoft `TurnstileForwardOut.xaml`
+/// (`RotateY` `0° -> 50°`, `250ms` [`wp_ease_in`], `Opacity` `1 -> 0`).
 pub fn turnstile_out() -> MotionSpec {
-    MotionSpec::new(KeyframeTiming::new(tokens::DURATION_NORMAL).easing(wp_ease_in()))
-        .values(MotionChannel::Opacity, [1.0, 0.0])
-        .values(MotionChannel::RotateY, [0.0, 22.0])
-        .values(MotionChannel::TranslateX, [0.0, -24.0])
+    turnstile_forward_out()
 }
 
-/// WP `Swivel` X-axis dialog/MessageBox entrance (`RotateX` `-45° -> 0°`, `Opacity` `0 -> 1`).
+/// WP `Swivel` X-axis dialog/MessageBox entrance calibrated to Microsoft
+/// `SwivelForwardIn.xaml` (`RotateX` `-45° -> 0°`, `350ms` [`wp_ease_out`]).
 pub fn swivel_in() -> MotionSpec {
-    MotionSpec::new(KeyframeTiming::new(tokens::DURATION_NORMAL).easing(wp_ease_out()))
+    MotionSpec::new(KeyframeTiming::new(350.0).easing(wp_ease_out()))
         .values(MotionChannel::Opacity, [0.0, 1.0])
         .values(MotionChannel::RotateX, [-45.0, 0.0])
 }
@@ -539,40 +536,52 @@ pub fn wp_perspective_stage<E: Styled>(el: E) -> E {
     el.perspective(px(1000.0))
 }
 
-/// Forward `Turnstile` entrance (`Opacity` `0 -> 1`, `RotateY` `-28° -> 0°`,
-/// `TranslateX` `24 -> 0`, `320ms` [`wp_ease_out`]).
+/// Forward `Turnstile` entrance calibrated to Microsoft `TurnstileForwardIn.xaml`
+/// & `TurnstileFeatherEffect.cs` (`Opacity` `0 -> 1`, `RotateY` `-80° -> 0°`, `350ms` [`wp_ease_out`]).
 pub fn turnstile_forward_in() -> MotionSpec {
-    MotionSpec::new(KeyframeTiming::new(320.0).easing(wp_ease_out()))
+    MotionSpec::new(KeyframeTiming::new(350.0).easing(wp_ease_out()))
         .values(MotionChannel::Opacity, [0.0, 1.0])
-        .values(MotionChannel::RotateY, [-28.0, 0.0])
-        .values(MotionChannel::TranslateX, [24.0, 0.0])
+        .values(MotionChannel::RotateY, [-80.0, 0.0])
 }
 
-/// Forward `Turnstile` exit (`Opacity` `1 -> 0`, `RotateY` `0° -> 24°`,
-/// `TranslateX` `0 -> -24`, `180ms` [`wp_ease_in`]).
+/// Forward `Turnstile` exit calibrated to Microsoft `TurnstileForwardOut.xaml`
+/// & `TurnstileFeatherEffect.cs` (`Opacity` `1 -> 0`, `RotateY` `0° -> 50°`, `250ms` [`wp_ease_in`]).
 pub fn turnstile_forward_out() -> MotionSpec {
-    MotionSpec::new(KeyframeTiming::new(180.0).easing(wp_ease_in()))
+    MotionSpec::new(KeyframeTiming::new(250.0).easing(wp_ease_in()))
         .values(MotionChannel::Opacity, [1.0, 0.0])
-        .values(MotionChannel::RotateY, [0.0, 24.0])
-        .values(MotionChannel::TranslateX, [0.0, -24.0])
+        .values(MotionChannel::RotateY, [0.0, 50.0])
 }
 
-/// Back `Turnstile` entrance (`Opacity` `0 -> 1`, `RotateY` `24° -> 0°`,
-/// `TranslateX` `-24 -> 0`, `280ms` [`wp_ease_out`]).
+/// Back `Turnstile` entrance calibrated to Microsoft `TurnstileBackwardIn.xaml`
+/// & `TurnstileFeatherEffect.cs` (`Opacity` `0 -> 1`, `RotateY` `50° -> 0°`, `350ms` [`wp_ease_out`]).
 pub fn turnstile_back_in() -> MotionSpec {
-    MotionSpec::new(KeyframeTiming::new(280.0).easing(wp_ease_out()))
+    MotionSpec::new(KeyframeTiming::new(350.0).easing(wp_ease_out()))
         .values(MotionChannel::Opacity, [0.0, 1.0])
-        .values(MotionChannel::RotateY, [24.0, 0.0])
-        .values(MotionChannel::TranslateX, [-24.0, 0.0])
+        .values(MotionChannel::RotateY, [50.0, 0.0])
 }
 
-/// Back `Turnstile` exit (`Opacity` `1 -> 0`, `RotateY` `0° -> -28°`,
-/// `TranslateX` `0 -> 24`, `180ms` [`wp_ease_in`]).
+/// Back `Turnstile` exit calibrated to Microsoft `TurnstileBackwardOut.xaml`
+/// & `TurnstileFeatherEffect.cs` (`Opacity` `1 -> 0`, `RotateY` `0° -> -80°`, `250ms` [`wp_ease_in`]).
 pub fn turnstile_back_out() -> MotionSpec {
-    MotionSpec::new(KeyframeTiming::new(180.0).easing(wp_ease_in()))
+    MotionSpec::new(KeyframeTiming::new(250.0).easing(wp_ease_in()))
         .values(MotionChannel::Opacity, [1.0, 0.0])
-        .values(MotionChannel::RotateY, [0.0, -28.0])
-        .values(MotionChannel::TranslateX, [0.0, 24.0])
+        .values(MotionChannel::RotateY, [0.0, -80.0])
+}
+
+/// WPToolkit `RollTransition` Z-axis planar spin entrance (`Roll.xaml`, `-90° -> 0°`, `350ms`).
+pub fn roll_in() -> MotionSpec {
+    MotionSpec::new(KeyframeTiming::new(350.0).easing(wp_ease_out()))
+        .values(MotionChannel::Opacity, [0.0, 1.0])
+        .values(MotionChannel::Rotate, [-90.0, 0.0])
+}
+
+/// WPToolkit `RotateTransition` `90°` planar rotation entrance
+/// (`RotateIn90Clockwise.xaml` / `RotateIn90CounterClockwise.xaml`, `350ms`).
+pub fn rotate_in(clockwise: bool) -> MotionSpec {
+    let from = if clockwise { -90.0 } else { 90.0 };
+    MotionSpec::new(KeyframeTiming::new(350.0).easing(wp_ease_out()))
+        .values(MotionChannel::Opacity, [0.0, 1.0])
+        .values(MotionChannel::Rotate, [from, 0.0])
 }
 
 // ---- Tile Pointer Geometry -------------------------------------------------
@@ -688,10 +697,10 @@ mod tests {
         let b_in = turnstile_back_in();
         let b_out = turnstile_back_out();
 
-        assert_eq!(f_in.timing.duration_ms, 320.0);
-        assert_eq!(f_out.timing.duration_ms, 180.0);
-        assert_eq!(b_in.timing.duration_ms, 280.0);
-        assert_eq!(b_out.timing.duration_ms, 180.0);
+        assert_eq!(f_in.timing.duration_ms, 350.0);
+        assert_eq!(f_out.timing.duration_ms, 250.0);
+        assert_eq!(b_in.timing.duration_ms, 350.0);
+        assert_eq!(b_out.timing.duration_ms, 250.0);
 
         // Ensure perspective stage compiles and applies cleanly to elements.
         let _staged = wp_perspective_stage(view());
