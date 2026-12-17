@@ -184,12 +184,17 @@ mod components {
             .child(props.children)
     }
 
+    const PERF_BAR_H: f32 = 4.0;
+    const PERF_DOT_SIZE: f32 = 4.0;
+
     /// Props of [`PerformanceProgressBar`].
     #[derive(Debug, Clone, PartialEq, Props)]
     pub struct PerformanceProgressBarProps {
         /// Whether the indeterminate 5-dot animation is running (`true` by default).
         #[prop(default = true)]
         pub active: Prop<bool>,
+        /// Optional alias for `active` (`Some(false)` cleanly collapses the bar to idle `0px` height).
+        pub loading: Prop<Option<bool>>,
         /// Visual state (`normal`, `paused`, `error`).
         #[prop(default)]
         pub state: Prop<ProgressState>,
@@ -198,8 +203,10 @@ mod components {
         pub accessibility_label: Prop<Option<SharedString>>,
     }
 
-    /// Authentic Windows Phone 5-dot `PerformanceProgressBar` horizontal wait
-    /// indicator honoring [`loops_paused()`] and `reduce_motion()`.
+    /// Authentic Windows Phone 5-dot `PerformanceProgressBar` (`4px` height,
+    /// five `4x4` accent squares following WPToolkit `4.4s` / `200ms`-staggered
+    /// glide keyframes) honoring [`loops_paused()`], `reduce_motion()`, and
+    /// clean `0px` collapse when `loading` / `active` is `false`.
     #[component]
     pub fn PerformanceProgressBar(
         props: PerformanceProgressBarProps,
@@ -207,11 +214,14 @@ mod components {
     ) -> impl IntoElement {
         let t = crate::theme::scoped_theme();
         let active = props.active;
+        let loading = props.loading;
         let state = props.state;
         let width = signal(0.0_f32);
 
+        let is_loading = computed(move || loading.get().unwrap_or_else(|| active.get()));
+
         let running = computed(move || {
-            active.get()
+            is_loading.get()
                 && state.get() == ProgressState::Normal
                 && !loops_paused()
                 && !reduce_motion()
@@ -219,18 +229,22 @@ mod components {
         });
 
         let dots: [(AnimatedValue, AnimatedValue); 5] =
-            std::array::from_fn(|_| (animated_value(-8.0), animated_value(1.0)));
+            std::array::from_fn(|_| (animated_value(-PERF_DOT_SIZE), animated_value(0.0)));
 
         effect(move || {
             let w = width.get();
+            let shown = is_loading.get();
             if !running.get() {
                 for (i, (x, op)) in dots.iter().enumerate() {
                     x.stop();
                     op.stop();
-                    if w > 0.0 {
-                        let center = w * 0.5 + (i as f32 - 2.0) * 12.0 - 2.0;
+                    if shown && w > 0.0 {
+                        let center = w * 0.5 + (i as f32 - 2.0) * 12.0 - PERF_DOT_SIZE * 0.5;
                         x.set(center);
-                        op.set(if active.get() { 1.0 } else { 0.0 });
+                        op.set(1.0);
+                    } else {
+                        x.set(-PERF_DOT_SIZE);
+                        op.set(0.0);
                     }
                 }
                 return;
@@ -239,24 +253,25 @@ mod components {
                 .iter()
                 .enumerate()
                 .flat_map(|(i, (x, op))| {
-                    let delay = i as f32 * 180.0;
-                    let timing = KeyframeTiming::new(2800.0).delay(delay).infinite();
+                    let delay = i as f32 * 200.0;
+                    let timing = KeyframeTiming::new(4400.0).delay(delay).infinite();
                     let x_anim = Animation::keyframes(
                         x,
                         [
-                            Keyframe::at(0.0, -8.0).ease(wp_ease_out()),
-                            Keyframe::at(0.32, w * 0.42).ease(Easing::Linear),
-                            Keyframe::at(0.66, w * 0.58).ease(wp_ease_in()),
-                            Keyframe::at(1.0, w + 8.0),
+                            Keyframe::at(0.0, -PERF_DOT_SIZE).ease(wp_ease_out()),
+                            Keyframe::at(0.114, w * 0.331).ease(Easing::Linear),
+                            Keyframe::at(0.455, w * 0.661).ease(wp_ease_in()),
+                            Keyframe::at(0.568, w + PERF_DOT_SIZE),
+                            Keyframe::at(1.0, w + PERF_DOT_SIZE),
                         ],
                         timing.clone(),
                     );
                     let op_anim = Animation::keyframes(
                         op,
                         [
-                            Keyframe::at(0.0, 0.0),
-                            Keyframe::at(0.10, 1.0),
-                            Keyframe::at(0.90, 1.0),
+                            Keyframe::at(0.0, 1.0),
+                            Keyframe::at(0.56, 1.0),
+                            Keyframe::at(0.57, 0.0),
                             Keyframe::at(1.0, 0.0),
                         ],
                         timing,
@@ -277,12 +292,19 @@ mod components {
                     .unwrap_or_else(|| SharedString::from("Loading"))
             })
             .accessibility_state(move || AccessibilityState {
-                busy: active.get(),
+                busy: is_loading.get(),
                 ..AccessibilityState::default()
             })
             .relative()
             .w_full()
-            .h(px(6.0))
+            .h(move || {
+                if is_loading.get() {
+                    px(PERF_BAR_H)
+                } else {
+                    px(0.0)
+                }
+            })
+            .opacity(move || if is_loading.get() { 1.0_f32 } else { 0.0_f32 })
             .overflow_hidden()
             .on_layout(move |b: &Bounds<Points>| {
                 let w = b.size.width.0;
@@ -293,9 +315,9 @@ mod components {
             .children(dots.into_iter().map(move |(x, op)| {
                 view()
                     .absolute()
-                    .top(px(1.0))
+                    .top(px(0.0))
                     .left(px(0.0))
-                    .size(px(tokens::SPACE_1))
+                    .size(px(PERF_DOT_SIZE))
                     .rounded(px(tokens::RADIUS))
                     .bg(move || state.get().color(t))
                     .bind_translate_x(&x)
@@ -946,4 +968,89 @@ pub(crate) fn register(registry: &mut Registry) {
         .register::<AlertDescription>()
         .register::<AlertAction>()
         .register::<ErrorBar>();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use nsh_core::Size as Viewport;
+    use nsh_engine::EngineConfig;
+    use nsh_testing::Headless;
+
+    #[component]
+    fn PerfBarHarness() -> impl IntoElement {
+        crate::init();
+        let is_loading = signal(true);
+        view()
+            .w_full()
+            .h_full()
+            .p(px(tokens::SPACE_4))
+            .flex_col()
+            .gap(px(tokens::SPACE_2))
+            .child(text(move || format!("loading={}", is_loading.get())))
+            .child(
+                performance_progress_bar()
+                    .test_id("perf-bar")
+                    .loading(move || Some(is_loading.get()))
+                    .accessibility_label("SyncBar"),
+            )
+            .child(
+                view()
+                    .role(AccessibilityRole::Button)
+                    .label("StopLoading")
+                    .min_h(px(36.0))
+                    .on_press(move || is_loading.set(false))
+                    .child(text("StopLoading")),
+            )
+    }
+
+    #[test]
+    fn performance_progress_bar_is_4px_with_five_4x4_dots_and_collapses_when_idle() {
+        let mut config = EngineConfig {
+            viewport: Viewport::new(px(412.0), px(800.0)),
+            clock: nsh_engine::Clock::manual(std::time::SystemTime::now()),
+            ..EngineConfig::new(nsh_testing::windowed_root::<PerfBarHarness>())
+        };
+        config.environment.os = nsh_core::platform::Os::Linux;
+        let mut app = Headless::start(config).unwrap();
+        app.first_render().unwrap();
+
+        let bar_layout = app.screen().layout("id:perf-bar").unwrap().unwrap();
+        assert!(
+            (bar_layout.bounds.size.height.0 - 4.0).abs() < 0.5,
+            "PerformanceProgressBar active height should be 4px, got {}",
+            bar_layout.bounds.size.height.0
+        );
+
+        let nodes = app.screen().layout_nodes();
+        let bar_node = nodes
+            .iter()
+            .find(|n| {
+                (n.bounds.origin.x.0 - bar_layout.bounds.origin.x.0).abs() < 0.5
+                    && (n.bounds.origin.y.0 - bar_layout.bounds.origin.y.0).abs() < 0.5
+                    && (n.bounds.size.width.0 - bar_layout.bounds.size.width.0).abs() < 0.5
+                    && (n.bounds.size.height.0 - 4.0).abs() < 0.5
+            })
+            .expect("PerformanceProgressBar layout node missing");
+        let dots_count = nodes
+            .iter()
+            .filter(|n| {
+                n.parent == bar_node.id
+                    && (n.bounds.size.width.0 - 4.0).abs() < 0.5
+                    && (n.bounds.size.height.0 - 4.0).abs() < 0.5
+            })
+            .count();
+        assert_eq!(dots_count, 5, "expected 5 4x4 dots inside PerformanceProgressBar");
+
+        // Collapse when loading becomes false
+        app.press("role:button[StopLoading]").unwrap();
+        app.wait_for("text:loading=false").unwrap();
+        let collapsed = app.screen().layout("id:perf-bar").unwrap();
+        assert!(
+            collapsed
+                .as_ref()
+                .is_none_or(|l| l.bounds.size.height.0.abs() < 0.5),
+            "PerformanceProgressBar should collapse to 0px/hidden when loading=false, got {collapsed:?}"
+        );
+    }
 }

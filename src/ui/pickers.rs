@@ -32,6 +32,7 @@ pub use nsh_base::{
 };
 
 const WEEKDAYS_WP: [&str; 7] = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
+const LIST_PICKER_BORDER: f32 = 2.5;
 const MONTHS_FULL: [&str; 12] = [
     "January",
     "February",
@@ -167,7 +168,13 @@ pub struct SelectProps {
     /// Presentation mode (`auto`, `inline`, `full-screen`).
     #[prop(default)]
     pub mode: Prop<SelectMode>,
-    /// Optional header label shown above the trigger and in full-screen picker mode.
+    /// Maximum item count that expands inline in `Auto` mode before switching to full-screen `ListPickerPage` (WPToolkit `ItemCountThreshold`, default `5`).
+    pub expansion_threshold: Prop<Option<usize>>,
+    /// Optional WPToolkit `Header` label rendered in `PhoneTextSubtleStyle` above the trigger (takes precedence over `label` when set).
+    pub header: Prop<Option<SharedString>>,
+    /// Optional uppercase header shown on the full-screen `ListPickerPage` overlay (WPToolkit `FullModeHeader`).
+    pub full_mode_header: Prop<Option<SharedString>>,
+    /// Optional header label shown above the trigger and in full-screen picker mode when `header` is omitted.
     pub label: Prop<Option<SharedString>>,
     /// Placeholder text shown when nothing is selected.
     pub placeholder: Prop<Option<SharedString>>,
@@ -245,10 +252,21 @@ pub fn Select(props: SelectProps, cx: Scope<SelectEvent>) -> impl IntoElement {
         })
     });
 
-    let use_fullscreen = move || match props.mode.get() {
-        SelectMode::Inline => false,
-        SelectMode::FullScreen => true,
-        SelectMode::Auto => props.items.with(|v| v.len() > 5),
+    let effective_header = move || {
+        props
+            .header
+            .get()
+            .filter(|s| !s.is_empty())
+            .or_else(|| props.label.get().filter(|s| !s.is_empty()))
+    };
+
+    let use_fullscreen = move || {
+        let threshold = props.expansion_threshold.get().unwrap_or(5);
+        match props.mode.get() {
+            SelectMode::Inline => false,
+            SelectMode::FullScreen => true,
+            SelectMode::Auto => props.items.with(|v| v.len() > threshold),
+        }
     };
 
     let a11y_label = spoken_label(props.accessibility_label);
@@ -266,19 +284,19 @@ pub fn Select(props: SelectProps, cx: Scope<SelectEvent>) -> impl IntoElement {
                 .h(move || px(picker_height(size.get())))
                 .px(px(tokens::SPACE_3))
                 .rounded(px(tokens::RADIUS))
-                .border(px(tokens::BORDER))
+                .border(px(LIST_PICKER_BORDER))
                 .border_l(move || {
                     if invalid.get() {
                         px(tokens::ACCENT_BAR)
                     } else {
-                        px(tokens::BORDER)
+                        px(LIST_PICKER_BORDER)
                     }
                 })
                 .border_color(move || {
                     if invalid.get() {
                         t.danger()
                     } else if disabled.get() {
-                        t.border()
+                        t.disabled()
                     } else if is_open() {
                         t.accent()
                     } else {
@@ -349,7 +367,7 @@ pub fn Select(props: SelectProps, cx: Scope<SelectEvent>) -> impl IntoElement {
             .placeholder(props.placeholder)
             .searchable(props.searchable)
             .disabled(move || disabled.get())
-            .accessibility_label(move || a11y_label().or_else(|| props.label.get()))
+            .accessibility_label(move || a11y_label().or_else(effective_header))
             .accessibility_described_by(move || field_cx.and_then(|f| f.described_by.get()))
             .cover(Some(false))
             .offset(px(tokens::SPACE_1))
@@ -379,8 +397,8 @@ pub fn Select(props: SelectProps, cx: Scope<SelectEvent>) -> impl IntoElement {
             Style::from(
                 StyleRefinement::default()
                     .rounded(px(tokens::RADIUS))
-                    .border(px(tokens::BORDER))
-                    .border_color(t.control_border())
+                    .border(px(LIST_PICKER_BORDER))
+                    .border_color(t.accent())
                     .bg(t.chrome())
                     .text_color(t.foreground()),
             )
@@ -445,7 +463,7 @@ pub fn Select(props: SelectProps, cx: Scope<SelectEvent>) -> impl IntoElement {
                 build_trigger()
                     .role(AccessibilityRole::Combobox)
                     .disabled(move || disabled.get())
-                    .optional_label(move || a11y_label().or_else(|| props.label.get()))
+                    .optional_label(move || a11y_label().or_else(effective_header))
                     .on_press(move || {
                         if !untracked(|| disabled.get()) {
                             search_query.set(SharedString::default());
@@ -464,7 +482,7 @@ pub fn Select(props: SelectProps, cx: Scope<SelectEvent>) -> impl IntoElement {
                             .w_full()
                             .h_full()
                             .flex_col()
-                            .bg(move || t.background())
+                            .bg(move || t.chrome())
                             .child(
                                 view()
                                     .flex_1()
@@ -474,16 +492,20 @@ pub fn Select(props: SelectProps, cx: Scope<SelectEvent>) -> impl IntoElement {
                                     .child(
                                         text(move || {
                                             props
-                                                .label
+                                                .full_mode_header
                                                 .get()
+                                                .filter(|s| !s.is_empty())
+                                                .or_else(effective_header)
                                                 .or_else(|| a11y_label())
-                                                .unwrap_or_else(|| SharedString::from("CHOOSE AN ITEM"))
+                                                .unwrap_or_else(|| {
+                                                    SharedString::from("CHOOSE AN ITEM")
+                                                })
                                         })
                                         .uppercase()
                                         .font_family(tokens::font_body())
                                         .font_weight(FontWeight::SEMIBOLD)
-                                        .text_size(px(tokens::TYPE_KICKER))
-                                        .text_color(move || t.subtle()),
+                                        .text_size(px(tokens::TYPE_BODY))
+                                        .text_color(move || t.foreground()),
                                     )
                                     .child(when(props.searchable, move || {
                                         input()
@@ -594,10 +616,9 @@ pub fn Select(props: SelectProps, cx: Scope<SelectEvent>) -> impl IntoElement {
         .w_full()
         .flex_col()
         .gap(px(tokens::SPACE_1))
-        .child(when(
-            move || props.label.with(Option::is_some),
-            move || {
-                text(move || props.label.get().unwrap_or_default())
+        .child(dynamic(move || {
+            effective_header().map(|hdr| {
+                text(hdr)
                     .font_family(tokens::font_body())
                     .text_size(px(tokens::TYPE_BODY))
                     .text_color(move || {
@@ -609,8 +630,9 @@ pub fn Select(props: SelectProps, cx: Scope<SelectEvent>) -> impl IntoElement {
                             t.subtle()
                         }
                     })
-            },
-        ))
+                    .into_element()
+            })
+        }))
         .child(dynamic(move || {
             if use_fullscreen() {
                 fullscreen_view()
@@ -1035,7 +1057,9 @@ pub struct DatePickerProps {
     /// Initial open state when uncontrolled.
     #[prop(default)]
     pub default_open: Prop<bool>,
-    /// Optional header label shown above trigger and in the picker overlay.
+    /// Optional WPToolkit `Header` label displayed above the trigger in `PhoneTextSubtleStyle` (takes precedence over `label` when set).
+    pub header: Prop<Option<SharedString>>,
+    /// Optional header label shown above trigger and in the picker overlay when `header` is omitted.
     pub label: Prop<Option<SharedString>>,
     /// Placeholder text shown when no date is selected.
     pub placeholder: Prop<Option<SharedString>>,
@@ -1065,11 +1089,14 @@ pub enum DatePickerEvent {
     OpenChange(bool),
 }
 
-/// Renders one looping Metro wheel column (prev item, active accent center, next item).
+/// Renders one looping Metro drum column matching WPToolkit `LoopingSelector` /
+/// `DatePickerPage.xaml` & `TimePickerPage.xaml` (prev item, accent center tile
+/// with large Semibold value + subtle sub-label, next item).
 fn metro_loop_column(
     t: crate::theme::WpThemeHandle,
     prev_label: impl Fn() -> SharedString + Copy + 'static,
     curr_label: impl Fn() -> SharedString + Copy + 'static,
+    curr_sub: impl Fn() -> SharedString + Copy + 'static,
     next_label: impl Fn() -> SharedString + Copy + 'static,
     on_prev: impl Fn() + Copy + 'static,
     on_next: impl Fn() + Copy + 'static,
@@ -1101,11 +1128,11 @@ fn metro_loop_column(
             view()
                 .role(AccessibilityRole::Button)
                 .focusable(false)
-                .h(px(44.0))
+                .h(px(52.0))
                 .items_center()
                 .justify_center()
-                .border(px(tokens::HAIRLINE))
-                .border_color(move || t.border())
+                .border(px(tokens::ACCENT_BAR))
+                .border_color(move || t.subtle().opacity(0.45))
                 .cursor(Cursor::Pointer)
                 .on_press(on_prev)
                 .child(
@@ -1119,30 +1146,45 @@ fn metro_loop_column(
         )
         .child(
             view()
-                .h(px(64.0))
-                .items_center()
-                .justify_center()
-                .border(px(tokens::BORDER))
+                .h(px(84.0))
+                .px(px(tokens::SPACE_2))
+                .flex_col()
+                .items_start()
+                .justify_end()
+                .pb(px(tokens::SPACE_2))
+                .border(px(tokens::ACCENT_BAR))
                 .border_color(move || t.accent())
                 .bg(move || t.accent())
                 .child(
                     text(curr_label)
                         .tabular_nums()
-                        .font_family(tokens::font_display())
-                        .font_weight(FontWeight::LIGHT)
-                        .text_size(px(tokens::TYPE_TITLE))
+                        .font_family(tokens::font_body())
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_size(px(32.0))
+                        .line_height(px(36.0))
                         .text_color(move || t.on_accent()),
-                ),
+                )
+                .child(dynamic(move || {
+                    let sub = curr_sub();
+                    (!sub.is_empty()).then(|| {
+                        text(sub)
+                            .font_family(tokens::font_body())
+                            .text_size(px(tokens::TYPE_CAPTION))
+                            .line_height(px(16.0))
+                            .text_color(move || t.on_accent().opacity(0.85))
+                            .into_element()
+                    })
+                })),
         )
         .child(
             view()
                 .role(AccessibilityRole::Button)
                 .focusable(false)
-                .h(px(44.0))
+                .h(px(52.0))
                 .items_center()
                 .justify_center()
-                .border(px(tokens::HAIRLINE))
-                .border_color(move || t.border())
+                .border(px(tokens::ACCENT_BAR))
+                .border_color(move || t.subtle().opacity(0.45))
                 .cursor(Cursor::Pointer)
                 .on_press(on_next)
                 .child(
@@ -1317,15 +1359,21 @@ pub fn DatePicker(props: DatePickerProps, cx: Scope<DatePickerEvent>) -> impl In
     };
 
     let size = props.size;
+    let effective_header = move || {
+        props
+            .header
+            .get()
+            .filter(|s| !s.is_empty())
+            .or_else(|| props.label.get().filter(|s| !s.is_empty()))
+    };
 
     view()
         .w_full()
         .flex_col()
         .gap(px(tokens::SPACE_1))
-        .child(when(
-            move || props.label.with(Option::is_some),
-            move || {
-                text(move || props.label.get().unwrap_or_default())
+        .child(dynamic(move || {
+            effective_header().map(|hdr| {
+                text(hdr)
                     .font_family(tokens::font_body())
                     .text_size(px(tokens::TYPE_BODY))
                     .text_color(move || {
@@ -1337,14 +1385,15 @@ pub fn DatePicker(props: DatePickerProps, cx: Scope<DatePickerEvent>) -> impl In
                             t.subtle()
                         }
                     })
-            },
-        ))
+                    .into_element()
+            })
+        }))
         .child(
             motion::transition_colors(
                 view()
                     .role(AccessibilityRole::Button)
                     .disabled(move || disabled.get())
-                    .optional_label(move || a11y_label().or_else(|| props.label.get()))
+                    .optional_label(move || a11y_label().or_else(effective_header))
                     .accessibility_described_by_target(move || field_cx.and_then(|f| f.described_by.get()))
                     .flex_row()
                     .items_center()
@@ -1354,12 +1403,12 @@ pub fn DatePicker(props: DatePickerProps, cx: Scope<DatePickerEvent>) -> impl In
                     .h(move || px(picker_height(size.get())))
                     .px(px(tokens::SPACE_3))
                     .rounded(px(tokens::RADIUS))
-                    .border(px(tokens::BORDER))
+                    .border(px(LIST_PICKER_BORDER))
                     .border_l(move || {
                         if invalid.get() {
                             px(tokens::ACCENT_BAR)
                         } else {
-                            px(tokens::BORDER)
+                            px(LIST_PICKER_BORDER)
                         }
                     })
                     .border_color(move || {
@@ -1433,7 +1482,7 @@ pub fn DatePicker(props: DatePickerProps, cx: Scope<DatePickerEvent>) -> impl In
                         .w_full()
                         .h_full()
                         .flex_col()
-                        .bg(move || t.background())
+                        .bg(move || t.chrome())
                         .child(
                             view()
                                 .flex_1()
@@ -1442,17 +1491,15 @@ pub fn DatePicker(props: DatePickerProps, cx: Scope<DatePickerEvent>) -> impl In
                                 .gap(px(tokens::SPACE_4))
                                 .child(
                                     text(move || {
-                                        props
-                                            .label
-                                            .get()
+                                        effective_header()
                                             .or_else(|| a11y_label())
                                             .unwrap_or_else(|| SharedString::from("CHOOSE DATE"))
                                     })
                                     .uppercase()
                                     .font_family(tokens::font_body())
                                     .font_weight(FontWeight::SEMIBOLD)
-                                    .text_size(px(tokens::TYPE_KICKER))
-                                    .text_color(move || t.subtle()),
+                                    .text_size(px(tokens::TYPE_BODY))
+                                    .text_color(move || t.foreground()),
                                 )
                                 .child(
                                     text(move || {
@@ -1482,9 +1529,10 @@ pub fn DatePicker(props: DatePickerProps, cx: Scope<DatePickerEvent>) -> impl In
                                                 let idx = ((draft_month.get() as i32 - 2).rem_euclid(12)) as usize;
                                                 MONTHS_SHORT[idx].into()
                                             },
+                                            move || format!("{:02}", draft_month.get()).into(),
                                             move || {
                                                 let idx = ((draft_month.get() as i32 - 1).rem_euclid(12)) as usize;
-                                                MONTHS_SHORT[idx].into()
+                                                MONTHS_FULL[idx].into()
                                             },
                                             move || {
                                                 let idx = (draft_month.get() as i32).rem_euclid(12) as usize;
@@ -1502,6 +1550,14 @@ pub fn DatePicker(props: DatePickerProps, cx: Scope<DatePickerEvent>) -> impl In
                                                 format!("{prev:02}").into()
                                             },
                                             move || format!("{:02}", draft_day.get()).into(),
+                                            move || {
+                                                let d = clamp_date(
+                                                    draft_year.get(),
+                                                    draft_month.get(),
+                                                    draft_day.get(),
+                                                );
+                                                SharedString::from(d.format("%A").to_string())
+                                            },
                                             move || {
                                                 let max_d = days_in_month(draft_year.get(), draft_month.get()) as i32;
                                                 let next = (draft_day.get() as i32).rem_euclid(max_d) + 1;
@@ -1521,6 +1577,7 @@ pub fn DatePicker(props: DatePickerProps, cx: Scope<DatePickerEvent>) -> impl In
                                                 prev.to_string().into()
                                             },
                                             move || draft_year.get().to_string().into(),
+                                            move || SharedString::from("year"),
                                             move || {
                                                 let lo = min_year();
                                                 let hi = max_year().max(lo);
@@ -1538,6 +1595,8 @@ pub fn DatePicker(props: DatePickerProps, cx: Scope<DatePickerEvent>) -> impl In
                             view()
                                 .w_full()
                                 .h(px(tokens::APPBAR_H))
+                                .border_t(px(tokens::HAIRLINE))
+                                .border_color(move || t.border())
                                 .bg(move || t.chrome())
                                 .flex_row()
                                 .items_center()
@@ -1589,7 +1648,9 @@ pub struct TimePickerProps {
     /// Initial open state when uncontrolled.
     #[prop(default)]
     pub default_open: Prop<bool>,
-    /// Optional header label shown above trigger and in the picker overlay.
+    /// Optional WPToolkit `Header` label displayed above the trigger in `PhoneTextSubtleStyle` (takes precedence over `label` when set).
+    pub header: Prop<Option<SharedString>>,
+    /// Optional header label shown above trigger and in the picker overlay when `header` is omitted.
     pub label: Prop<Option<SharedString>>,
     /// Size tier (`sm`, `md`, `lg`).
     #[prop(default)]
@@ -1727,15 +1788,21 @@ pub fn TimePicker(props: TimePickerProps, cx: Scope<TimePickerEvent>) -> impl In
 
     let a11y_label = spoken_label(props.accessibility_label);
     let size = props.size;
+    let effective_header = move || {
+        props
+            .header
+            .get()
+            .filter(|s| !s.is_empty())
+            .or_else(|| props.label.get().filter(|s| !s.is_empty()))
+    };
 
     view()
         .w_full()
         .flex_col()
         .gap(px(tokens::SPACE_1))
-        .child(when(
-            move || props.label.with(Option::is_some),
-            move || {
-                text(move || props.label.get().unwrap_or_default())
+        .child(dynamic(move || {
+            effective_header().map(|hdr| {
+                text(hdr)
                     .font_family(tokens::font_body())
                     .text_size(px(tokens::TYPE_BODY))
                     .text_color(move || {
@@ -1747,14 +1814,15 @@ pub fn TimePicker(props: TimePickerProps, cx: Scope<TimePickerEvent>) -> impl In
                             t.subtle()
                         }
                     })
-            },
-        ))
+                    .into_element()
+            })
+        }))
         .child(
             motion::transition_colors(
                 view()
                     .role(AccessibilityRole::Button)
                     .disabled(move || disabled.get())
-                    .optional_label(move || a11y_label().or_else(|| props.label.get()))
+                    .optional_label(move || a11y_label().or_else(effective_header))
                     .accessibility_described_by_target(move || field_cx.and_then(|f| f.described_by.get()))
                     .flex_row()
                     .items_center()
@@ -1764,12 +1832,12 @@ pub fn TimePicker(props: TimePickerProps, cx: Scope<TimePickerEvent>) -> impl In
                     .h(move || px(picker_height(size.get())))
                     .px(px(tokens::SPACE_3))
                     .rounded(px(tokens::RADIUS))
-                    .border(px(tokens::BORDER))
+                    .border(px(LIST_PICKER_BORDER))
                     .border_l(move || {
                         if invalid.get() {
                             px(tokens::ACCENT_BAR)
                         } else {
-                            px(tokens::BORDER)
+                            px(LIST_PICKER_BORDER)
                         }
                     })
                     .border_color(move || {
@@ -1834,7 +1902,7 @@ pub fn TimePicker(props: TimePickerProps, cx: Scope<TimePickerEvent>) -> impl In
                         .w_full()
                         .h_full()
                         .flex_col()
-                        .bg(move || t.background())
+                        .bg(move || t.chrome())
                         .child(
                             view()
                                 .flex_1()
@@ -1843,17 +1911,15 @@ pub fn TimePicker(props: TimePickerProps, cx: Scope<TimePickerEvent>) -> impl In
                                 .gap(px(tokens::SPACE_4))
                                 .child(
                                     text(move || {
-                                        props
-                                            .label
-                                            .get()
+                                        effective_header()
                                             .or_else(|| a11y_label())
                                             .unwrap_or_else(|| SharedString::from("CHOOSE TIME"))
                                     })
                                     .uppercase()
                                     .font_family(tokens::font_body())
                                     .font_weight(FontWeight::SEMIBOLD)
-                                    .text_size(px(tokens::TYPE_KICKER))
-                                    .text_color(move || t.subtle()),
+                                    .text_size(px(tokens::TYPE_BODY))
+                                    .text_color(move || t.foreground()),
                                 )
                                 .child(
                                     text(move || {
@@ -1897,6 +1963,7 @@ pub fn TimePicker(props: TimePickerProps, cx: Scope<TimePickerEvent>) -> impl In
                                                     format!("{h:02}").into()
                                                 }
                                             },
+                                            move || SharedString::from("hour"),
                                             move || {
                                                 let h = draft_hour24.get() as i32;
                                                 if is_12h() {
@@ -1917,6 +1984,7 @@ pub fn TimePicker(props: TimePickerProps, cx: Scope<TimePickerEvent>) -> impl In
                                                 format!("{p:02}").into()
                                             },
                                             move || format!("{:02}", draft_minute.get()).into(),
+                                            move || SharedString::from("minute"),
                                             move || {
                                                 let n = (draft_minute.get() as i32 + 1).rem_euclid(60);
                                                 format!("{n:02}").into()
@@ -1933,6 +2001,7 @@ pub fn TimePicker(props: TimePickerProps, cx: Scope<TimePickerEvent>) -> impl In
                                                     format!("{p:02}").into()
                                                 },
                                                 move || format!("{:02}", draft_second.get()).into(),
+                                                move || SharedString::from("second"),
                                                 move || {
                                                     let n = (draft_second.get() as i32 + 1).rem_euclid(60);
                                                     format!("{n:02}").into()
@@ -1948,6 +2017,7 @@ pub fn TimePicker(props: TimePickerProps, cx: Scope<TimePickerEvent>) -> impl In
                                                 t,
                                                 move || if is_pm() { "AM" } else { "PM" }.into(),
                                                 move || if is_pm() { "PM" } else { "AM" }.into(),
+                                                move || SharedString::from("period"),
                                                 move || if is_pm() { "AM" } else { "PM" }.into(),
                                                 toggle_ampm,
                                                 toggle_ampm,
@@ -1960,6 +2030,8 @@ pub fn TimePicker(props: TimePickerProps, cx: Scope<TimePickerEvent>) -> impl In
                             view()
                                 .w_full()
                                 .h(px(tokens::APPBAR_H))
+                                .border_t(px(tokens::HAIRLINE))
+                                .border_color(move || t.border())
                                 .bg(move || t.chrome())
                                 .flex_row()
                                 .items_center()
@@ -2007,4 +2079,96 @@ pub(crate) fn register(registry: &mut Registry) {
         .register::<Calendar>()
         .register::<DatePicker>()
         .register::<TimePicker>();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use nsh_core::Size as Viewport;
+    use nsh_engine::EngineConfig;
+    use nsh_testing::Headless;
+    use std::time::Duration;
+
+    #[component]
+    fn PickerCalibrationHarness() -> impl IntoElement {
+        crate::init();
+        let val = signal(Some(SharedString::from("a")));
+        let date_val = signal(DateTime::from(NaiveDate::from_ymd_opt(2026, 6, 15).unwrap()));
+        let time_val = signal(TimeOfDay(NaiveTime::from_hms_opt(9, 30, 0).unwrap()));
+
+        let four_items = vec![
+            SelectItem::new("a", "Alpha"),
+            SelectItem::new("b", "Beta"),
+            SelectItem::new("c", "Gamma"),
+            SelectItem::new("d", "Delta"),
+        ];
+
+        view()
+            .w_full()
+            .h_full()
+            .p(px(tokens::SPACE_4))
+            .flex_col()
+            .gap(px(tokens::SPACE_3))
+            .child(text(move || format!("sel={}", val.get().unwrap_or_default())))
+            .child(
+                list_picker(four_items)
+                    .header("Region")
+                    .full_mode_header("PICK A REGION")
+                    .expansion_threshold(Some(3))
+                    .value(move || val.get())
+                    .on_change(move |v: &Option<SharedString>| val.set(v.clone())),
+            )
+            .child(
+                date_picker()
+                    .header("Birthday")
+                    .value(move || DatePickerValue::Controlled(date_val.get()))
+                    .on_change(move |p: &PickedDate| date_val.set(p.value)),
+            )
+            .child(
+                time_picker()
+                    .header("Alarm")
+                    .hour_cycle(Some(HourCycle::H12))
+                    .value(move || Some(time_val.get()))
+                    .on_change(move |v: &TimeOfDay| time_val.set(*v)),
+            )
+    }
+
+    #[test]
+    fn list_picker_threshold_and_date_time_picker_pages_match_xaml() {
+        let mut config = EngineConfig {
+            viewport: Viewport::new(px(412.0), px(800.0)),
+            clock: nsh_engine::Clock::manual(std::time::SystemTime::now()),
+            ..EngineConfig::new(nsh_testing::windowed_root::<PickerCalibrationHarness>())
+        };
+        config.environment.os = nsh_core::platform::Os::Linux;
+        let mut app = Headless::start(config).unwrap();
+        app.first_render().unwrap();
+
+        app.wait_for("text:Region").unwrap();
+        // 4 items with expansion_threshold=3 should open full-screen overlay with full_mode_header
+        app.press("role:combobox[Region]").unwrap();
+        app.wait_for("text:PICK A REGION").unwrap();
+        app.wait_for("role:button[Cancel]").unwrap();
+        app.press("text:Delta").unwrap();
+        app.wait_for_gone("role:button[Cancel]", Duration::from_millis(500))
+            .unwrap();
+        app.wait_for("text:sel=d").unwrap();
+
+        // DatePicker opens full-screen page with 3-column drum selectors and Confirm/Cancel AppBar buttons
+        app.press("role:button[Birthday]").unwrap();
+        app.wait_for("role:button[Next day]").unwrap();
+        app.wait_for("role:button[Confirm]").unwrap();
+        app.press("role:button[Next day]").unwrap();
+        app.press("role:button[Confirm]").unwrap();
+        app.wait_for_gone("role:button[Confirm]", Duration::from_millis(500))
+            .unwrap();
+
+        // TimePicker opens full-screen page with hour/minute/period drums and Confirm/Cancel AppBar buttons
+        app.press("role:button[Alarm]").unwrap();
+        app.wait_for("role:button[Next minute]").unwrap();
+        app.wait_for("role:button[Confirm]").unwrap();
+        app.press("role:button[Cancel]").unwrap();
+        app.wait_for_gone("role:button[Confirm]", Duration::from_millis(500))
+            .unwrap();
+    }
 }

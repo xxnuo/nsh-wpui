@@ -70,6 +70,7 @@ impl MenuChecksContext {
 struct MenuModeContext {
     uses_base_menu: bool,
     disabled: Prop<bool>,
+    is_zoom_enabled: Prop<bool>,
 }
 
 #[derive(Clone)]
@@ -86,7 +87,11 @@ fn wp_menu_popup_style(s: StyleRefinement, t: WpThemeHandle, contrast: bool) -> 
         .rounded(px(tokens::RADIUS))
         .border(px(tokens::BORDER))
         .border_color(move || t.control_border())
-        .py(px(tokens::SPACE_1))
+        .py(px(if contrast {
+            tokens::SPACE_3
+        } else {
+            tokens::SPACE_1
+        }))
         .bg(move || {
             if contrast {
                 t.contrast_bg()
@@ -148,13 +153,20 @@ fn render_menu_row_inner(
     let uses_base = mode_ctx.is_some_and(|m| m.uses_base_menu);
     let close_flag = close_on_select.unwrap_or(!checked.is_some());
 
+    let item_px = if contrast {
+        tokens::SPACE_4
+    } else {
+        tokens::SPACE_3
+    };
+    let item_py = if contrast { 12.0 } else { tokens::SPACE_2 };
+
     let mut row = base_menu_item()
         .disabled(disabled)
         .destructive(danger)
         .close_on_select(close_flag)
         .min_h(px(tokens::TOUCH_TARGET))
-        .px(px(tokens::SPACE_3))
-        .py(px(tokens::SPACE_2))
+        .px(px(item_px))
+        .py(px(item_py))
         .flex_row()
         .items_center()
         .gap(px(tokens::SPACE_3))
@@ -186,7 +198,17 @@ fn render_menu_row_inner(
             })
             .text_color(move || t.on_accent())
         })
-        .active(move |s| press_tilt(s, move || disabled.get()))
+        .active(move |s| {
+            press_tilt(s, move || disabled.get())
+                .bg(move || {
+                    if danger.get() {
+                        t.danger()
+                    } else {
+                        t.accent()
+                    }
+                })
+                .text_color(move || t.on_accent())
+        })
         .disabled_style(|s| s.opacity(0.4))
         .on_select(move || {
             on_select();
@@ -257,7 +279,11 @@ fn render_menu_row_inner(
         .child(dynamic(move || {
             label_prop.get().map(|lbl| {
                 if contrast {
-                    subtitle(text(lbl.to_lowercase()))
+                    text(lbl.to_lowercase())
+                        .font_family(tokens::font_display())
+                        .font_weight(FontWeight::LIGHT)
+                        .text_size(px(tokens::TYPE_TITLE))
+                        .line_height(px(28.0))
                         .flex_1()
                         .number_of_lines(1)
                         .into_element()
@@ -315,6 +341,7 @@ pub fn Menu(props: MenuProps, cx: Scope<MenuEvent>) -> impl IntoElement {
     provide_context(MenuModeContext {
         uses_base_menu: true,
         disabled: false.into(),
+        is_zoom_enabled: false.into(),
     });
     provide_context(MenuChecksContext::new());
     let mut menu = base_menu()
@@ -496,6 +523,9 @@ pub struct ContextMenuProps {
     /// Disables opening the context menu.
     #[prop(default)]
     pub disabled: Prop<bool>,
+    /// Enables the Windows Phone background zoom (`0.94`) and scrim dim while open (WPToolkit `IsZoomEnabled`, default `true`).
+    #[prop(default = true)]
+    pub is_zoom_enabled: Prop<bool>,
     /// Optional target slot; omit when using [`ContextMenuTrigger`] and [`ContextMenuContent`] as children.
     pub trigger: Prop<Option<Slot>>,
     /// Optional menu rows slot (when using `trigger` + `menu` slot style).
@@ -507,8 +537,10 @@ pub struct ContextMenuProps {
     pub children: Prop<Children>,
 }
 
-/// Authentic Windows Phone `ContextMenu`: dims the screen with `scrim`, scales
-/// the background target to `0.94`, and shows a sharp `contrast_bg` menu card.
+/// Authentic Windows Phone `ContextMenu`: dims the screen with `scrim` and
+/// scales the background target to `0.94` when `is_zoom_enabled` is `true`,
+/// presenting a sharp `2px`-bordered `contrast_bg` menu card with generous
+/// Metro `PhoneFontSizeLarge` items.
 #[component]
 pub fn ContextMenu(props: ContextMenuProps, cx: Scope<MenuEvent>) -> impl IntoElement {
     let t = crate::theme::scoped_theme();
@@ -518,16 +550,26 @@ pub fn ContextMenu(props: ContextMenuProps, cx: Scope<MenuEvent>) -> impl IntoEl
     provide_context(MenuModeContext {
         uses_base_menu: has_slot,
         disabled: props.disabled,
+        is_zoom_enabled: props.is_zoom_enabled,
     });
 
     if has_slot {
         let slot_open = signal(false);
         let is_open = move || props.open.get().unwrap_or_else(|| slot_open.get());
+        let zoom = props.is_zoom_enabled;
         let mut root = base_context_menu()
             .open(props.open)
             .disabled(props.disabled)
             .offset(px(2.0))
-            .backdrop_style(move |s| s.bg(move || t.scrim()))
+            .backdrop_style(move |s| {
+                s.bg(move || {
+                    if zoom.get() {
+                        t.scrim()
+                    } else {
+                        AdaptiveColor::TRANSPARENT
+                    }
+                })
+            })
             .popup_class(props.content_class)
             .popup_style(move |s| wp_menu_popup_style(s, t, true))
             .on_open_change(move |e: &BaseContextMenuEvents| {
@@ -539,7 +581,13 @@ pub fn ContextMenu(props: ContextMenuProps, cx: Scope<MenuEvent>) -> impl IntoEl
                 }
             })
             .trigger(props.trigger.place(move |tr| {
-                transition_transform(tr).scale(move || if is_open() { 0.94_f32 } else { 1.0_f32 })
+                transition_transform(tr).scale(move || {
+                    if is_open() && zoom.get() {
+                        0.94_f32
+                    } else {
+                        1.0_f32
+                    }
+                })
             }));
         if props.menu.get_untracked().is_some() {
             root = root.child(
@@ -569,16 +617,23 @@ pub struct ContextMenuTriggerProps {
 }
 
 /// Target area for a [`ContextMenu`] that opens on secondary click or touch hold
-/// and scales down to `0.94` while open.
+/// and scales down to `0.94` while open (when `is_zoom_enabled` is `true`).
 #[component]
 pub fn ContextMenuTrigger(props: ContextMenuTriggerProps) -> impl IntoElement {
     let state = OpenContext::of("ContextMenuTrigger");
     let mode = use_context::<MenuModeContext>();
     let uses_base = mode.is_some_and(|m| m.uses_base_menu);
     let root_disabled = mode.map_or_else(|| Prop::from(false), |m| m.disabled);
+    let zoom_enabled = mode.map_or_else(|| Prop::from(true), |m| m.is_zoom_enabled);
     let scale_open = state.clone();
     let mut el = transition_transform(view())
-        .scale(move || if scale_open.get() { 0.94_f32 } else { 1.0_f32 })
+        .scale(move || {
+            if scale_open.get() && zoom_enabled.get() {
+                0.94_f32
+            } else {
+                1.0_f32
+            }
+        })
         .child(props.children);
 
     if !uses_base {
@@ -635,6 +690,7 @@ pub fn ContextMenuContent(props: ContextMenuContentProps) -> impl IntoElement {
     let t = crate::theme::scoped_theme();
     let mode = use_context::<MenuModeContext>();
     let uses_base = mode.is_some_and(|m| m.uses_base_menu);
+    let zoom_enabled = mode.map_or_else(|| Prop::from(true), |m| m.is_zoom_enabled);
 
     if uses_base {
         view()
@@ -663,7 +719,13 @@ pub fn ContextMenuContent(props: ContextMenuContentProps) -> impl IntoElement {
                         view()
                             .absolute()
                             .inset_0()
-                            .bg(move || t.scrim())
+                            .bg(move || {
+                                if zoom_enabled.get() {
+                                    t.scrim()
+                                } else {
+                                    AdaptiveColor::TRANSPARENT
+                                }
+                            })
                             .focusable(false)
                             .on_press(move || scrim_s.set(false)),
                     )
@@ -685,7 +747,7 @@ pub fn ContextMenuContent(props: ContextMenuContentProps) -> impl IntoElement {
                                     .rounded(px(tokens::RADIUS))
                                     .border(px(tokens::BORDER))
                                     .border_color(move || t.control_border())
-                                    .py(px(tokens::SPACE_2))
+                                    .py(px(tokens::SPACE_3))
                                     .flex_col()
                                     .app_class(props.class)
                                     .child(props.children),
@@ -1096,8 +1158,8 @@ pub fn ContextMenuSubTrigger(props: ContextMenuSubTriggerProps) -> impl IntoElem
         .cursor_pointer()
         .disabled(is_disabled)
         .min_h(px(tokens::TOUCH_TARGET))
-        .px(px(tokens::SPACE_3))
-        .py(px(tokens::SPACE_2))
+        .px(px(tokens::SPACE_4))
+        .py(px(12.0))
         .style_when(move || props.inset.get(), |s| s.pl(px(36.0)))
         .flex_row()
         .items_center()
@@ -1105,6 +1167,11 @@ pub fn ContextMenuSubTrigger(props: ContextMenuSubTriggerProps) -> impl IntoElem
         .gap(px(tokens::SPACE_3))
         .text_color(move || t.contrast_fg())
         .hover(move |s| s.bg(move || t.accent()).text_color(move || t.on_accent()))
+        .active(move |s| {
+            press_tilt(s, is_disabled)
+                .bg(move || t.accent())
+                .text_color(move || t.on_accent())
+        })
         .disabled_style(|s| s.opacity(0.4).cursor(Cursor::Default))
         .on_press(move || {
             if !is_disabled() {
@@ -1116,9 +1183,16 @@ pub fn ContextMenuSubTrigger(props: ContextMenuSubTriggerProps) -> impl IntoElem
     if let Some(s) = &sub {
         row = row.element_ref(&s.anchor);
     }
-    row.child(subtitle(text(move || props.label.get().to_lowercase())).flex_1())
-        .child(props.children)
-        .child(icon(IconName::ChevronRight).size(px(16.0)))
+    row.child(
+        text(move || props.label.get().to_lowercase())
+            .font_family(tokens::font_display())
+            .font_weight(FontWeight::LIGHT)
+            .text_size(px(tokens::TYPE_TITLE))
+            .line_height(px(28.0))
+            .flex_1(),
+    )
+    .child(props.children)
+    .child(icon(IconName::ChevronRight).size(px(16.0)))
 }
 
 /// Props of [`ContextMenuSubContent`].
@@ -1206,6 +1280,7 @@ pub fn DropdownMenu(props: DropdownMenuProps, cx: Scope<DropdownMenuEvent>) -> i
     provide_context(MenuModeContext {
         uses_base_menu: has_slot,
         disabled: false.into(),
+        is_zoom_enabled: false.into(),
     });
 
     if has_slot {
@@ -1903,4 +1978,64 @@ pub(crate) fn register(registry: &mut Registry) {
         .register::<DropdownMenuSubTrigger>()
         .register::<DropdownMenuSubContent>()
         .register::<DropdownMenuShortcut>();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use nsh_core::Size as Viewport;
+    use nsh_engine::EngineConfig;
+    use nsh_testing::Headless;
+
+    #[component]
+    fn ContextMenuCalibrationHarness() -> impl IntoElement {
+        crate::init();
+        let chosen = signal(SharedString::from("none"));
+        let open = signal(true);
+        view()
+            .w_full()
+            .h_full()
+            .p(px(tokens::SPACE_4))
+            .flex_col()
+            .gap(px(tokens::SPACE_2))
+            .child(text(move || format!("chosen={}", chosen.get())))
+            .child(
+                context_menu()
+                    .open(move || Some(open.get()))
+                    .is_zoom_enabled(false)
+                    .on_open_change(move |v: &bool| open.set(*v))
+                    .child(context_menu_trigger().child(text("TargetItem")))
+                    .child(
+                        context_menu_content().child(
+                            context_menu_item()
+                                .test_id("ctx-pin")
+                                .label("Pin to Start")
+                                .on_select(move || chosen.set("pinned".into())),
+                        ),
+                    ),
+            )
+    }
+
+    #[test]
+    fn context_menu_zoom_prop_and_large_item_padding_match_xaml() {
+        let mut config = EngineConfig {
+            viewport: Viewport::new(px(412.0), px(800.0)),
+            clock: nsh_engine::Clock::manual(std::time::SystemTime::now()),
+            ..EngineConfig::new(nsh_testing::windowed_root::<ContextMenuCalibrationHarness>())
+        };
+        config.environment.os = nsh_core::platform::Os::Linux;
+        let mut app = Headless::start(config).unwrap();
+        app.first_render().unwrap();
+
+        app.wait_for("text:pin to start").unwrap();
+        let item_bounds = app.screen().layout("id:ctx-pin").unwrap().unwrap().bounds;
+        assert!(
+            item_bounds.size.height.0 >= 50.0,
+            "ContextMenuItem should have generous vertical height (24pt line + 24px vertical padding), got {}",
+            item_bounds.size.height.0
+        );
+
+        app.press("id:ctx-pin").unwrap();
+        app.wait_for("text:chosen=pinned").unwrap();
+    }
 }

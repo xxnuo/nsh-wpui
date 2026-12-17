@@ -215,20 +215,24 @@ pub fn Checkbox(props: CheckboxProps, cx: Scope<CheckedEvent>) -> impl IntoEleme
 // Switch / ToggleSwitch
 // ===========================================================================
 
-const SWITCH_TRACK_W: f32 = 76.0;
-const SWITCH_TRACK_H: f32 = 30.0;
-const SWITCH_CAVITY_W: f32 = SWITCH_TRACK_W - tokens::BORDER * 2.0;
-const SWITCH_CAVITY_H: f32 = SWITCH_TRACK_H - tokens::BORDER * 2.0;
+const SWITCH_TRACK_W: f32 = 86.0;
+const SWITCH_TRACK_H: f32 = 38.0;
+const SWITCH_FRAME_H: f32 = 34.0;
+const SWITCH_BORDER: f32 = tokens::ACCENT_BAR;
+const SWITCH_CAVITY_W: f32 = SWITCH_TRACK_W - SWITCH_BORDER * 2.0;
+const SWITCH_CAVITY_H: f32 = SWITCH_FRAME_H - SWITCH_BORDER * 2.0;
 const SWITCH_FILL_INSET: f32 = 3.0;
-const SWITCH_FILL_W: f32 = 46.0;
 const SWITCH_FILL_H: f32 = SWITCH_CAVITY_H - SWITCH_FILL_INSET * 2.0;
 const SWITCH_THUMB_W: f32 = 20.0;
 const SWITCH_TRAVEL: f32 = SWITCH_TRACK_W - SWITCH_THUMB_W;
+const SWITCH_FILL_W: f32 = SWITCH_TRAVEL - SWITCH_BORDER - SWITCH_FILL_INSET * 2.0;
 
 /// Props for [`Switch`] (`ToggleSwitch`).
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct SwitchProps {
-    /// Optional header / setting title displayed above or beside the switch.
+    /// Optional WPToolkit `Header` label displayed above the toggle row in `PhoneTextSubtleStyle` (takes precedence over `label` when non-empty).
+    pub header: Prop<Option<SharedString>>,
+    /// Optional header / setting title displayed above the switch when `header` is omitted.
     #[prop(default)]
     pub label: Prop<SharedString>,
     /// Optional subtle description text rendered below the toggle row.
@@ -238,7 +242,7 @@ pub struct SwitchProps {
     /// Initial checked state when uncontrolled (default `false`).
     #[prop(default)]
     pub default_checked: Prop<bool>,
-    /// Disables toggling and dims the control.
+    /// Disables toggling and dims the control to `0.4` opacity.
     #[prop(default)]
     pub disabled: Prop<bool>,
     /// Text shown beside the track when checked (default `"On"`).
@@ -254,9 +258,10 @@ pub struct SwitchProps {
     pub accessibility_label: Prop<Option<SharedString>>,
 }
 
-/// Authentic Windows Phone `TapSlideToggle` (`ToggleSwitch`): `76x30` `2px`
-/// border track, `72x26` inner cavity, accent fill when checked, spring-animated
-/// `14x26` rectangular thumb, and `"On"` / `"Off"` state label.
+/// Authentic Windows Phone `ToggleSwitch` & `ToggleSwitchButton`: subtle
+/// `PhoneTextSubtleStyle` header, large light `"On"` / `"Off"` content label
+/// beside an `86x38` outer track (`86x34` `3px`-bordered frame, accent fill
+/// when checked, spring-animated `20x38` rectangular thumb, `0.4` disabled opacity).
 #[component]
 pub fn Switch(props: SwitchProps, cx: Scope<CheckedEvent>) -> impl IntoElement {
     let t = scoped_theme();
@@ -267,6 +272,13 @@ pub fn Switch(props: SwitchProps, cx: Scope<CheckedEvent>) -> impl IntoElement {
     });
     let checked = move || state.get();
     let fallback_label = spoken_label(props.accessibility_label);
+    let effective_header = move || {
+        props
+            .header
+            .get()
+            .filter(|s| !s.is_empty())
+            .or_else(|| Some(props.label.get()).filter(|s| !s.is_empty()))
+    };
 
     let thumb_x = animated_value(if state.get_untracked() {
         SWITCH_TRAVEL
@@ -298,18 +310,12 @@ pub fn Switch(props: SwitchProps, cx: Scope<CheckedEvent>) -> impl IntoElement {
     let thumb = motion::transition_colors(
         view()
             .absolute()
-            .top(px(-tokens::BORDER))
-            .left(px(-tokens::BORDER))
+            .top(px(0.0))
+            .left(px(0.0))
             .w(px(SWITCH_THUMB_W))
             .h(px(SWITCH_TRACK_H))
             .rounded(px(tokens::RADIUS))
-            .bg(move || {
-                if disabled.get() {
-                    t.disabled()
-                } else {
-                    t.contrast_bg()
-                }
-            }),
+            .bg(move || t.contrast_bg()),
     )
     .bind_translate_x(&thumb_x);
 
@@ -320,7 +326,7 @@ pub fn Switch(props: SwitchProps, cx: Scope<CheckedEvent>) -> impl IntoElement {
             .left(px(SWITCH_FILL_INSET))
             .h(px(SWITCH_FILL_H))
             .w(move || {
-                if !disabled.get() && checked() {
+                if checked() {
                     px(SWITCH_FILL_W)
                 } else {
                     px(0.0)
@@ -328,28 +334,23 @@ pub fn Switch(props: SwitchProps, cx: Scope<CheckedEvent>) -> impl IntoElement {
             })
             .bg(move || {
                 if disabled.get() {
-                    AdaptiveColor::TRANSPARENT
-                } else {
+                    t.control_border()
+                } else if checked() {
                     t.accent()
+                } else {
+                    AdaptiveColor::TRANSPARENT
                 }
             }),
     );
 
-    let track = motion::transition_colors(
+    let frame = motion::transition_colors(
         view()
             .w(px(SWITCH_TRACK_W))
-            .h(px(SWITCH_TRACK_H))
-            .flex_shrink_0()
+            .h(px(SWITCH_FRAME_H))
             .p(px(0.0))
             .rounded(px(tokens::RADIUS))
-            .border(px(tokens::BORDER))
-            .border_color(move || {
-                if disabled.get() {
-                    t.disabled()
-                } else {
-                    t.control_border()
-                }
-            })
+            .border(px(SWITCH_BORDER))
+            .border_color(move || t.control_border())
             .bg(move || t.background()),
     )
     .child(
@@ -357,16 +358,23 @@ pub fn Switch(props: SwitchProps, cx: Scope<CheckedEvent>) -> impl IntoElement {
             .relative()
             .w(px(SWITCH_CAVITY_W))
             .h(px(SWITCH_CAVITY_H))
-            .child(fill_bar)
-            .child(thumb),
+            .child(fill_bar),
     );
+
+    let track = view()
+        .relative()
+        .w(px(SWITCH_TRACK_W))
+        .h(px(SWITCH_TRACK_H))
+        .flex_shrink_0()
+        .items_center()
+        .justify_center()
+        .child(frame)
+        .child(thumb);
 
     let toggle = view()
         .role(AccessibilityRole::Switch)
         .disabled(move || disabled.get())
-        .optional_label(move || {
-            fallback_label().or_else(|| Some(props.label.get()).filter(|s| !s.is_empty()))
-        })
+        .optional_label(move || fallback_label().or_else(effective_header))
         .accessibility_described_by_target(move || field_cx.and_then(|f| f.described_by.get()))
         .accessibility_state(move || AccessibilityState {
             checked: Some(if checked() {
@@ -448,13 +456,7 @@ pub fn Switch(props: SwitchProps, cx: Scope<CheckedEvent>) -> impl IntoElement {
             .font_weight(FontWeight::LIGHT)
             .text_size(px(30.0))
             .line_height(px(34.0))
-            .text_color(move || {
-                if disabled.get() {
-                    t.disabled()
-                } else {
-                    t.foreground()
-                }
-            })
+            .text_color(move || t.foreground())
         }))
         .child(track);
 
@@ -463,22 +465,17 @@ pub fn Switch(props: SwitchProps, cx: Scope<CheckedEvent>) -> impl IntoElement {
         .max_w(relative(1.0))
         .flex_col()
         .gap(px(tokens::SPACE_1))
-        .child(when(
-            move || !props.label.get().is_empty(),
-            move || {
-                text(move || props.label.get())
+        .opacity(move || if disabled.get() { 0.4_f32 } else { 1.0_f32 })
+        .child(dynamic(move || {
+            effective_header().map(|hdr| {
+                text(hdr)
                     .font_family(tokens::font_body())
-                    .text_size(px(tokens::TYPE_SUBTITLE))
-                    .line_height(px(22.0))
-                    .text_color(move || {
-                        if disabled.get() {
-                            t.disabled()
-                        } else {
-                            t.foreground()
-                        }
-                    })
-            },
-        ))
+                    .text_size(px(tokens::TYPE_BODY))
+                    .line_height(px(20.0))
+                    .text_color(move || t.subtle())
+                    .into_element()
+            })
+        }))
         .child(toggle)
         .child(dynamic(move || {
             props.description.get().map(|desc| {
@@ -920,10 +917,13 @@ pub struct RatingProps {
     /// Maximum number of stars (default `5`).
     #[prop(default = 5)]
     pub max: Prop<u32>,
-    /// Read-only display mode (disables interactive clicks and hover preview).
+    /// Enables half-star (`0.5`) increments when tapping, scrubbing, or stepping with arrow keys (WPToolkit `AllowHalfItemIncrement`).
+    #[prop(default)]
+    pub allow_half_item: Prop<bool>,
+    /// Read-only display mode (disables interactive clicks and hover preview while still rendering fractional star clipping).
     #[prop(default)]
     pub readonly: Prop<bool>,
-    /// Disables interaction and dims the stars.
+    /// Disables interaction and dims the control to `0.4` opacity.
     #[prop(default)]
     pub disabled: Prop<bool>,
     /// Star size tier (`sm`, `md`, `lg`).
@@ -952,15 +952,37 @@ fn star_size(size: ControlSize) -> f32 {
     }
 }
 
+/// Computes the clipped fill ratio (`0.0..=1.0`) for 1-based star `idx` at `rating`.
+fn star_fill_ratio(rating: f64, idx: u32) -> f32 {
+    (rating - (idx as f64 - 1.0)).clamp(0.0, 1.0) as f32
+}
+
+/// Quantizes a normalized horizontal scrub fraction (`0.0..=1.0`) into whole or half stars.
+fn quantize_rating(fraction: f64, count: u32, allow_half: bool) -> f64 {
+    let clamped = fraction.clamp(0.0, 1.0);
+    if clamped <= 0.0 || count == 0 {
+        return 0.0;
+    }
+    if allow_half {
+        let steps = (clamped * (count as f64 * 2.0)).ceil();
+        (steps * 0.5).clamp(0.0, count as f64)
+    } else {
+        (clamped * count as f64).ceil().clamp(0.0, count as f64)
+    }
+}
+
 /// Windows Phone Store / Marketplace 5-star rating control (interactive or
-/// read-only, controlled or uncontrolled).
+/// read-only, controlled or uncontrolled) matching WPToolkit `Rating` /
+/// `RatingItem` with fractional clipped fill, optional `allow_half_item`
+/// increments, touch scrubbing, and `0.4` disabled opacity.
 #[component]
 pub fn Rating(props: RatingProps, cx: Scope<RatingEvent>) -> impl IntoElement {
     let t = scoped_theme();
     let field_cx = current_field();
     let state = Controllable::new(props.value, props.default_value.get_untracked());
-    let hovered_star = signal(None::<u32>);
+    let hovered_val = signal(None::<f64>);
     let focused = signal(false);
+    let row_bounds = signal(None::<Bounds<Points>>);
     let disabled = computed(move || {
         props.disabled.get() || field_cx.is_some_and(|f| f.disabled.get())
     });
@@ -994,8 +1016,17 @@ pub fn Rating(props: RatingProps, cx: Scope<RatingEvent>) -> impl IntoElement {
                     ..Default::default()
                 },
                 move |_| {
-                    let cur = state.get_untracked().round();
-                    set_rating((cur + delta).clamp(0.0, max_stars() as f64));
+                    let step = if props.allow_half_item.get_untracked() {
+                        0.5_f64
+                    } else {
+                        1.0_f64
+                    };
+                    let cur = if props.allow_half_item.get_untracked() {
+                        (state.get_untracked() * 2.0).round() * 0.5
+                    } else {
+                        state.get_untracked().round()
+                    };
+                    set_rating((cur + delta * step).clamp(0.0, max_stars() as f64));
                 },
             );
         }
@@ -1014,7 +1045,8 @@ pub fn Rating(props: RatingProps, cx: Scope<RatingEvent>) -> impl IntoElement {
         .items_center()
         .min_h(px(tokens::TOUCH_TARGET))
         .gap(px(tokens::SPACE_1))
-        .on_mouse_leave(move |_: &MouseEvent| hovered_star.set(None))
+        .opacity(move || if disabled.get() { 0.4_f32 } else { 1.0_f32 })
+        .on_mouse_leave(move |_: &MouseEvent| hovered_val.set(None))
         .child(dynamic(move || {
             let count = max_stars();
             let sz = star_size(props.size.get());
@@ -1022,14 +1054,75 @@ pub fn Rating(props: RatingProps, cx: Scope<RatingEvent>) -> impl IntoElement {
                 .flex_row()
                 .items_center()
                 .gap(px(tokens::SPACE_1))
-                .children((1..=count).map(move |idx| {
-                    let is_hovered = move || hovered_star.get().is_some_and(|h| idx <= h);
-                    let is_filled = move || {
-                        if let Some(h) = hovered_star.get() {
-                            idx <= h
-                        } else {
-                            (idx as f64) <= state.get() + 0.25
+                .on_layout(move |b: &Bounds<Points>| {
+                    row_bounds.set(Some(*b));
+                })
+                .on_touch({
+                    let scrub = Cell::new(None::<(u32, f32, f32, bool)>);
+                    move |ev: &TouchEvent| {
+                        if !untracked(interactive) {
+                            scrub.set(None);
+                            return;
                         }
+                        let Some(pt) = ev.points.first() else {
+                            return;
+                        };
+                        let x = f32::from(pt.page.x);
+                        let y = f32::from(pt.page.y);
+                        let apply_scrub = |px_x: f32| {
+                            if let Some(b) = row_bounds.get_untracked() {
+                                let w = f32::from(b.size.width);
+                                if w > 1.0 {
+                                    let mut frac = ((px_x - f32::from(b.origin.x)) / w) as f64;
+                                    if layout_rtl() {
+                                        frac = 1.0 - frac;
+                                    }
+                                    let next = quantize_rating(
+                                        frac,
+                                        count,
+                                        props.allow_half_item.get_untracked(),
+                                    );
+                                    if (state.get_untracked() - next).abs() > 0.001 {
+                                        set_rating(next);
+                                    }
+                                }
+                            }
+                        };
+                        match ev.phase {
+                            TouchPhase::Start => {
+                                scrub.set(Some((pt.id, x, y, false)));
+                            }
+                            TouchPhase::Move => {
+                                if let Some((pid, sx, sy, mut claimed)) = scrub.get()
+                                    && pid == pt.id
+                                {
+                                    let dx = (x - sx).abs();
+                                    let dy = (y - sy).abs();
+                                    if !claimed && dx > 4.0 && dx >= dy {
+                                        claimed = true;
+                                        claim_pointer(pid);
+                                        scrub.set(Some((pid, sx, sy, true)));
+                                    }
+                                    if claimed {
+                                        apply_scrub(x);
+                                    }
+                                }
+                            }
+                            TouchPhase::End | TouchPhase::Cancel => {
+                                if let Some((pid, _, _, claimed)) = scrub.replace(None)
+                                    && claimed
+                                {
+                                    release_pointer(pid);
+                                }
+                            }
+                        }
+                    }
+                })
+                .children((1..=count).map(move |idx| {
+                    let is_hovered = move || hovered_val.get().is_some_and(|h| (idx as f64 - 1.0) < h);
+                    let fill_ratio = move || {
+                        let effective = hovered_val.get().unwrap_or_else(|| state.get());
+                        star_fill_ratio(effective, idx)
                     };
                     motion::transition_colors(
                         view()
@@ -1047,34 +1140,61 @@ pub fn Rating(props: RatingProps, cx: Scope<RatingEvent>) -> impl IntoElement {
                             })
                             .on_mouse_enter(move |_: &MouseEvent| {
                                 if interactive() {
-                                    hovered_star.set(Some(idx));
+                                    hovered_val.set(Some(idx as f64));
                                 }
                             })
                             .on_press(move || {
                                 if interactive() {
-                                    let next = if (state.get_untracked() - idx as f64).abs() < 0.01 {
+                                    let cur = state.get_untracked();
+                                    let full = idx as f64;
+                                    let half = full - 0.5;
+                                    let next = if props.allow_half_item.get_untracked() {
+                                        if (cur - full).abs() < 0.01 {
+                                            half
+                                        } else if (cur - half).abs() < 0.01 {
+                                            0.0
+                                        } else {
+                                            full
+                                        }
+                                    } else if (cur - full).abs() < 0.01 {
                                         0.0
                                     } else {
-                                        idx as f64
+                                        full
                                     };
                                     set_rating(next);
                                 }
                             }),
                     )
                     .child(
-                        icon(IconName::Star)
-                            .size(px(sz))
-                            .text_color(move || {
-                                if disabled.get() {
-                                    t.disabled()
-                                } else if is_hovered() {
-                                    t.accent_light()
-                                } else if is_filled() {
-                                    t.accent()
-                                } else {
-                                    t.dim()
-                                }
-                            }),
+                        view()
+                            .relative()
+                            .w(px(sz))
+                            .h(px(sz))
+                            .child(
+                                icon(IconName::Star)
+                                    .size(px(sz))
+                                    .text_color(move || t.dim()),
+                            )
+                            .child(
+                                view()
+                                    .absolute()
+                                    .top_0()
+                                    .left_0()
+                                    .h(px(sz))
+                                    .w(move || px((sz * fill_ratio()).clamp(0.0, sz)))
+                                    .overflow_hidden()
+                                    .child(
+                                        icon(IconName::Star)
+                                            .size(px(sz))
+                                            .text_color(move || {
+                                                if is_hovered() {
+                                                    t.accent_light()
+                                                } else {
+                                                    t.accent()
+                                                }
+                                            }),
+                                    ),
+                            ),
                     )
                 }))
                 .into_element()
@@ -1084,13 +1204,7 @@ pub fn Rating(props: RatingProps, cx: Scope<RatingEvent>) -> impl IntoElement {
                 .tabular_nums()
                 .ps(px(tokens::SPACE_2))
                 .text_size(px(tokens::TYPE_BODY))
-                .text_color(move || {
-                    if disabled.get() {
-                        t.disabled()
-                    } else {
-                        t.subtle()
-                    }
-                })
+                .text_color(move || t.subtle())
         }))
 }
 
@@ -1374,24 +1488,35 @@ mod tests {
         let nodes = app.screen().layout_nodes();
         let track_node = nodes
             .iter()
-            .find(|n| (n.bounds.size.width.0 - 76.0).abs() < 0.5 && (n.bounds.size.height.0 - 30.0).abs() < 0.5)
-            .expect("Switch 76x30 track missing");
-        let cavity_node = nodes
+            .find(|n| {
+                (n.bounds.size.width.0 - SWITCH_TRACK_W).abs() < 0.5
+                    && (n.bounds.size.height.0 - SWITCH_TRACK_H).abs() < 0.5
+            })
+            .expect("Switch 86x38 outer track missing");
+        let frame_node = nodes
             .iter()
             .find(|n| {
                 n.parent == track_node.id
-                    && (n.bounds.size.width.0 - 72.0).abs() < 0.5
-                    && (n.bounds.size.height.0 - 26.0).abs() < 0.5
+                    && (n.bounds.size.width.0 - SWITCH_TRACK_W).abs() < 0.5
+                    && (n.bounds.size.height.0 - SWITCH_FRAME_H).abs() < 0.5
             })
-            .expect("Switch 72x26 cavity missing");
+            .expect("Switch 86x34 bordered frame missing");
+        let _cavity_node = nodes
+            .iter()
+            .find(|n| {
+                n.parent == frame_node.id
+                    && (n.bounds.size.width.0 - SWITCH_CAVITY_W).abs() < 0.5
+                    && (n.bounds.size.height.0 - SWITCH_CAVITY_H).abs() < 0.5
+            })
+            .expect("Switch 80x28 inner cavity missing");
         let thumb_node = nodes
             .iter()
             .find(|n| {
-                n.parent == cavity_node.id
-                    && (n.bounds.size.width.0 - 20.0).abs() < 0.5
-                    && (n.bounds.size.height.0 - 30.0).abs() < 0.5
+                n.parent == track_node.id
+                    && (n.bounds.size.width.0 - SWITCH_THUMB_W).abs() < 0.5
+                    && (n.bounds.size.height.0 - SWITCH_TRACK_H).abs() < 0.5
             })
-            .expect("Switch 20x30 thumb missing");
+            .expect("Switch 20x38 thumb missing");
         assert!(
             (thumb_node.bounds.origin.x.0 - track_node.bounds.origin.x.0).abs() < 0.5,
             "Thumb layout left {} should align with track.x ({})",
@@ -1445,5 +1570,83 @@ mod tests {
             star1_b.origin.x.0,
             rt_lbl_b.origin.x.0
         );
+    }
+
+    #[component]
+    fn XamlCalibrationHarness() -> impl IntoElement {
+        crate::init();
+        let half_val = signal(3.5_f64);
+        let sw_checked = signal(false);
+        view()
+            .w_full()
+            .h_full()
+            .p(px(tokens::SPACE_4))
+            .flex_col()
+            .gap(px(tokens::SPACE_3))
+            .child(text(move || format!("half={:.1}", half_val.get())))
+            .child(text(move || format!("hdr_sw={}", sw_checked.get())))
+            .child(
+                switch()
+                    .header("Cellular Data")
+                    .on_label("Enabled")
+                    .off_label("Disabled")
+                    .checked(move || Some(sw_checked.get()))
+                    .on_change(move |v: &bool| sw_checked.set(*v)),
+            )
+            .child(
+                switch()
+                    .header("Locked Toggle")
+                    .disabled(true)
+                    .default_checked(true),
+            )
+            .child(
+                rating()
+                    .allow_half_item(true)
+                    .value(move || Some(half_val.get()))
+                    .show_value(true)
+                    .on_change(move |v: &f64| half_val.set(*v)),
+            )
+    }
+
+    #[test]
+    fn switch_header_and_rating_half_item_match_wptoolkit_xaml() {
+        assert!((star_fill_ratio(3.5, 1) - 1.0).abs() < 1e-6);
+        assert!((star_fill_ratio(3.5, 4) - 0.5).abs() < 1e-6);
+        assert!((star_fill_ratio(3.5, 5) - 0.0).abs() < 1e-6);
+        assert!((quantize_rating(0.62, 5, true) - 3.5).abs() < 1e-6);
+        assert!((quantize_rating(0.62, 5, false) - 4.0).abs() < 1e-6);
+
+        let mut config = EngineConfig {
+            viewport: Viewport::new(px(412.0), px(800.0)),
+            clock: nsh_engine::Clock::manual(std::time::SystemTime::now()),
+            ..EngineConfig::new(nsh_testing::windowed_root::<XamlCalibrationHarness>())
+        };
+        config.environment.os = nsh_core::platform::Os::Linux;
+        let mut app = Headless::start(config).unwrap();
+        app.first_render().unwrap();
+
+        app.wait_for("text:Cellular Data").unwrap();
+        app.wait_for("text:Disabled").unwrap();
+        app.wait_for("text:3.5 / 5").unwrap();
+
+        // Toggle switch with custom header and labels
+        app.press("role:switch[Cellular Data]").unwrap();
+        app.wait_for("text:hdr_sw=true").unwrap();
+        app.wait_for("text:Enabled").unwrap();
+
+        // Disabled switch refuses presses and stays On
+        assert!(
+            app.press("role:switch[Locked Toggle]").is_err(),
+            "disabled switch should reject press"
+        );
+        app.wait_for("text:On").unwrap();
+
+        // Rating with allow_half_item: starting at 3.5, pressing 5th star cycles 5.0 -> 4.5 -> 0.0
+        app.press("label:5 of 5 stars").unwrap();
+        app.wait_for("text:half=5.0").unwrap();
+        app.press("label:5 of 5 stars").unwrap();
+        app.wait_for("text:half=4.5").unwrap();
+        app.press("label:5 of 5 stars").unwrap();
+        app.wait_for("text:half=0.0").unwrap();
     }
 }

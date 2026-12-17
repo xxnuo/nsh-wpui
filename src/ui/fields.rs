@@ -2999,6 +2999,59 @@ pub fn input_otp(length: impl IntoReactive<u32>) -> OtpInputElement {
 // Combobox / AutoSuggestBox
 // ===========================================================================
 
+/// Filtering strategy for [`Combobox`] (`AutoCompleteBox` `AutoCompleteFilterMode`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, PropEnum)]
+#[non_exhaustive]
+pub enum ComboboxFilterMode {
+    /// Matches items whose label contains the query text case-insensitively (default).
+    #[default]
+    Contains,
+    /// Matches items whose label starts with the query text case-insensitively (WPToolkit `AutoCompleteFilterMode.StartsWith`).
+    StartsWith,
+    /// Matches items whose label contains the query text case-sensitively.
+    ContainsCaseSensitive,
+    /// Matches items whose label starts with the query text case-sensitively.
+    StartsWithCaseSensitive,
+    /// Disables built-in text filtering and shows all items.
+    None,
+}
+
+/// Filters `items` using WPToolkit `AutoCompleteBox` `minimum_prefix_length`
+/// and `filter_mode` semantics, capped at `max_suggestions` (`0` = unlimited).
+fn filter_combobox_items(
+    items: &[SelectItem],
+    query: &str,
+    min_prefix: usize,
+    mode: ComboboxFilterMode,
+    max_suggestions: usize,
+) -> Vec<SelectItem> {
+    let trimmed = query.trim();
+    if min_prefix > 0 && trimmed.chars().count() < min_prefix {
+        return Vec::new();
+    }
+    let lower_q = trimmed.to_lowercase();
+    let iter = items
+        .iter()
+        .filter(|item| {
+            if trimmed.is_empty() {
+                return true;
+            }
+            match mode {
+                ComboboxFilterMode::None => true,
+                ComboboxFilterMode::Contains => item.label.to_lowercase().contains(&lower_q),
+                ComboboxFilterMode::StartsWith => item.label.to_lowercase().starts_with(&lower_q),
+                ComboboxFilterMode::ContainsCaseSensitive => item.label.contains(trimmed),
+                ComboboxFilterMode::StartsWithCaseSensitive => item.label.starts_with(trimmed),
+            }
+        })
+        .cloned();
+    if max_suggestions > 0 {
+        iter.take(max_suggestions).collect()
+    } else {
+        iter.collect()
+    }
+}
+
 /// Props for [`Combobox`] (`AutoSuggestBox`).
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct ComboboxProps {
@@ -3033,6 +3086,12 @@ pub struct ComboboxProps {
     /// Draws the `3px` red WP validation error bar.
     #[prop(default)]
     pub invalid: Prop<bool>,
+    /// Minimum number of typed characters before suggestions appear (WPToolkit `MinimumPrefixLength`, default `0`).
+    #[prop(default)]
+    pub minimum_prefix_length: Prop<usize>,
+    /// How typed query text filters suggestion items (WPToolkit `FilterMode`, default `contains`).
+    #[prop(default)]
+    pub filter_mode: Prop<ComboboxFilterMode>,
     /// Caps visible suggestions (WP `AutoSuggestBox` defaults to `5`; `0` = unlimited).
     #[prop(default = 5)]
     pub max_suggestions: Prop<u32>,
@@ -3056,15 +3115,16 @@ pub enum ComboboxEvent {
     OpenChange(bool),
 }
 
-/// Highlights the first case-insensitive match of `query` inside `title` using
-/// Windows Phone `accent` color and `BOLD` weight.
+/// Highlights the matched portion of `query` inside `title` using
+/// Windows Phone `accent` color and `BOLD` weight according to `mode`.
 fn highlighted_suggestion_title(
     t: WpThemeHandle,
     title_str: SharedString,
     query_str: SharedString,
+    mode: ComboboxFilterMode,
 ) -> View {
     let q = query_str.trim().to_string();
-    if q.is_empty() {
+    if q.is_empty() || mode == ComboboxFilterMode::None {
         return view().child(
             text(title_str)
                 .text_size(px(tokens::TYPE_BODY))
@@ -3072,10 +3132,30 @@ fn highlighted_suggestion_title(
                 .number_of_lines(1),
         );
     }
-    let lower_title = title_str.to_lowercase();
-    let lower_q = q.to_lowercase();
-    if let Some(byte_idx) = lower_title.find(&lower_q) {
-        let end_idx = (byte_idx + lower_q.len()).min(title_str.len());
+    let match_range = match mode {
+        ComboboxFilterMode::None => None,
+        ComboboxFilterMode::Contains => {
+            let lower_title = title_str.to_lowercase();
+            let lower_q = q.to_lowercase();
+            lower_title
+                .find(&lower_q)
+                .map(|b| (b, (b + lower_q.len()).min(title_str.len())))
+        }
+        ComboboxFilterMode::StartsWith => {
+            let lower_title = title_str.to_lowercase();
+            let lower_q = q.to_lowercase();
+            lower_title
+                .starts_with(&lower_q)
+                .then(|| (0, lower_q.len().min(title_str.len())))
+        }
+        ComboboxFilterMode::ContainsCaseSensitive => title_str
+            .find(&q)
+            .map(|b| (b, (b + q.len()).min(title_str.len()))),
+        ComboboxFilterMode::StartsWithCaseSensitive => title_str
+            .starts_with(&q)
+            .then(|| (0, q.len().min(title_str.len()))),
+    };
+    if let Some((byte_idx, end_idx)) = match_range {
         if title_str.is_char_boundary(byte_idx) && title_str.is_char_boundary(end_idx) {
             let before = title_str[..byte_idx].to_owned();
             let matched = title_str[byte_idx..end_idx].to_owned();
@@ -3102,8 +3182,10 @@ fn highlighted_suggestion_title(
     )
 }
 
-/// Windows Phone `AutoSuggestBox` / `Combobox`: filters suggestions
-/// case-insensitively with a 5-suggestion cap and accent substring highlighting.
+/// Windows Phone `AutoCompleteBox` / `AutoSuggestBox` (`Combobox`): supports
+/// `minimum_prefix_length`, `filter_mode` (`contains` / `starts-with`),
+/// 5-suggestion cap, attached `PhoneChromeBrush` dropdown, and accent
+/// highlight on active/selected rows.
 #[component]
 pub fn Combobox(props: ComboboxProps, cx: Scope<ComboboxEvent>) -> impl IntoElement {
     let t = scoped_theme();
@@ -3124,20 +3206,22 @@ pub fn Combobox(props: ComboboxProps, cx: Scope<ComboboxEvent>) -> impl IntoElem
 
     let own_open = signal(props.default_open.get_untracked());
     let is_open = computed(move || props.open.get().unwrap_or_else(|| own_open.get()));
+    let meets_prefix = computed(move || {
+        let min_len = props.minimum_prefix_length.get();
+        min_len == 0 || current_query.get().trim().chars().count() >= min_len
+    });
+    let effective_open = computed(move || is_open.get() && meets_prefix.get());
 
     let visible_items = computed(move || {
-        let q = current_query.get().trim().to_lowercase();
+        let q = current_query.get();
+        let min_prefix = props.minimum_prefix_length.get();
+        let mode = props.filter_mode.get();
         let cap = props.max_suggestions.get() as usize;
         props.items.with(|all| {
-            let iter = all
+            filter_combobox_items(all, &q, min_prefix, mode, cap)
                 .iter()
-                .filter(|item| q.is_empty() || item.label.to_lowercase().contains(&q))
-                .map(SelectItem::to_base);
-            if cap > 0 {
-                iter.take(cap).collect::<Vec<_>>()
-            } else {
-                iter.collect::<Vec<_>>()
-            }
+                .map(SelectItem::to_base)
+                .collect::<Vec<_>>()
         })
     });
 
@@ -3154,12 +3238,12 @@ pub fn Combobox(props: ComboboxProps, cx: Scope<ComboboxEvent>) -> impl IntoElem
         .multiple(props.multiple)
         .value(move || Some(current_value.get()))
         .query(move || Some(current_query.get()))
-        .open(move || Some(is_open.get()))
+        .open(move || Some(effective_open.get()))
         .placeholder(props.placeholder)
         .disabled(move || disabled.get())
         .accessibility_label(label)
         .accessibility_described_by(move || field_cx.and_then(|f| f.described_by.get()))
-        .offset(px(tokens::SPACE_1))
+        .offset(px(0.0))
         .margin(px(tokens::SPACE_2))
         .on_change(move |next: &Vec<SharedString>| {
             if props.value.get_untracked().is_none() {
@@ -3203,12 +3287,13 @@ pub fn Combobox(props: ComboboxProps, cx: Scope<ComboboxEvent>) -> impl IntoElem
         )
         .render_item(move |entry: &nsh_base::SelectEntry| {
             let q = current_query.get();
+            let mode = props.filter_mode.get();
             view()
                 .w_full()
                 .flex_row()
                 .items_center()
                 .justify_between()
-                .child(highlighted_suggestion_title(t, entry.title.clone(), q))
+                .child(highlighted_suggestion_title(t, entry.title.clone(), q, mode))
         })
         .flex_row()
         .items_center()
@@ -3237,7 +3322,8 @@ pub fn Combobox(props: ComboboxProps, cx: Scope<ComboboxEvent>) -> impl IntoElem
             StyleRefinement::default()
                 .rounded(px(tokens::RADIUS))
                 .border(px(tokens::BORDER))
-                .border_color(t.control_border())
+                .border_color(t.accent())
+                .py(px(tokens::SPACE_1))
                 .bg(t.chrome())
                 .text_color(t.foreground()),
         )
@@ -3251,7 +3337,7 @@ pub fn Combobox(props: ComboboxProps, cx: Scope<ComboboxEvent>) -> impl IntoElem
                 .px(px(tokens::SPACE_3))
                 .text_size(px(tokens::TYPE_BODY))
                 .text_color(t.foreground())
-                .selected(|s| s.bg(t.accent().opacity(0.22))),
+                .selected(|s| s.bg(t.accent()).text_color(t.on_accent())),
         )
     };
 
@@ -3262,7 +3348,7 @@ pub fn Combobox(props: ComboboxProps, cx: Scope<ComboboxEvent>) -> impl IntoElem
         }));
         parts.popup_style = Prop::from(IntoReactive::<Style>::into_reactive(popup_style));
         parts.item_class = Prop::from(Some(SharedString::from(
-            "focus:bg-foreground/10 disabled:opacity-40",
+            "focus:bg-wp-accent focus:text-on-accent disabled:opacity-40",
         )));
         parts.item_style = Prop::from(IntoReactive::<TextPartStyle>::into_reactive(move || {
             TextPartStyle::from(item_style())
@@ -3276,7 +3362,7 @@ pub fn Combobox(props: ComboboxProps, cx: Scope<ComboboxEvent>) -> impl IntoElem
             .min_w(px(0.0))
             .h(move || px(input_height(size.get()))),
         t,
-        move || is_open.get(),
+        move || effective_open.get(),
         move || invalid.get(),
         move || disabled.get(),
     )
@@ -3351,4 +3437,47 @@ pub(crate) fn register(registry: &mut Registry) {
         .register::<NumberInput>()
         .register::<OtpInput>()
         .register::<Combobox>();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn combobox_filter_modes_and_minimum_prefix_length_match_autocompletebox() {
+        let items = vec![
+            SelectItem::new("lumia", "Lumia 950"),
+            SelectItem::new("surface", "Surface Phone"),
+            SelectItem::new("alumni", "Alumni Network"),
+            SelectItem::new("lumia_xl", "lumia 950 xl"),
+        ];
+
+        // minimum_prefix_length = 2 suppresses matches for 0-1 char queries
+        assert!(filter_combobox_items(&items, "", 2, ComboboxFilterMode::Contains, 5).is_empty());
+        assert!(filter_combobox_items(&items, "l", 2, ComboboxFilterMode::Contains, 5).is_empty());
+
+        // Contains (case-insensitive default) matches "Lumia 950", "Alumni Network", "lumia 950 xl"
+        let contains = filter_combobox_items(&items, "lu", 2, ComboboxFilterMode::Contains, 5);
+        assert_eq!(contains.len(), 3);
+
+        // StartsWith (case-insensitive) matches only "Lumia 950" and "lumia 950 xl"
+        let starts = filter_combobox_items(&items, "lu", 2, ComboboxFilterMode::StartsWith, 5);
+        assert_eq!(starts.len(), 2);
+        assert_eq!(starts[0].value.as_ref(), "lumia");
+        assert_eq!(starts[1].value.as_ref(), "lumia_xl");
+
+        // StartsWithCaseSensitive matches only "Lumia 950"
+        let starts_cs =
+            filter_combobox_items(&items, "Lu", 1, ComboboxFilterMode::StartsWithCaseSensitive, 5);
+        assert_eq!(starts_cs.len(), 1);
+        assert_eq!(starts_cs[0].value.as_ref(), "lumia");
+
+        // None returns all items once prefix threshold is met
+        let none_mode = filter_combobox_items(&items, "zzz", 1, ComboboxFilterMode::None, 5);
+        assert_eq!(none_mode.len(), 4);
+
+        // minimum_prefix_length = 0 returns all items on empty query
+        let default_zero = filter_combobox_items(&items, "", 0, ComboboxFilterMode::Contains, 2);
+        assert_eq!(default_zero.len(), 2);
+    }
 }
