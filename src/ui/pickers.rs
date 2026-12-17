@@ -494,7 +494,7 @@ pub fn Select(props: SelectProps, cx: Scope<SelectEvent>) -> impl IntoElement {
                                             })
                                     }))
                                     .child(
-                                        scroll().flex_1().w_full().child(dynamic(move || {
+                                        crate::foundation::drag_scroll::wp_scroll().flex_1().w_full().child(dynamic(move || {
                                             let q = search_query.get().trim().to_lowercase();
                                             let selected = current_val.get();
                                             let filtered: Vec<SelectItem> = props.items.with(|all| {

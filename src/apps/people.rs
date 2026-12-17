@@ -386,7 +386,7 @@ pub fn PeopleApp(props: PeopleAppProps, _cx: Scope<PeopleAppEvent>) -> impl Into
                             }))),
                     )
                     .child(
-                        scroll()
+                        crate::foundation::drag_scroll::wp_scroll()
                             .flex_1()
                             .min_h(px(0.0))
                             .w_full()
@@ -516,7 +516,7 @@ pub fn PeopleApp(props: PeopleAppProps, _cx: Scope<PeopleAppEvent>) -> impl Into
                     .h_full()
                     .flex_col()
                     .child(
-                        scroll()
+                        crate::foundation::drag_scroll::wp_scroll()
                             .flex_1()
                             .min_h(px(0.0))
                             .w_full()

@@ -4,7 +4,6 @@
   "version": "1.0.0",
   "build": 1,
   "theme": "../../themes/wpui.json",
-  "dependencies": {
-    "nsh-wpui": { "path": "../.." }
-  }
+  "rust": ".",
+  "root": "Gallery"
 }

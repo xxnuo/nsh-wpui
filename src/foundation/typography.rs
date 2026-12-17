@@ -12,14 +12,55 @@ use nsh_core::{
 
 use crate::tokens;
 
-/// Standard Windows Phone body sans-serif font stack.
-pub const FONT_BODY: &str = "Segoe WP, Segoe UI, Noto Sans, Liberation Sans, sans-serif";
+/// Standard Windows Phone sans-serif font stack (bundled cross-platform `Open Sans`
+/// Light/Regular/SemiBold/Bold + Segoe & CJK fallbacks).
+pub const FONT_BODY: &str = "Open Sans, Segoe WP, Segoe UI, Noto Sans CJK SC, PingFang SC, Microsoft YaHei UI, Microsoft YaHei, Noto Sans, Liberation Sans, sans-serif";
 
-/// Light display font stack for Page titles, Pivot tabs, and Panorama headers.
-pub const FONT_DISPLAY: &str = "Segoe WP Light, Segoe UI Light, Noto Sans Light, Noto Sans, sans-serif";
+/// Light display font stack for Page titles, Pivot tabs, and Panorama headers
+/// (uses unified family with `FontWeight::LIGHT` 300 so Light faces never mismatch).
+pub const FONT_DISPLAY: &str = FONT_BODY;
 
 /// Monospace font stack for code, keycaps, and tabular telemetry.
-pub const FONT_MONO: &str = "Cascadia Code, JetBrains Mono, DejaVu Sans Mono, monospace";
+pub const FONT_MONO: &str = "JetBrains Mono, Cascadia Code, Fira Code, Noto Sans Mono, DejaVu Sans Mono, monospace";
+
+const OPEN_SANS_LIGHT_TTF: &[u8] = include_bytes!("../../assets/fonts/OpenSans-Light.ttf");
+const OPEN_SANS_REGULAR_TTF: &[u8] = include_bytes!("../../assets/fonts/OpenSans-Regular.ttf");
+const OPEN_SANS_SEMIBOLD_TTF: &[u8] = include_bytes!("../../assets/fonts/OpenSans-SemiBold.ttf");
+const OPEN_SANS_BOLD_TTF: &[u8] = include_bytes!("../../assets/fonts/OpenSans-Bold.ttf");
+
+/// Attaches the bundled cross-platform Windows Phone Metro font weights (`Open Sans`
+/// Light 300, Regular 400, SemiBold 600, Bold 700) to a standalone NSH
+/// [`nsh_core::element::Root`] so they are registered before the first frame.
+pub fn with_fonts(root: nsh_core::element::Root) -> nsh_core::element::Root {
+    root.font(OPEN_SANS_LIGHT_TTF)
+        .font(OPEN_SANS_REGULAR_TTF)
+        .font(OPEN_SANS_SEMIBOLD_TTF)
+        .font(OPEN_SANS_BOLD_TTF)
+}
+
+/// Registers the bundled Metro fonts on the active NSH runtime if not already queued
+/// on this thread (safety net when a host binary calls `wp::init()` without [`with_fonts`]).
+pub(crate) fn ensure_runtime_fonts() {
+    thread_local! {
+        static QUEUED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
+    if nsh_core::prelude::try_global::<crate::theme::ActiveWpTheme>().is_none() {
+        return;
+    }
+    if QUEUED.with(|q| q.replace(true)) {
+        return;
+    }
+    nsh_core::prelude::spawn(async {
+        for bytes in [
+            OPEN_SANS_LIGHT_TTF,
+            OPEN_SANS_REGULAR_TTF,
+            OPEN_SANS_SEMIBOLD_TTF,
+            OPEN_SANS_BOLD_TTF,
+        ] {
+            let _ = nsh_core::prelude::register_font(bytes.to_vec()).await;
+        }
+    });
+}
 
 /// Windows Phone Type Ramp levels.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default, PropEnum)]

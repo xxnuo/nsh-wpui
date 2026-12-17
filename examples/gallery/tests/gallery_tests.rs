@@ -1,0 +1,156 @@
+//! Headless smoke, navigation, and mouse-drag interaction tests for the
+//! default pure-Rust `NSH-WPUI Gallery` (`examples/gallery`).
+
+use std::time::Duration;
+
+use nsh_core::{Size as Viewport, geometry::point, prelude::*};
+use nsh_engine::EngineConfig;
+use nsh_testing::{DragOptions, Headless};
+use nsh_wpui_gallery::Gallery;
+
+fn start_gallery() -> Headless {
+    let config = EngineConfig {
+        viewport: Viewport::new(px(420.0), px(820.0)),
+        clock: nsh_engine::Clock::manual(std::time::SystemTime::now()),
+        ..EngineConfig::new(nsh_core::element::Root::of::<Gallery>())
+    };
+    let mut app = Headless::start(config).unwrap();
+    app.first_render().unwrap();
+    app
+}
+
+#[test]
+fn gallery_home_mouse_drag_scroll_and_categories() {
+    let mut app = start_gallery();
+
+    // 1. Clean WP8.1 Gallery Home Directory (zero nested shells)
+    app.wait_for("text:gallery").unwrap();
+    app.wait_for("text:WP8.1 Full System").unwrap();
+    app.wait_for("text:Panorama Hub Demo").unwrap();
+    app.wait_for("text:typography & icons").unwrap();
+    app.wait_for("text:toggles & pickers").unwrap();
+    assert!(
+        !app.shows("role:button[contract pickers]"),
+        "lower categories should initially be below the 420x820 fold"
+    );
+
+    // 2. Mouse drag upward scrolls Home Directory down without clicking the dragged row
+    app.drag(
+        "role:button[toggles & pickers]",
+        point(px(0.0), px(-450.0)),
+        DragOptions::default(),
+    )
+    .unwrap();
+    app.wait(Duration::from_millis(80)).unwrap();
+    assert!(
+        !app.shows("text:toggle switches"),
+        "mouse drag scrolling should not trigger press on the dragged category row"
+    );
+    assert!(
+        !app.shows("text:COMPONENT CATALOG"),
+        "top header should scroll off the top of the viewport after dragging upward"
+    );
+    app.wait_for("text:contract pickers").unwrap();
+
+    // 3. Open `dialogs & progress` (now in view after scroll) and confirm MessageBox
+    app.press("role:button[dialogs & progress]").unwrap();
+    app.wait_for("text:MessageBox & Dialog").unwrap();
+    app.press("role:button[open MessageBox]").unwrap();
+    app.wait_for("text:delete draft?").unwrap();
+    app.press("role:button[delete]").unwrap();
+    app.wait_for("text:Dialog result: Confirmed delete")
+        .unwrap();
+    app.press("role:button[Back to Gallery]").unwrap();
+    app.wait_for("text:COMPONENT CATALOG").unwrap();
+
+    // 4. Open `toggles & pickers`, test horizontal mouse-drag on ToggleSwitch
+    app.press("role:button[toggles & pickers]").unwrap();
+    app.wait_for("text:toggle switches").unwrap();
+    app.wait_for("text:Wi-Fi: On · Bluetooth: Off").unwrap();
+
+    // Drag Wi-Fi switch left (off) with mouse
+    app.drag(
+        "role:switch[Wi-Fi networking]",
+        point(px(-48.0), px(0.0)),
+        DragOptions::default(),
+    )
+    .unwrap();
+    app.wait_for("text:Wi-Fi: Off · Bluetooth: Off").unwrap();
+
+    // Return cleanly via Back to Gallery
+    app.press("role:button[Back to Gallery]").unwrap();
+    app.wait_for("text:COMPONENT CATALOG").unwrap();
+
+    // 5. Mouse-drag down to `contract pickers` and verify RingtoneChooser opens
+    app.drag(
+        "role:button[toggles & pickers]",
+        point(px(0.0), px(-450.0)),
+        DragOptions::default(),
+    )
+    .unwrap();
+    app.wait(Duration::from_millis(80)).unwrap();
+    app.press("role:button[contract pickers]").unwrap();
+    app.wait_for("text:9 WP8.1 contract pickers").unwrap();
+    app.press("role:button[RingtoneChooser]").unwrap();
+    app.wait_for("text:choose ringtone").unwrap();
+}
+
+#[test]
+fn gallery_panorama_mode_mouse_drag_and_exit() {
+    let mut app = start_gallery();
+    app.wait_for("text:Panorama Hub Demo").unwrap();
+
+    // Launch peer full-bleed Panorama Hub mode
+    app.press("role:button[Panorama Hub Demo]").unwrap();
+    app.wait_for("text:panorama").unwrap();
+    app.wait_for("text:whats new").unwrap();
+
+    // Mouse-drag left to swipe to next section ("recent")
+    app.drag(
+        "text:whats new",
+        point(px(-220.0), px(0.0)),
+        DragOptions::default(),
+    )
+    .unwrap();
+    app.wait(Duration::from_millis(80)).unwrap();
+    app.wait_for("text:Outlook Mail").unwrap();
+
+    // Swipe right back to "whats new" and return to Gallery
+    app.drag(
+        "text:recent",
+        point(px(220.0), px(0.0)),
+        DragOptions::default(),
+    )
+    .unwrap();
+    app.wait(Duration::from_millis(80)).unwrap();
+    app.press("role:button[back to gallery]").unwrap();
+    app.wait_for("text:COMPONENT CATALOG").unwrap();
+}
+
+#[test]
+fn gallery_os_mode_fullscreen_and_clean_exit() {
+    let mut app = start_gallery();
+    app.wait_for("text:WP8.1 Full System").unwrap();
+
+    // Launch peer full-screen WP8.1 OS mode (zero gallery_slot nesting)
+    app.press("role:button[WP8.1 Full System]").unwrap();
+    app.wait_for("role:button[Exit to Gallery]").unwrap();
+    app.wait_for("text:Phone").unwrap();
+
+    // Mouse-drag Start Screen left to swipe into the A-Z AppList
+    app.drag(
+        "text:Weather",
+        point(px(-240.0), px(0.0)),
+        DragOptions::default(),
+    )
+    .unwrap();
+    app.wait(Duration::from_millis(120)).unwrap();
+
+    // Launch Alarms from AppList inside OS
+    app.press("text:Alarms >> nth=0").unwrap();
+    app.wait_for("text:ALARMS").unwrap();
+
+    // Exit cleanly back to Gallery Home Directory via hardware strip button
+    app.press("role:button[Exit to Gallery]").unwrap();
+    app.wait_for("text:COMPONENT CATALOG").unwrap();
+}

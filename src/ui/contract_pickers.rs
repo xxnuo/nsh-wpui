@@ -782,7 +782,7 @@ pub fn FileOpenPicker(
                         })
                     }))
                     .child(
-                        scroll()
+                        crate::foundation::drag_scroll::wp_scroll()
                             .flex_1()
                             .min_h(px(0.0))
                             .w_full()
@@ -1092,7 +1092,7 @@ pub fn FileSavePicker(
                             ),
                     )
                     .child(
-                        scroll()
+                        crate::foundation::drag_scroll::wp_scroll()
                             .flex_1()
                             .min_h(px(0.0))
                             .w_full()
@@ -1353,7 +1353,7 @@ pub fn FolderPicker(
                         },
                     ))
                     .child(
-                        scroll()
+                        crate::foundation::drag_scroll::wp_scroll()
                             .flex_1()
                             .min_h(px(0.0))
                             .w_full()
@@ -1639,7 +1639,7 @@ pub fn SharePicker(props: SharePickerProps, cx: Scope<SharePickerEvent>) -> impl
                             })),
                     )
                     .child(
-                        scroll()
+                        crate::foundation::drag_scroll::wp_scroll()
                             .flex_1()
                             .min_h(px(0.0))
                             .w_full()
@@ -1935,7 +1935,7 @@ pub fn OpenWithPicker(
                             ),
                     )
                     .child(
-                        scroll()
+                        crate::foundation::drag_scroll::wp_scroll()
                             .flex_1()
                             .min_h(px(0.0))
                             .w_full()
@@ -2192,7 +2192,7 @@ pub fn PhotoChooser(
                         },
                     ))
                     .child(
-                        scroll()
+                        crate::foundation::drag_scroll::wp_scroll()
                             .flex_1()
                             .min_h(px(0.0))
                             .w_full()
@@ -2494,7 +2494,7 @@ pub fn ContactPicker(
                             ),
                     )
                     .child(
-                        scroll()
+                        crate::foundation::drag_scroll::wp_scroll()
                             .flex_1()
                             .min_h(px(0.0))
                             .w_full()
@@ -2783,7 +2783,7 @@ pub fn PhoneNumberChooser(
                             ),
                     )
                     .child(
-                        scroll()
+                        crate::foundation::drag_scroll::wp_scroll()
                             .flex_1()
                             .min_h(px(0.0))
                             .w_full()
@@ -3056,7 +3056,7 @@ pub fn RingtoneChooser(
                         SharedString::from("choose ringtone"),
                     ))
                     .child(
-                        scroll()
+                        crate::foundation::drag_scroll::wp_scroll()
                             .flex_1()
                             .min_h(px(0.0))
                             .w_full()

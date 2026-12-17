@@ -25,7 +25,7 @@ use nsh_base::{
     text_view::PartStyle,
 };
 use nsh_core::{
-    AccessibilityState, MouseButton, MouseEvent, PressEvent, TouchEvent, TouchPhase,
+    AccessibilityState, MouseEvent, PressEvent, TouchEvent, TouchPhase,
     element::{
         ImageSrc, JsHost, JsIn, JsKind, JsOwned, JsPrimitive, JsValue, PropError, StyleRefinement,
         TsTypes,
@@ -36,6 +36,7 @@ use nsh_core::{
 
 use crate::{
     foundation::{
+        drag_scroll::{claim_pointer, release_pointer, wp_scroll, wp_scroll_x},
         icons::{IconName, icon},
         motion::{
             SlideDirection, WpPresence, loops_paused, norm_from_point, play_motion, press_tilt,
@@ -846,7 +847,7 @@ pub fn JumpList(props: JumpListProps, cx: Scope<JumpListEvent>) -> impl IntoElem
         .overflow_hidden()
         .flex_col()
         .child(
-            scroll()
+            wp_scroll()
                 .flex_1()
                 .min_h(px(0.0))
                 .overflow_hidden()
@@ -4314,8 +4315,7 @@ pub fn AttachmentTrigger(
 /// Horizontal scrolling group of [`Attachment`]s.
 #[component]
 pub fn AttachmentGroup(props: AttachmentPartProps, _cx: Scope<NoEvent>) -> impl IntoElement {
-    scroll()
-        .horizontal()
+    wp_scroll_x()
         .scrollbar(false)
         .w_full()
         .child(
@@ -4781,22 +4781,20 @@ pub fn ListView(props: ListViewProps, cx: Scope<ListViewEvent>) -> impl IntoElem
     view()
         .w_full()
         .flex_col()
-        .on_mouse_move(move |ev: &MouseEvent| {
-            if ev.pressed_button == Some(MouseButton::Left) && drag_state.get_untracked().is_some()
-            {
-                update_drag(ev.page_position.y.0);
-            }
-        })
-        .on_press_up(move |_: &PressEvent| {
-            finish_drag();
-        })
         .on_touch(move |ev: &TouchEvent| {
-            if drag_state.get_untracked().is_some()
-                && let Some(pt) = ev.points.first()
-            {
+            if let Some(pt) = ev.points.first() {
                 match ev.phase {
-                    TouchPhase::Move => update_drag(pt.page.y.0),
-                    TouchPhase::End | TouchPhase::Cancel => finish_drag(),
+                    TouchPhase::Move => {
+                        if drag_state.get_untracked().is_some() {
+                            update_drag(pt.page.y.0);
+                        }
+                    }
+                    TouchPhase::End | TouchPhase::Cancel => {
+                        release_pointer(pt.id);
+                        if drag_state.get_untracked().is_some() {
+                            finish_drag();
+                        }
+                    }
                     TouchPhase::Start => {}
                 }
             }
@@ -4917,21 +4915,12 @@ pub fn ListView(props: ListViewProps, cx: Scope<ListViewEvent>) -> impl IntoElem
                                         .flex_row()
                                         .items_center()
                                         .justify_center()
-                                        .on_press_down(move |ev: &PressEvent| {
-                                            if !disabled {
-                                                drag_state.set(Some((
-                                                    idx,
-                                                    ev.page_position.y.0,
-                                                    0.0,
-                                                    idx,
-                                                )));
-                                            }
-                                        })
                                         .on_touch(move |ev: &TouchEvent| {
                                             if !disabled
                                                 && ev.phase == TouchPhase::Start
                                                 && let Some(pt) = ev.points.first()
                                             {
+                                                claim_pointer(pt.id);
                                                 drag_state.set(Some((
                                                     idx,
                                                     pt.page.y.0,

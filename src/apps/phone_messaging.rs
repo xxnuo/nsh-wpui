@@ -302,7 +302,7 @@ pub fn PhoneApp(props: PhoneAppProps, _cx: Scope<PhoneAppEvent>) -> impl IntoEle
                         .header("history")
                         .value(Some("history".into()))
                         .child(
-                            scroll()
+                            crate::foundation::drag_scroll::wp_scroll()
                                 .flex_1()
                                 .min_h(px(0.0))
                                 .w_full()
@@ -401,7 +401,7 @@ pub fn PhoneApp(props: PhoneAppProps, _cx: Scope<PhoneAppEvent>) -> impl IntoEle
                         .header("speed dial")
                         .value(Some("speed dial".into()))
                         .child(
-                            scroll()
+                            crate::foundation::drag_scroll::wp_scroll()
                                 .flex_1()
                                 .min_h(px(0.0))
                                 .w_full()
@@ -474,7 +474,7 @@ pub fn PhoneApp(props: PhoneAppProps, _cx: Scope<PhoneAppEvent>) -> impl IntoEle
                         .header("keypad")
                         .value(Some("keypad".into()))
                         .child(
-                            scroll()
+                            crate::foundation::drag_scroll::wp_scroll()
                                 .flex_1()
                                 .min_h(px(0.0))
                                 .w_full()
@@ -946,7 +946,7 @@ pub fn MessagingApp(props: MessagingAppProps, _cx: Scope<MessagingAppEvent>) -> 
                             .child(typography::header(text(thread.contact.clone()))),
                     )
                     .child(
-                        scroll()
+                        crate::foundation::drag_scroll::wp_scroll()
                             .flex_1()
                             .min_h(px(0.0))
                             .w_full()
@@ -1087,7 +1087,7 @@ pub fn MessagingApp(props: MessagingAppProps, _cx: Scope<MessagingAppEvent>) -> 
                                     .header("threads")
                                     .value(Some("threads".into()))
                                     .child(
-                                        scroll()
+                                        crate::foundation::drag_scroll::wp_scroll()
                                             .flex_1()
                                             .min_h(px(0.0))
                                             .w_full()
@@ -1113,7 +1113,7 @@ pub fn MessagingApp(props: MessagingAppProps, _cx: Scope<MessagingAppEvent>) -> 
                                     .header("unread")
                                     .value(Some("unread".into()))
                                     .child(
-                                        scroll()
+                                        crate::foundation::drag_scroll::wp_scroll()
                                             .flex_1()
                                             .min_h(px(0.0))
                                             .w_full()

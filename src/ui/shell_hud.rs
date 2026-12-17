@@ -12,14 +12,14 @@
 use std::{rc::Rc, time::Duration};
 
 use nsh_core::{
-    AccessibilityState, Checked, MouseEvent, PressEvent, TouchEvent, TouchPhase,
+    AccessibilityState, Checked, PressEvent, TouchEvent, TouchPhase,
     element::input,
     prelude::*,
-    time::unix_ms,
 };
 
 use crate::{
     foundation::{
+        drag_scroll::{claim_pointer, release_pointer, wp_scroll},
         feedback::{WpHaptic, WpSound, play_dtmf, play_sound, trigger_haptic},
         icons::{IconName, icon},
         motion::{
@@ -1067,57 +1067,40 @@ pub fn PowerOffCurtain(
                         .flex_col()
                         .items_center()
                         .gap(px(tokens::SPACE_4))
-                        .on_press_down(move |ev: &PressEvent| {
-                            if presence.closing.get_untracked() || goodbye.get_untracked() {
-                                return;
-                            }
-                            let y = ev.page_position.y.0;
-                            mouse_start_y.replace(Some(y));
-                            t_down.reset();
-                            t_down.push(0.0, y, unix_ms());
-                        })
-                        .on_mouse_move(move |ev: &MouseEvent| {
-                            if let Some(sy) = mouse_start_y.get() {
-                                let y = ev.page_position.y.0;
-                                let max_drag = (viewport_h.get_untracked() * 0.65).max(260.0);
-                                let dy = (y - sy).clamp(0.0, max_drag);
-                                drag_y_val.replace(dy);
-                                curtain_y.set(dy);
-                                t_move.push(0.0, y, unix_ms());
-                            }
-                        })
-                        .on_press_up(move |_: &PressEvent| {
-                            if mouse_start_y.replace(None).is_some() {
-                                finish_mouse();
-                            }
-                        })
-                        .on_touch(move |ev: &TouchEvent| {
-                            let Some(pt) = ev.points.first() else {
-                                return;
-                            };
-                            let y = f32::from(pt.page.y);
-                            match ev.phase {
-                                TouchPhase::Start => {
-                                    if presence.closing.get_untracked() || goodbye.get_untracked() {
-                                        return;
-                                    }
-                                    touch_start_y.replace(Some(y));
-                                    t_touch.reset();
-                                    t_touch.push(0.0, y, ev.timestamp);
-                                }
-                                TouchPhase::Move => {
-                                    if let Some(sy) = touch_start_y.get() {
-                                        let max_drag =
-                                            (viewport_h.get_untracked() * 0.65).max(260.0);
-                                        let dy = (y - sy).clamp(0.0, max_drag);
-                                        drag_y_val.replace(dy);
-                                        curtain_y.set(dy);
+                        .on_touch({
+                            let _ = (&mouse_start_y, &t_down, &t_move, &finish_mouse);
+                            move |ev: &TouchEvent| {
+                                let Some(pt) = ev.points.first() else {
+                                    return;
+                                };
+                                let y = f32::from(pt.page.y);
+                                match ev.phase {
+                                    TouchPhase::Start => {
+                                        if presence.closing.get_untracked()
+                                            || goodbye.get_untracked()
+                                        {
+                                            return;
+                                        }
+                                        claim_pointer(pt.id);
+                                        touch_start_y.replace(Some(y));
+                                        t_touch.reset();
                                         t_touch.push(0.0, y, ev.timestamp);
                                     }
-                                }
-                                TouchPhase::End | TouchPhase::Cancel => {
-                                    if touch_start_y.replace(None).is_some() {
-                                        finish_touch();
+                                    TouchPhase::Move => {
+                                        if let Some(sy) = touch_start_y.get() {
+                                            let max_drag =
+                                                (viewport_h.get_untracked() * 0.65).max(260.0);
+                                            let dy = (y - sy).clamp(0.0, max_drag);
+                                            drag_y_val.replace(dy);
+                                            curtain_y.set(dy);
+                                            t_touch.push(0.0, y, ev.timestamp);
+                                        }
+                                    }
+                                    TouchPhase::End | TouchPhase::Cancel => {
+                                        release_pointer(pt.id);
+                                        if touch_start_y.replace(None).is_some() {
+                                            finish_touch();
+                                        }
                                     }
                                 }
                             }
@@ -1631,7 +1614,7 @@ pub fn CortanaOverlay(
                 )
                 // Borderless Metro digest cards + "try asking me"
                 .child(
-                    scroll()
+                    wp_scroll()
                         .flex_1()
                         .min_h(px(0.0))
                         .scrollbar(false)

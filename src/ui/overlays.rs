@@ -19,7 +19,7 @@ use nsh_base::{
     toast_stack as base_toast_stack, toolbar as base_toolbar,
 };
 use nsh_core::{
-    Checked, KeyEvent, MouseButton, MouseEvent, PressEvent, TouchEvent, TouchPhase,
+    Checked, KeyEvent, MouseButton, MouseEvent, TouchEvent, TouchPhase,
     TransformKind,
     element::{
         Arg, ElementTarget, ImageSrc, JsHost, JsIn, JsKind, JsOwned, JsValue, Painter, PropError,
@@ -27,11 +27,12 @@ use nsh_core::{
     },
     keymap::When,
     prelude::*,
-    time::{now, unix_ms},
+    time::now,
 };
 
 use crate::{
     foundation::{
+        drag_scroll::{wp_scroll, wp_scroll_x},
         feedback::{WpHaptic, WpSound, play_sound, trigger_haptic},
         icons::{IconName, icon},
         motion::{
@@ -2523,7 +2524,7 @@ pub struct CommandListProps {
 /// Scrollable Metro container for composable [`Command`] items and groups.
 #[component]
 pub fn CommandList(props: CommandListProps) -> impl IntoElement {
-    scroll()
+    wp_scroll()
         .max_h(px(320.0))
         .py(px(tokens::SPACE_1))
         .child(props.children)
@@ -3952,7 +3953,7 @@ pub fn ActionCenter(props: ActionCenterProps, cx: Scope<ActionCenterEvent>) -> i
                 )
                 // Grouped notification feed
                 .child(
-                    scroll()
+                    wp_scroll()
                         .w_full()
                         .max_h(px(280.0))
                         .child(
@@ -4071,7 +4072,31 @@ pub fn ActionCenter(props: ActionCenterProps, cx: Scope<ActionCenterEvent>) -> i
                 .w_full()
                 .pt(px(tokens::SPACE_1))
                 .items_center()
-                .on_press(move || close_handle.set(false))
+                .on_press({
+                    let close_tap = close_handle.clone();
+                    move || close_tap.set(false)
+                })
+                .on_touch({
+                    let handle_drag_y = Cell::new(None::<f32>);
+                    move |ev: &TouchEvent| {
+                        let Some(pt) = ev.points.first() else {
+                            return;
+                        };
+                        let y = f32::from(pt.page.y);
+                        match ev.phase {
+                            TouchPhase::Start => handle_drag_y.set(Some(y)),
+                            TouchPhase::Move => {
+                                if let Some(sy) = handle_drag_y.get()
+                                    && y - sy <= -28.0
+                                {
+                                    handle_drag_y.set(None);
+                                    close_handle.set(false);
+                                }
+                            }
+                            TouchPhase::End | TouchPhase::Cancel => handle_drag_y.set(None),
+                        }
+                    }
+                })
                 .child(
                     view()
                         .w(px(48.0))
@@ -4511,73 +4536,45 @@ pub fn LockScreen(props: LockScreenProps, cx: Scope<LockScreenEvent>) -> impl In
             .pb(move || {
                 px(tokens::SPACE_6 + if in_wp_shell { 0.0 } else { safe_area().bottom.0 })
             })
-        .on_press_down(move |ev: &PressEvent| {
-            if presence.closing.get_untracked() || unlocking.get() {
-                return;
-            }
-            let x = ev.page_position.x.0;
-            let y = ev.page_position.y.0;
-            mouse_swipe_start.replace(Some((x, y)));
-            t_down.reset();
-            t_down.push(x, y, unix_ms());
-        })
-        .on_mouse_move(move |ev: &MouseEvent| {
-            if let Some((sx, sy)) = mouse_swipe_start.get() {
-                let x = ev.page_position.x.0;
-                let y = ev.page_position.y.0;
-                let dx = x - sx;
-                let dy = y - sy;
-                if dy.abs() >= dx.abs() {
-                    let clamped = dy.clamp(-viewport_h.get_untracked().max(480.0), 0.0);
-                    drag_y_val.replace(clamped);
-                    curtain_y.set(clamped);
-                } else if props.kids_corner_enabled.get_untracked() {
-                    let clamped = dx.clamp(-viewport_w.get_untracked().max(320.0), 0.0);
-                    drag_x_val.replace(clamped);
-                    curtain_x.set(clamped);
-                }
-                t_move.push(x, y, unix_ms());
-            }
-        })
-        .on_press_up(move |_: &PressEvent| {
-            if mouse_swipe_start.replace(None).is_some() {
-                finish_mouse();
-            }
-        })
-        .on_touch(move |e: &TouchEvent| {
-            let Some(pt) = e.points.first() else {
-                return;
-            };
-            let x = f32::from(pt.page.x);
-            let y = f32::from(pt.page.y);
-            match e.phase {
-                TouchPhase::Start => {
-                    if presence.closing.get_untracked() || unlocking.get() {
-                        return;
-                    }
-                    touch_swipe_start.replace(Some((x, y)));
-                    t_touch.reset();
-                    t_touch.push(x, y, e.timestamp);
-                }
-                TouchPhase::Move => {
-                    if let Some((sx, sy)) = touch_swipe_start.get() {
-                        let dx = x - sx;
-                        let dy = y - sy;
-                        if dy.abs() >= dx.abs() {
-                            let clamped = dy.clamp(-viewport_h.get_untracked().max(480.0), 0.0);
-                            drag_y_val.replace(clamped);
-                            curtain_y.set(clamped);
-                        } else if props.kids_corner_enabled.get_untracked() {
-                            let clamped = dx.clamp(-viewport_w.get_untracked().max(320.0), 0.0);
-                            drag_x_val.replace(clamped);
-                            curtain_x.set(clamped);
+        .on_touch({
+            let _ = (&mouse_swipe_start, &t_down, &t_move, &finish_mouse);
+            move |e: &TouchEvent| {
+                let Some(pt) = e.points.first() else {
+                    return;
+                };
+                let x = f32::from(pt.page.x);
+                let y = f32::from(pt.page.y);
+                match e.phase {
+                    TouchPhase::Start => {
+                        if presence.closing.get_untracked() || unlocking.get() {
+                            return;
                         }
+                        touch_swipe_start.replace(Some((x, y)));
+                        t_touch.reset();
                         t_touch.push(x, y, e.timestamp);
                     }
-                }
-                TouchPhase::End | TouchPhase::Cancel => {
-                    if touch_swipe_start.replace(None).is_some() {
-                        finish_touch();
+                    TouchPhase::Move => {
+                        if let Some((sx, sy)) = touch_swipe_start.get() {
+                            let dx = x - sx;
+                            let dy = y - sy;
+                            if dy.abs() >= dx.abs() {
+                                let clamped =
+                                    dy.clamp(-viewport_h.get_untracked().max(480.0), 0.0);
+                                drag_y_val.replace(clamped);
+                                curtain_y.set(clamped);
+                            } else if props.kids_corner_enabled.get_untracked() {
+                                let clamped =
+                                    dx.clamp(-viewport_w.get_untracked().max(320.0), 0.0);
+                                drag_x_val.replace(clamped);
+                                curtain_x.set(clamped);
+                            }
+                            t_touch.push(x, y, e.timestamp);
+                        }
+                    }
+                    TouchPhase::End | TouchPhase::Cancel => {
+                        if touch_swipe_start.replace(None).is_some() {
+                            finish_touch();
+                        }
                     }
                 }
             }
@@ -4876,7 +4873,7 @@ pub fn LockScreen(props: LockScreenProps, cx: Scope<LockScreenEvent>) -> impl In
                             ),
                     )
                     .child(
-                        scroll()
+                        wp_scroll()
                             .flex_1()
                             .child(
                                 view()
@@ -5142,8 +5139,7 @@ pub fn TaskSwitcher(props: TaskSwitcherProps, cx: Scope<TaskSwitcherEvent>) -> i
                                     .into_element()
                             } else {
                                 let pick_close = pick_close.clone();
-                                scroll()
-                                    .horizontal()
+                                wp_scroll_x()
                                     .w_full()
                                     .child(
                                         view()

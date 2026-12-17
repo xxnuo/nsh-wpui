@@ -20,6 +20,8 @@ fn wpui_theme_json_is_current_and_leniently_clean() {
         "unexpected ignored keys in wpui.json: {ignored:?}"
     );
     assert_eq!(parsed.number("radius"), Some(0.0));
+    assert_eq!(parsed.font("font-sans").as_deref(), Some("Open Sans"));
+    assert_eq!(parsed.font("font-mono").as_deref(), Some("JetBrains Mono"));
     assert!(parsed.color("wp-accent").is_some());
     assert!(parsed.color("chrome").is_some());
     assert!(parsed.color("control-border").is_some());

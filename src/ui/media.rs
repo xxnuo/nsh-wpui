@@ -7,7 +7,7 @@
 use std::{cell::RefCell, rc::Rc, time::Duration};
 
 use nsh_core::{
-    AccessibilityState, MouseButton, MouseEvent, PressEvent, TouchEvent, TouchPhase,
+    AccessibilityState, TouchEvent, TouchPhase,
     audio::{AudioEvent, PlayerSettings},
     canvas::{LineCap, LineJoin},
     element::{AudioPlayer, Painter, audio_available, audio_player, canvas, video},
@@ -16,6 +16,7 @@ use nsh_core::{
 
 use crate::{
     foundation::{
+        drag_scroll::{claim_pointer, release_pointer},
         icons::{IconName, icon},
         motion::{loops_paused, press_tilt, timing_fast, transition_colors},
         typography,
@@ -868,26 +869,21 @@ pub fn MediaPlayer(props: MediaPlayerProps, cx: Scope<MediaPlayerEvent>) -> impl
                                     .on_layout(move |b: &Bounds<Points>| {
                                         scrub_width.set(b.size.width.0.max(1.0));
                                     })
-                                    .on_press_down(move |ev: &PressEvent| {
-                                        scrubbing.set(true);
-                                        scrub_from_x(ev.position.x.0);
-                                    })
-                                    .on_mouse_move(move |ev: &MouseEvent| {
-                                        if scrubbing.get_untracked() {
-                                            scrub_from_x(ev.position.x.0);
-                                        }
-                                    })
-                                    .on_press_up(move |_: &PressEvent| {
-                                        scrubbing.set(false);
-                                    })
                                     .on_touch(move |ev: &TouchEvent| {
                                         if let Some(pt) = ev.points.first() {
                                             match ev.phase {
-                                                TouchPhase::Start | TouchPhase::Move => {
+                                                TouchPhase::Start => {
+                                                    claim_pointer(pt.id);
                                                     scrubbing.set(true);
                                                     scrub_from_x(pt.location.x.0);
                                                 }
+                                                TouchPhase::Move => {
+                                                    if scrubbing.get_untracked() {
+                                                        scrub_from_x(pt.location.x.0);
+                                                    }
+                                                }
                                                 TouchPhase::End | TouchPhase::Cancel => {
+                                                    release_pointer(pt.id);
                                                     scrubbing.set(false);
                                                 }
                                             }
@@ -1119,17 +1115,25 @@ pub fn MediaPlayer(props: MediaPlayerProps, cx: Scope<MediaPlayerEvent>) -> impl
                                             .on_layout(move |b: &Bounds<Points>| {
                                                 volume_width.set(b.size.width.0.max(1.0));
                                             })
-                                            .on_press_down(move |ev: &PressEvent| {
-                                                volume_dragging.set(true);
-                                                vol_from_x(ev.position.x.0);
-                                            })
-                                            .on_mouse_move(move |ev: &MouseEvent| {
-                                                if volume_dragging.get_untracked() {
-                                                    vol_from_x(ev.position.x.0);
+                                            .on_touch(move |ev: &TouchEvent| {
+                                                if let Some(pt) = ev.points.first() {
+                                                    match ev.phase {
+                                                        TouchPhase::Start => {
+                                                            claim_pointer(pt.id);
+                                                            volume_dragging.set(true);
+                                                            vol_from_x(pt.location.x.0);
+                                                        }
+                                                        TouchPhase::Move => {
+                                                            if volume_dragging.get_untracked() {
+                                                                vol_from_x(pt.location.x.0);
+                                                            }
+                                                        }
+                                                        TouchPhase::End | TouchPhase::Cancel => {
+                                                            release_pointer(pt.id);
+                                                            volume_dragging.set(false);
+                                                        }
+                                                    }
                                                 }
-                                            })
-                                            .on_press_up(move |_: &PressEvent| {
-                                                volume_dragging.set(false);
                                             })
                                             .child(
                                                 view()
@@ -1737,25 +1741,12 @@ pub fn InkPresenter(props: InkPresenterProps, cx: Scope<InkPresenterEvent>) -> i
                 .on_layout(move |b: &Bounds<Points>| {
                     canvas_size.set((b.size.width.0.max(1.0), b.size.height.0.max(1.0)));
                 })
-                .on_press_down(move |ev: &PressEvent| {
-                    begin_input(ev.position.x.0, ev.position.y.0, 0.6);
-                })
-                .on_mouse_move(move |ev: &MouseEvent| {
-                    if ev.pressed_button == Some(MouseButton::Left)
-                        || active_stroke.with_untracked(|s| s.is_some())
-                    {
-                        let p = if ev.pressure > 0.0 { ev.pressure } else { 0.6 };
-                        move_input(ev.position.x.0, ev.position.y.0, p);
-                    }
-                })
-                .on_press_up(move |_: &PressEvent| {
-                    end_input();
-                })
                 .on_touch(move |ev: &TouchEvent| {
                     if let Some(pt) = ev.points.first() {
                         let p = if pt.pressure > 0.0 { pt.pressure } else { 0.6 };
                         match ev.phase {
                             TouchPhase::Start => {
+                                claim_pointer(pt.id);
                                 if pt.eraser {
                                     erase_at(pt.location.x.0, pt.location.y.0);
                                 } else {
@@ -1769,7 +1760,10 @@ pub fn InkPresenter(props: InkPresenterProps, cx: Scope<InkPresenterEvent>) -> i
                                     move_input(pt.location.x.0, pt.location.y.0, p);
                                 }
                             }
-                            TouchPhase::End | TouchPhase::Cancel => end_input(),
+                            TouchPhase::End | TouchPhase::Cancel => {
+                                release_pointer(pt.id);
+                                end_input();
+                            }
                         }
                     }
                 })

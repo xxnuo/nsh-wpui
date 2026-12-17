@@ -87,6 +87,7 @@ pub fn init_with(mode: ThemeMode, accent: WpAccent) {
 /// `ThemeScope` to TSX (`import { ... } from "nsh-wpui"`).
 #[native_module("nsh-wpui")]
 fn native(registry: &mut Registry) {
+    registry.assets(nsh_core::prelude::assets!());
     ui::register(registry);
     apps::register(registry);
 }

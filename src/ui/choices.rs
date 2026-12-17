@@ -2,14 +2,14 @@
 //! ([`ToggleSwitch`]), [`RadioGroup`], [`Radio`] ([`RadioGroupItem`]),
 //! [`Slider`], [`Rating`], and [`ColorPicker`].
 
-use std::rc::Rc;
+use std::{cell::Cell, rc::Rc};
 
 use nsh_base::{
     checkbox as base_checkbox, radio as base_radio, radio_group as base_radio_group,
     slider as base_slider,
 };
 use nsh_core::{
-    AccessibilityState, Checked,
+    AccessibilityState, Checked, TouchEvent, TouchPhase,
     element::layout_rtl,
     geometry::Axis,
     keymap::When,
@@ -18,6 +18,7 @@ use nsh_core::{
 
 use crate::{
     foundation::{
+        drag_scroll::{claim_pointer, release_pointer},
         icons::{IconName, icon},
         motion,
         shorthand::ControlSize,
@@ -380,6 +381,50 @@ pub fn Switch(props: SwitchProps, cx: Scope<CheckedEvent>) -> impl IntoElement {
                 let next = !state.get_untracked();
                 state.set(next);
                 cx.emit(CheckedEvent::Change(next));
+            }
+        })
+        .on_touch({
+            let drag_start = Cell::new(None::<(u32, f32, f32, bool)>);
+            move |ev: &TouchEvent| {
+                if untracked(|| disabled.get()) {
+                    drag_start.set(None);
+                    return;
+                }
+                let Some(pt) = ev.points.first() else {
+                    return;
+                };
+                let x = f32::from(pt.page.x);
+                let y = f32::from(pt.page.y);
+                match ev.phase {
+                    TouchPhase::Start => drag_start.set(Some((pt.id, x, y, false))),
+                    TouchPhase::Move => {
+                        if let Some((pid, sx, sy, mut claimed)) = drag_start.get()
+                            && pid == pt.id
+                        {
+                            let dx = x - sx;
+                            let dy = y - sy;
+                            if !claimed && dx.abs() > 8.0 && dx.abs() > dy.abs() {
+                                claimed = true;
+                                claim_pointer(pid);
+                                drag_start.set(Some((pid, sx, sy, true)));
+                            }
+                            if claimed && dx.abs() >= 14.0 {
+                                let desired = dx > 0.0;
+                                if state.get_untracked() != desired {
+                                    state.set(desired);
+                                    cx.emit(CheckedEvent::Change(desired));
+                                }
+                            }
+                        }
+                    }
+                    TouchPhase::End | TouchPhase::Cancel => {
+                        if let Some((pid, _, _, claimed)) = drag_start.replace(None)
+                            && claimed
+                        {
+                            release_pointer(pid);
+                        }
+                    }
+                }
             }
         })
         .flex_row()

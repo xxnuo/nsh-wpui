@@ -718,7 +718,7 @@ pub fn GamesApp(props: GamesAppProps, cx: Scope<GamesAppEvent>) -> impl IntoElem
     });
 
     let spotlight_panel = pivot_item().header("spotlight").value("spotlight").child(
-        scroll().flex_1().min_h(px(0.0)).scrollbar(false).child(
+        crate::foundation::drag_scroll::wp_scroll().flex_1().min_h(px(0.0)).scrollbar(false).child(
             view()
                 .w_full()
                 .flex_col()
@@ -863,7 +863,7 @@ pub fn GamesApp(props: GamesAppProps, cx: Scope<GamesAppEvent>) -> impl IntoElem
 
     let k_coll = kernel.clone();
     let collection_panel = pivot_item().header("collection").value("collection").child(
-        scroll().flex_1().min_h(px(0.0)).scrollbar(false).child(
+        crate::foundation::drag_scroll::wp_scroll().flex_1().min_h(px(0.0)).scrollbar(false).child(
             view()
                 .w_full()
                 .flex_col()
@@ -926,7 +926,7 @@ pub fn GamesApp(props: GamesAppProps, cx: Scope<GamesAppEvent>) -> impl IntoElem
         .header("achievements")
         .value("achievements")
         .child(
-            scroll().flex_1().min_h(px(0.0)).scrollbar(false).child(
+            crate::foundation::drag_scroll::wp_scroll().flex_1().min_h(px(0.0)).scrollbar(false).child(
                 view()
                     .w_full()
                     .flex_col()

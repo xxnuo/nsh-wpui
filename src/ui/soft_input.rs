@@ -15,6 +15,7 @@ use nsh_core::{
 
 use crate::{
     foundation::{
+        drag_scroll::{claim_pointer, release_pointer},
         feedback::{WpHaptic, WpSound, play_dtmf, play_sound, trigger_haptic},
         icons::{IconName, icon},
         motion::{press_tilt, transition_colors},
@@ -738,44 +739,30 @@ pub fn WordFlowKeyboard(
                                 }
                             });
                         })
-                        .on_press_down(move |ev: &PressEvent| {
-                            let (gx, gy) = match grid_origin.get_untracked() {
-                                Some(origin) => (
-                                    ev.page_position.x.0 - origin.0,
-                                    ev.page_position.y.0 - origin.1,
-                                ),
-                                None => (ev.position.x.0, ev.position.y.0),
-                            };
-                            begin_swipe(gx, gy);
-                        })
-                        .on_mouse_move(move |ev: &MouseEvent| {
-                            let (gx, gy) = match grid_origin.get_untracked() {
-                                Some(origin) => (
-                                    ev.page_position.x.0 - origin.0,
-                                    ev.page_position.y.0 - origin.1,
-                                ),
-                                None => (ev.position.x.0, ev.position.y.0),
-                            };
-                            move_swipe(gx, gy);
-                        })
-                        .on_press_up(move |_: &PressEvent| {
-                            end_swipe_up();
-                        })
-                        .on_touch(move |ev: &TouchEvent| {
-                            let Some(pt) = ev.points.first() else {
-                                return;
-                            };
-                            let (gx, gy) = match grid_origin.get_untracked() {
-                                Some(origin) => (
-                                    f32::from(pt.page.x) - origin.0,
-                                    f32::from(pt.page.y) - origin.1,
-                                ),
-                                None => (pt.location.x.0, pt.location.y.0),
-                            };
-                            match ev.phase {
-                                TouchPhase::Start => begin_swipe(gx, gy),
-                                TouchPhase::Move => move_swipe(gx, gy),
-                                TouchPhase::End | TouchPhase::Cancel => end_swipe_touch(),
+                        .on_touch({
+                            let _ = &end_swipe_up;
+                            move |ev: &TouchEvent| {
+                                let Some(pt) = ev.points.first() else {
+                                    return;
+                                };
+                                let (gx, gy) = match grid_origin.get_untracked() {
+                                    Some(origin) => (
+                                        f32::from(pt.page.x) - origin.0,
+                                        f32::from(pt.page.y) - origin.1,
+                                    ),
+                                    None => (pt.location.x.0, pt.location.y.0),
+                                };
+                                match ev.phase {
+                                    TouchPhase::Start => {
+                                        claim_pointer(pt.id);
+                                        begin_swipe(gx, gy);
+                                    }
+                                    TouchPhase::Move => move_swipe(gx, gy),
+                                    TouchPhase::End | TouchPhase::Cancel => {
+                                        release_pointer(pt.id);
+                                        end_swipe_touch();
+                                    }
+                                }
                             }
                         })
                         .child(dynamic(move || {

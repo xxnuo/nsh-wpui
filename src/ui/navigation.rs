@@ -800,7 +800,7 @@ pub fn Sidebar(props: SidebarProps, cx: Scope<SidebarEvent>) -> impl IntoElement
 
     pane.slot(props.header.get(), |s| s)
         .child(
-            scroll()
+            crate::foundation::drag_scroll::wp_scroll()
                 .flex_1()
                 .min_h(px(0.0))
                 .scrollbar(false)

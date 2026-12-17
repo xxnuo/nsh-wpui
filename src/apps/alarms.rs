@@ -323,7 +323,7 @@ pub fn AlarmsApp(props: AlarmsAppProps, cx: Scope<AlarmsAppEvent>) -> impl IntoE
 
     let k_alarms = kernel.clone();
     let alarms_panel = pivot_item().header("alarms").value("alarms").child(
-        scroll().flex_1().min_h(px(0.0)).scrollbar(false).child(
+        crate::foundation::drag_scroll::wp_scroll().flex_1().min_h(px(0.0)).scrollbar(false).child(
             view()
                 .w_full()
                 .flex_col()
@@ -577,7 +577,7 @@ pub fn AlarmsApp(props: AlarmsAppProps, cx: Scope<AlarmsAppEvent>) -> impl IntoE
     );
 
     let timer_panel = pivot_item().header("timer").value("timer").child(
-        scroll().flex_1().min_h(px(0.0)).scrollbar(false).child(
+        crate::foundation::drag_scroll::wp_scroll().flex_1().min_h(px(0.0)).scrollbar(false).child(
             view()
                 .w_full()
                 .flex_col()
@@ -678,7 +678,7 @@ pub fn AlarmsApp(props: AlarmsAppProps, cx: Scope<AlarmsAppEvent>) -> impl IntoE
     );
 
     let stopwatch_panel = pivot_item().header("stopwatch").value("stopwatch").child(
-        scroll().flex_1().min_h(px(0.0)).scrollbar(false).child(
+        crate::foundation::drag_scroll::wp_scroll().flex_1().min_h(px(0.0)).scrollbar(false).child(
             view()
                 .w_full()
                 .flex_col()
@@ -776,7 +776,7 @@ pub fn AlarmsApp(props: AlarmsAppProps, cx: Scope<AlarmsAppEvent>) -> impl IntoE
         .header("world clock")
         .value("world clock")
         .child(
-            scroll().flex_1().min_h(px(0.0)).scrollbar(false).child(
+            crate::foundation::drag_scroll::wp_scroll().flex_1().min_h(px(0.0)).scrollbar(false).child(
                 view()
                     .w_full()
                     .flex_col()

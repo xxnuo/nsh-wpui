@@ -10,8 +10,7 @@
 use std::f32::consts::PI;
 
 use nsh_core::{
-    AccessibilityState, MouseButton, MouseEvent, PinchEvent, PointerEvents, PressEvent,
-    TouchEvent, TouchPhase, WheelEvent,
+    AccessibilityState, PinchEvent, PointerEvents, PressEvent, TouchEvent, TouchPhase, WheelEvent,
     canvas::{LineCap, LineJoin},
     element::{Painter, canvas},
     prelude::*,
@@ -19,6 +18,7 @@ use nsh_core::{
 
 use crate::{
     foundation::{
+        drag_scroll::{claim_pointer, release_pointer, wp_scroll_x},
         icons::{IconName, icon},
         motion::{continuum_in, play_motion, press_tilt, transition_colors},
         typography,
@@ -681,44 +681,6 @@ pub fn Map(props: MapProps, cx: Scope<MapEvent>) -> impl IntoElement {
         .on_layout(move |b: &Bounds<Points>| {
             viewport.set((b.size.width.0.max(1.0), b.size.height.0.max(1.0)));
         })
-        .on_press_down(move |ev: &PressEvent| {
-            if props.interactive.get_untracked() {
-                drag_last.set(Some((ev.position.x.0, ev.position.y.0)));
-                drag_moved.set(false);
-            }
-        })
-        .on_mouse_move(move |ev: &MouseEvent| {
-            if !props.interactive.get_untracked() {
-                return;
-            }
-            if let Some((lx, ly)) = drag_last.get_untracked()
-                && ev.pressed_button == Some(MouseButton::Left)
-            {
-                let dx = ev.position.x.0 - lx;
-                let dy = ev.position.y.0 - ly;
-                if dx.abs() + dy.abs() > 2.0 {
-                    drag_moved.set(true);
-                    drag_last.set(Some((ev.position.x.0, ev.position.y.0)));
-                    pan_by_pixels(dx, dy);
-                }
-            }
-        })
-        .on_press_up(move |ev: &PressEvent| {
-            let was_dragging = drag_last.get_untracked().is_some();
-            drag_last.set(None);
-            if props.interactive.get_untracked() && was_dragging && !drag_moved.get_untracked() {
-                let (vw, vh) = viewport.get_untracked();
-                let c = screen_to_coord(
-                    ev.position.x.0,
-                    ev.position.y.0,
-                    active_center.get_untracked(),
-                    active_zoom.get_untracked(),
-                    vw,
-                    vh,
-                );
-                cx.emit(MapEvent::MapPress(c));
-            }
-        })
         .on_touch(move |ev: &TouchEvent| {
             if !props.interactive.get_untracked() {
                 return;
@@ -726,6 +688,7 @@ pub fn Map(props: MapProps, cx: Scope<MapEvent>) -> impl IntoElement {
             if let Some(pt) = ev.points.first() {
                 match ev.phase {
                     TouchPhase::Start => {
+                        claim_pointer(pt.id);
                         drag_last.set(Some((pt.location.x.0, pt.location.y.0)));
                         drag_moved.set(false);
                     }
@@ -740,7 +703,25 @@ pub fn Map(props: MapProps, cx: Scope<MapEvent>) -> impl IntoElement {
                             }
                         }
                     }
-                    TouchPhase::End | TouchPhase::Cancel => {
+                    TouchPhase::End => {
+                        release_pointer(pt.id);
+                        let was_dragging = drag_last.get_untracked().is_some();
+                        drag_last.set(None);
+                        if was_dragging && !drag_moved.get_untracked() {
+                            let (vw, vh) = viewport.get_untracked();
+                            let c = screen_to_coord(
+                                pt.location.x.0,
+                                pt.location.y.0,
+                                active_center.get_untracked(),
+                                active_zoom.get_untracked(),
+                                vw,
+                                vh,
+                            );
+                            cx.emit(MapEvent::MapPress(c));
+                        }
+                    }
+                    TouchPhase::Cancel => {
+                        release_pointer(pt.id);
                         drag_last.set(None);
                     }
                 }
@@ -1059,8 +1040,7 @@ pub fn Lens(props: LensProps, cx: Scope<LensEvent>) -> impl IntoElement {
     let current_selected =
         computed(move || props.selected.get().or_else(|| own_selected.get()));
 
-    scroll()
-        .horizontal()
+    wp_scroll_x()
         .scrollbar(false)
         .w_full()
         .child(
@@ -1624,14 +1604,21 @@ pub fn CameraViewfinder(
                         .on_layout(move |b: &Bounds<Points>| {
                             dial_size.set((b.size.width.0.max(1.0), b.size.height.0.max(1.0)));
                         })
-                        .on_press_down(move |ev: &PressEvent| {
-                            let (dw, _) = dial_size.get_untracked();
-                            set_param_fraction(param, ev.position.x.0 / dw);
-                        })
-                        .on_mouse_move(move |ev: &MouseEvent| {
-                            if ev.pressed_button == Some(MouseButton::Left) {
+                        .on_touch(move |ev: &TouchEvent| {
+                            if let Some(pt) = ev.points.first() {
                                 let (dw, _) = dial_size.get_untracked();
-                                set_param_fraction(param, ev.position.x.0 / dw);
+                                match ev.phase {
+                                    TouchPhase::Start => {
+                                        claim_pointer(pt.id);
+                                        set_param_fraction(param, pt.location.x.0 / dw);
+                                    }
+                                    TouchPhase::Move => {
+                                        set_param_fraction(param, pt.location.x.0 / dw);
+                                    }
+                                    TouchPhase::End | TouchPhase::Cancel => {
+                                        release_pointer(pt.id);
+                                    }
+                                }
                             }
                         })
                         .child(
@@ -2494,7 +2481,7 @@ mod tests {
             .relative()
             .size_full()
             .child(
-                scroll().size_full().child(
+                crate::foundation::drag_scroll::wp_scroll().size_full().child(
                     view()
                         .w_full()
                         .p(px(12.0))

@@ -793,7 +793,7 @@ pub fn FmRadioApp(props: FmRadioAppProps, cx: Scope<FmRadioAppEvent>) -> impl In
         .bg(move || t.background())
         .text_color(move || t.foreground())
         .child(
-            scroll().flex_1().min_h(px(0.0)).scrollbar(false).child(
+            crate::foundation::drag_scroll::wp_scroll().flex_1().min_h(px(0.0)).scrollbar(false).child(
                 view()
                     .w_full()
                     .px(px(tokens::SPACE_6))

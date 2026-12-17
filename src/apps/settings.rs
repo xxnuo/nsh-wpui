@@ -1765,7 +1765,7 @@ pub fn SettingsApp(props: SettingsAppProps, _cx: Scope<SettingsAppEvent>) -> imp
                     ),
             )
             .child(
-                scroll()
+                crate::foundation::drag_scroll::wp_scroll()
                     .flex_1()
                     .min_h(px(0.0))
                     .scrollbar(false)
@@ -1807,7 +1807,7 @@ pub fn SettingsApp(props: SettingsAppProps, _cx: Scope<SettingsAppEvent>) -> imp
                 .default_active(initial_pivot.clone())
                 .child(
                     pivot_item().header("system").value(Some("system".into())).child(
-                        scroll()
+                        crate::foundation::drag_scroll::wp_scroll()
                             .size_full()
                             .scrollbar(false)
                             .child(
@@ -1842,7 +1842,7 @@ pub fn SettingsApp(props: SettingsAppProps, _cx: Scope<SettingsAppEvent>) -> imp
                         .header("applications")
                         .value(Some("applications".into()))
                         .child(
-                        scroll()
+                        crate::foundation::drag_scroll::wp_scroll()
                             .size_full()
                             .scrollbar(false)
                             .child(

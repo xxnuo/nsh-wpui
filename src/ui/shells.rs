@@ -21,6 +21,7 @@ use nsh_core::{
 
 use crate::{
     foundation::{
+        drag_scroll::{claim_pointer, is_pointer_claimed, release_pointer, wp_scroll},
         icons::{IconName, icon},
         motion::{
             SlideDirection, VelocityTracker, WpPresence, continuum_in, loops_paused,
@@ -273,21 +274,29 @@ pub fn StatusBar(props: StatusBarProps, cx: Scope<StatusBarEvent>) -> impl IntoE
         .bg(move || t.background())
         .text_color(move || t.foreground())
         .style_when(move || !props.visible.get(), |s| s.hidden())
-        .on_press_down(move |ev: &PressEvent| {
-            drag_start_y.set(Some(ev.position.y.0));
-            pulled.set(false);
-        })
-        .on_mouse_move(move |ev: &MouseEvent| {
-            if let Some(start_y) = drag_start_y.get_untracked()
-                && !pulled.get_untracked()
-                && ev.position.y.0 - start_y >= 16.0
-            {
-                pulled.set(true);
-                cx.emit(StatusBarEvent::Pull);
+        .on_touch(move |ev: &TouchEvent| {
+            let Some(pt) = ev.points.first() else {
+                return;
+            };
+            let py = f32::from(pt.page.y);
+            match ev.phase {
+                TouchPhase::Start => {
+                    drag_start_y.set(Some(py));
+                    pulled.set(false);
+                }
+                TouchPhase::Move => {
+                    if let Some(start_y) = drag_start_y.get_untracked()
+                        && !pulled.get_untracked()
+                        && py - start_y >= 16.0
+                    {
+                        pulled.set(true);
+                        cx.emit(StatusBarEvent::Pull);
+                    }
+                }
+                TouchPhase::End | TouchPhase::Cancel => {
+                    drag_start_y.set(None);
+                }
             }
-        })
-        .on_press_up(move |_: &PressEvent| {
-            drag_start_y.set(None);
         })
         .on_press(move || {
             if pulled.get_untracked() {
@@ -537,7 +546,7 @@ pub fn Page(props: PageProps, _cx: Scope<NoEvent>) -> impl IntoElement {
         })
     });
     let body = if props.scrollable.get_untracked() {
-        scroll()
+        wp_scroll()
             .flex_1()
             .min_h(px(0.0))
             .scrollbar(false)
@@ -785,16 +794,11 @@ pub fn Panorama(props: PanoramaProps, cx: Scope<PanoramaEvent>) -> impl IntoElem
     let title_parallax = parallax_x.mul(title_factor);
     let backdrop_parallax = parallax_x.mul(backdrop_factor);
 
-    let tracker_md = tracker.clone();
-    let tracker_mm = tracker.clone();
-    let tracker_mu = tracker.clone();
     let tracker_t = tracker;
-    let is_dragging_mm = is_dragging.clone();
     let is_dragging_t = is_dragging;
-    let vidx_mm = virtual_idx.clone();
     let vidx_t = virtual_idx;
-    let finish_mouse = finish_drag.clone();
     let finish_touch = finish_drag;
+    let _ = (&mouse_drag, &now_ms);
 
     view()
         .relative()
@@ -810,49 +814,14 @@ pub fn Panorama(props: PanoramaProps, cx: Scope<PanoramaEvent>) -> impl IntoElem
                 vw.set(w);
             }
         })
-        .on_press_down(move |ev: &PressEvent| {
-            let x = ev.page_position.x.0;
-            let y = ev.page_position.y.0;
-            tracker_md.reset();
-            tracker_md.push(x, y, now_ms());
-            mouse_drag.set(Some((x, y, false)));
-        })
-        .on_mouse_move(move |ev: &MouseEvent| {
-            let Some((sx, sy, mut engaged)) = mouse_drag.get_untracked() else {
-                return;
-            };
-            let x = ev.page_position.x.0;
-            let y = ev.page_position.y.0;
-            tracker_mm.push(x, y, now_ms());
-            let dx = x - sx;
-            let dy = y - sy;
-            if !engaged && dx.abs() > 8.0 && dx.abs() > dy.abs() * 1.15 {
-                engaged = true;
-                is_dragging_mm.set(true);
-                mouse_drag.set(Some((sx, sy, true)));
-            }
-            if engaged && !reduce_motion() {
-                let count = sections.with_untracked(|s| s.len());
-                let vis_dx = if count <= 1 { dx * 0.35 } else { dx };
-                drag_dir.set(if dx > 0.0 { 1 } else if dx < 0.0 { -1 } else { 0 });
-                pan_dx.set(vis_dx);
-                let step = section_width.get_untracked() + PANORAMA_SECTION_GAP;
-                let par_base = -(vidx_mm.get() as f32) * step;
-                parallax_x.set(par_base + vis_dx);
-            }
-        })
-        .on_press_up(move |ev: &PressEvent| {
-            if let Some((sx, _, engaged)) = mouse_drag.get_untracked() {
-                mouse_drag.set(None);
-                let (vx, _) = tracker_mu.velocity();
-                let dx = ev.page_position.x.0 - sx;
-                finish_mouse(dx, vx, engaged);
-            }
-        })
         .on_touch(move |ev: &TouchEvent| {
             let Some(pt) = ev.points.first() else {
                 return;
             };
+            if is_pointer_claimed(pt.id) {
+                touch_drag.set(None);
+                return;
+            }
             let px_x = f32::from(pt.page.x);
             let px_y = f32::from(pt.page.y);
             match ev.phase {
@@ -916,6 +885,7 @@ pub fn Panorama(props: PanoramaProps, cx: Scope<PanoramaEvent>) -> impl IntoElem
                 .pt(px(tokens::SPACE_4))
                 .child(
                     view()
+                        .w(px(1600.0))
                         .px(px(tokens::SPACE_6))
                         .pb(px(tokens::SPACE_2))
                         .bind_translate_x(&title_parallax)
@@ -928,8 +898,7 @@ pub fn Panorama(props: PanoramaProps, cx: Scope<PanoramaEvent>) -> impl IntoElem
                                     raw.to_lowercase().into()
                                 }
                             }))
-                            .text_color(move || t.foreground())
-                            .number_of_lines(1),
+                            .text_color(move || t.foreground()),
                         ),
                 )
                 .child(
@@ -1031,7 +1000,7 @@ pub fn PanoramaSection(props: PanoramaSectionProps, _cx: Scope<NoEvent>) -> impl
                 ),
         )
         .child(
-            scroll()
+            wp_scroll()
                 .flex_1()
                 .min_h(px(24.0))
                 .scrollbar(false)
@@ -1431,12 +1400,9 @@ pub fn Pivot(props: PivotProps, cx: Scope<PivotEvent>) -> impl IntoElement {
             let _ = drag_x.spring(0.0, wp_spring_gesture(vx));
         }
     });
-    let finish_mouse = finish_swipe.clone();
     let finish_touch = finish_swipe;
-    let tracker_md = tracker.clone();
-    let tracker_mm = tracker.clone();
-    let tracker_mu = tracker.clone();
     let tracker_t = tracker;
+    let _ = (&mouse_swipe, &now_ms);
 
     view()
         .w_full()
@@ -1468,41 +1434,14 @@ pub fn Pivot(props: PivotProps, cx: Scope<PivotEvent>) -> impl IntoElement {
                 .px(px(tokens::SPACE_6))
                 .pb(px(tokens::SPACE_4))
                 .bind_translate_x(&drag_x)
-                .on_press_down(move |ev: &PressEvent| {
-                    let x = ev.page_position.x.0;
-                    let y = ev.page_position.y.0;
-                    tracker_md.reset();
-                    tracker_md.push(x, y, now_ms());
-                    mouse_swipe.set(Some((x, y, false)));
-                })
-                .on_mouse_move(move |ev: &MouseEvent| {
-                    if let Some((sx, sy, mut captured)) = mouse_swipe.get_untracked() {
-                        let x = ev.page_position.x.0;
-                        let y = ev.page_position.y.0;
-                        tracker_mm.push(x, y, now_ms());
-                        let dx = x - sx;
-                        let dy = y - sy;
-                        if !captured && dx.abs() > 8.0 && dx.abs() > dy.abs() {
-                            captured = true;
-                            mouse_swipe.set(Some((sx, sy, true)));
-                        }
-                        if captured && !reduce_motion() {
-                            drag_x.set(dx);
-                        }
-                    }
-                })
-                .on_press_up(move |ev: &PressEvent| {
-                    if let Some((sx, _, captured)) = mouse_swipe.get_untracked() {
-                        mouse_swipe.set(None);
-                        let (vx, _) = tracker_mu.velocity();
-                        let dx = ev.page_position.x.0 - sx;
-                        finish_mouse(dx, vx, captured);
-                    }
-                })
                 .on_touch(move |ev: &TouchEvent| {
                     let Some(pt) = ev.points.first() else {
                         return;
                     };
+                    if is_pointer_claimed(pt.id) {
+                        touch_swipe.set(None);
+                        return;
+                    }
                     let px_x = f32::from(pt.page.x);
                     let px_y = f32::from(pt.page.y);
                     match ev.phase {
@@ -2700,7 +2639,7 @@ pub fn AppList(props: AppListProps, cx: Scope<AppListEvent>) -> impl IntoElement
         .text_color(move || t.foreground())
         .child(search_bar)
         .child(
-            scroll()
+            wp_scroll()
                 .flex_1()
                 .min_h(px(0.0))
                 .overflow_hidden()
@@ -3647,16 +3586,6 @@ pub fn StartScreen(props: StartScreenProps, cx: Scope<StartScreenEvent>) -> impl
                             p.w,
                             p.h,
                         ));
-                        if is_editing.get_untracked() && is_selected() {
-                            tile_drag_is_touch.set(false);
-                            tile_drag.set(Some((
-                                tile_id.get(),
-                                ev.page_position.x.0,
-                                ev.page_position.y.0,
-                                0.0,
-                                0.0,
-                            )));
-                        }
                     })
                     .on_mouse_move(move |ev: &MouseEvent| {
                         let p = slot_sig.get_untracked();
@@ -3666,23 +3595,10 @@ pub fn StartScreen(props: StartScreenProps, cx: Scope<StartScreenEvent>) -> impl
                             p.w,
                             p.h,
                         ));
-                        if !tile_drag_is_touch.get_untracked()
-                            && let Some((id, sx, sy, _, _)) = tile_drag.get_untracked()
-                        {
-                            tile_drag.set(Some((
-                                id,
-                                sx,
-                                sy,
-                                ev.page_position.x.0 - sx,
-                                ev.page_position.y.0 - sy,
-                            )));
-                        }
                     })
                     .on_press_up(move |_: &PressEvent| {
                         norm.set((0.0, 0.0));
-                        if !tile_drag_is_touch.get_untracked() {
-                            finish_mouse();
-                        }
+                        let _ = &finish_mouse;
                     })
                     .on_mouse_leave(move |_: &MouseEvent| {
                         norm.set((0.0, 0.0));
@@ -3701,6 +3617,7 @@ pub fn StartScreen(props: StartScreenProps, cx: Scope<StartScreenEvent>) -> impl
                                     p.h,
                                 ));
                                 if is_editing.get_untracked() && is_selected() {
+                                    claim_pointer(pt.id);
                                     tile_drag_is_touch.set(true);
                                     tile_drag.set(Some((
                                         tile_id.get(),
@@ -3732,6 +3649,7 @@ pub fn StartScreen(props: StartScreenProps, cx: Scope<StartScreenEvent>) -> impl
                             }
                             TouchPhase::End | TouchPhase::Cancel => {
                                 norm.set((0.0, 0.0));
+                                release_pointer(pt.id);
                                 if tile_drag_is_touch.get_untracked() {
                                     tile_drag_is_touch.set(false);
                                     finish_touch();
@@ -4225,7 +4143,7 @@ pub fn StartScreen(props: StartScreenProps, cx: Scope<StartScreenEvent>) -> impl
                         })
                         .px(px(tokens::SPACE_3))
                         .child(
-                            scroll()
+                            wp_scroll()
                                 .flex_1()
                                 .min_h(px(0.0))
                                 .overflow_hidden()
@@ -4612,16 +4530,12 @@ pub fn StartScreen(props: StartScreenProps, cx: Scope<StartScreenEvent>) -> impl
             }
         })
     };
-    let finish_pan_mouse = finish_pan.clone();
     let finish_pan_touch = finish_pan;
 
     let is_panning_layout = is_panning.clone();
-    let is_panning_mm = is_panning.clone();
     let is_panning_t = is_panning;
-    let tracker_md = tracker.clone();
-    let tracker_mm = tracker.clone();
-    let tracker_mu = tracker.clone();
     let tracker_t = tracker;
+    let _ = (&mouse_pan_start, &now_ms);
 
     let start_pane = make_start_pane();
     let apps_pane = make_apps_pane();
@@ -4651,51 +4565,6 @@ pub fn StartScreen(props: StartScreenProps, cx: Scope<StartScreenEvent>) -> impl
                 }
             }
         })
-        .on_press_down(move |ev: &PressEvent| {
-            if tile_drag.get_untracked().is_none() {
-                let x = ev.page_position.x.0;
-                let y = ev.page_position.y.0;
-                tracker_md.reset();
-                tracker_md.push(x, y, now_ms());
-                let base = match active_view.get_untracked() {
-                    StartScreenView::Start => 0.0,
-                    StartScreenView::AppList => -container_width.get_untracked().max(200.0),
-                };
-                mouse_pan_start.set(Some((x, y, base, false)));
-            }
-        })
-        .on_mouse_move(move |ev: &MouseEvent| {
-            if tile_drag.get_untracked().is_some() {
-                return;
-            }
-            if let Some((sx, sy, base, mut engaged)) = mouse_pan_start.get_untracked() {
-                let x = ev.page_position.x.0;
-                let y = ev.page_position.y.0;
-                tracker_mm.push(x, y, now_ms());
-                let dx = x - sx;
-                let dy = y - sy;
-                let pane_w = container_width.get_untracked().max(200.0);
-                if !engaged && dx.abs() > 10.0 && dx.abs() > dy.abs() {
-                    engaged = true;
-                    is_panning_mm.set(true);
-                    panning.set(true);
-                    mouse_pan_start.set(Some((sx, sy, base, true)));
-                }
-                if engaged && !reduce_motion() {
-                    let next_x = (base + dx).clamp(-pane_w - 28.0, 28.0);
-                    start_tx.set(next_x);
-                    apps_tx.set(next_x + pane_w);
-                }
-            }
-        })
-        .on_press_up(move |ev: &PressEvent| {
-            if let Some((sx, _, _, engaged)) = mouse_pan_start.get_untracked() {
-                mouse_pan_start.set(None);
-                let (vx, _) = tracker_mu.velocity();
-                let dx = ev.page_position.x.0 - sx;
-                finish_pan_mouse(dx, vx, engaged);
-            }
-        })
         .on_touch(move |ev: &TouchEvent| {
             if tile_drag.get_untracked().is_some() {
                 return;
@@ -4703,6 +4572,10 @@ pub fn StartScreen(props: StartScreenProps, cx: Scope<StartScreenEvent>) -> impl
             let Some(pt) = ev.points.first() else {
                 return;
             };
+            if is_pointer_claimed(pt.id) {
+                touch_pan_start.set(None);
+                return;
+            }
             let px_x = f32::from(pt.page.x);
             let px_y = f32::from(pt.page.y);
             match ev.phase {

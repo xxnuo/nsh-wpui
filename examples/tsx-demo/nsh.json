@@ -1,0 +1,10 @@
+{
+  "name": "NSH-WPUI TSX Demo",
+  "id": "dev.wpui.nsh.tsxdemo",
+  "version": "1.0.0",
+  "build": 1,
+  "theme": "../../themes/wpui.json",
+  "dependencies": {
+    "nsh-wpui": { "path": "../.." }
+  }
+}

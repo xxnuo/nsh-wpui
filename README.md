@@ -1,11 +1,64 @@
 # nsh-wpui
 
-Windows Phone (Metro / WP7 / WP8 / WP8.1) UI component library and whole-system shell for NSH (Rust + TSX).
+Windows Phone 8.1 (Metro) UI component library and whole-system operating system shell for NSH (**Rust first**, plus TSX bindings).
 
-- **True OLED Dark (`#000000`) & Light (`#FFFFFF`)** dual themes with **20 official WP8 Accents**, **10 WP7 Accents**, and custom hex injection (`WpTheme` / `Theme`).
-- **Authentic Metro Geometry & Motion**: `0px` sharp corners, `2px` control borders, `3px` accent/error bars, `currentColor` monochrome `WindowsIcons`, Reverse-Video + Tilt press feedback, and `Turnstile` / `Continuum` / `Swivel` / `Slide` transitions.
-- **Whole-System Shell**: `WpShell`, `StatusBar`, `ActionCenter`, `LockScreen`, `StartScreen`, `AppList`, `TaskSwitcher`, `NavigationFrame`, `ApplicationBar`, and `SystemNavBar`.
-- **Full Control Coverage**: 53 control families across actions, display, feedback, forms, choices, pickers, navigation, data, messaging, charts, overlays, and menus. See [`CONTROLS.md`](./CONTROLS.md).
+- **True OLED Dark (`#000000`) & Light (`#FFFFFF`)** dual themes with **20 official WP8 Accents**, **10 WP7 Accents**, and custom hex injection (`Theme` / `WpTheme`).
+- **Authentic Metro Geometry & Motion**: `0px` sharp corners, `2px` control borders, `3px` accent/error bars, `currentColor` monochrome `WindowsIcons` (1,263 glyphs), Reverse-Video + Tilt press feedback, and `Turnstile` / `Continuum` / `Swivel` / `Slide` transitions.
+- **Whole-System OS Shell**: `WpOsShell` (Start Screen, A-Z App List, Action Center, Lock Screen, Task Switcher, Volume/Power/Cortana/Call/OOBE HUDs, 9 system contract pickers, and 21 built-in WP8.1 apps) alongside composable primitives (`WpShell`, `StatusBar`, `ApplicationBar`, `SystemNavBar`, `Panorama`, `Pivot`).
+- **Full Control Coverage**: 53 control families across actions, display, feedback, forms, choices, pickers, navigation, data, media, maps, camera, ink, charts, overlays, and menus. See [`CONTROLS.md`](./CONTROLS.md).
+
+## Rust Quick Start (Default)
+
+Add to `Cargo.toml`:
+
+```toml
+[dependencies]
+nsh-wpui = "0.1"
+nsh-core = "0.9"
+```
+
+Use `wp::init()` (or `wp::init_with`) in your root component:
+
+```rust
+use nsh_core::prelude::*;
+use nsh_wpui::{self as wp, IconName, ThemeMode, WpAccent};
+
+#[component]
+pub fn App() -> impl IntoElement {
+    wp::init_with(ThemeMode::Dark, WpAccent::Cyan);
+
+    wp::wp_shell()
+        .safe_area(true)
+        .app_bar(
+            wp::application_bar()
+                .child(wp::app_bar_button("save", IconName::Save)),
+        )
+        .child(
+            wp::pivot()
+                .default_active("controls")
+                .child(
+                    wp::pivot_item()
+                        .value("controls")
+                        .header("controls")
+                        .child(
+                            view()
+                                .p(px(24.0))
+                                .gap(px(12.0))
+                                .child(wp::toggle_switch("Wi-Fi").default_checked(true))
+                                .child(wp::button("save").primary().on_press(|| {
+                                    wp::toast("Saved");
+                                })),
+                        ),
+                ),
+        )
+}
+```
+
+Or mount the complete 21-app Windows Phone 8.1 OS shell directly:
+
+```rust
+wp::wp_os_shell().show_hardware_strip(true)
+```
 
 ## TSX Quick Start
 
@@ -15,14 +68,12 @@ Add `nsh-wpui` and its theme in `nsh.json`:
 {
   "name": "My WP App",
   "id": "dev.example.wpapp",
-  "theme": "node_modules/nsh-wpui/themes/wpui.json",
+  "theme": "../../themes/wpui.json",
   "dependencies": {
     "nsh-wpui": { "path": "../.." }
   }
 }
 ```
-
-### Whole-System Shell (`WpShell`)
 
 ```tsx
 import { mount, signal } from "nsh";
@@ -60,10 +111,10 @@ export function App() {
         </ApplicationBar>
       }
     >
-      <Pivot title="MY APP">
-        <PivotItem header="start">
-          <TileGrid columns={4}>
-            <Tile title="Mail" size="medium" mode="flip" icon="mail" count={3} onPress={() => toast("Mail")} />
+      <Pivot title="MY APP" defaultActive="start">
+        <PivotItem value="start" header="start">
+          <TileGrid columns={2}>
+            <Tile title="Mail" size="medium" icon="mail" count={3} onPress={() => toast("Mail")} />
           </TileGrid>
         </PivotItem>
       </Pivot>
@@ -74,66 +125,10 @@ export function App() {
 mount(() => <App />);
 ```
 
-### Individual Components & Subtree ThemeScope
+## Examples
 
-```tsx
-import { Button, Switch, ThemeScope } from "nsh-wpui";
-
-export function SettingsSnippet() {
-  return (
-    <ThemeScope mode="light" accent="emerald">
-      <Switch label="Wi-Fi" defaultChecked showStateLabel />
-      <Button label="save" variant="primary" />
-    </ThemeScope>
-  );
-}
-```
-
-## Rust Quick Start
-
-Add to `Cargo.toml`:
-
-```toml
-[dependencies]
-nsh-wpui = "0.1"
-nsh-core = "0.9"
-```
-
-Use `wp::init()` in your root component:
-
-```rust
-use nsh_core::prelude::*;
-use nsh_wpui::{self as wp, IconName, ThemeMode, WpAccent};
-
-#[component]
-pub fn App() -> impl IntoElement {
-    wp::init_with(ThemeMode::Dark, WpAccent::Cyan);
-
-    wp::wp_shell()
-        .application_bar(
-            wp::application_bar()
-                .child(wp::app_bar_button().icon(IconName::Save).label("save")),
-        )
-        .child(
-            wp::pivot()
-                .title("MY APP")
-                .child(
-                    wp::pivot_item()
-                        .header("controls")
-                        .child(
-                            view()
-                                .p(px(24.0))
-                                .gap(px(12.0))
-                                .child(wp::toggle_switch("Wi-Fi").default_checked(true))
-                                .child(wp::button("save").primary().on_press(|| {
-                                    wp::toast("Saved");
-                                })),
-                        ),
-                ),
-        )
-}
-```
-
-## Example
-
-- **NSH-WPUI Gallery** (WP8.1 OS shell + 21 built-in apps + 105-control & 1,263-icon catalog): `cd examples/gallery && nsh check && nsh test && nsh run`
+- **NSH-WPUI Gallery (`examples/gallery` — Default Pure Rust)**: Un-nested showcase separating the 10-category Component Catalog, full-bleed Panorama Hub, and full-screen WP8.1 OS Shell (`WpOsShell` + 21 built-in apps).
+  - Run natively on desktop (Linux/macOS/Windows): `cd examples/gallery && cargo run`
+  - Run / verify via NSH CLI: `cd examples/gallery && cargo test && nsh check && nsh run`
+- **TSX Demo (`examples/tsx-demo`)**: Concise non-nested TSX showcase covering `WpShell`, `Pivot`, `Switch`, `ListPicker`, `DatePicker`, `TimePicker`, `TileGrid`, and `ApplicationBar`.
+  - Verify & run: `cd examples/tsx-demo && nsh check && nsh test && nsh run`

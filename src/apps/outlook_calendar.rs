@@ -348,7 +348,7 @@ pub fn OutlookMailApp(
                             .child(typography::header(text("new email"))),
                     )
                     .child(
-                        scroll()
+                        crate::foundation::drag_scroll::wp_scroll()
                             .flex_1()
                             .min_h(px(0.0))
                             .w_full()
@@ -514,7 +514,7 @@ pub fn OutlookMailApp(
                     .h_full()
                     .flex_col()
                     .child(
-                        scroll()
+                        crate::foundation::drag_scroll::wp_scroll()
                             .flex_1()
                             .min_h(px(0.0))
                             .px(px(tokens::SPACE_6))
@@ -697,7 +697,7 @@ pub fn OutlookMailApp(
                             .default_active(Some(initial_pivot.clone()))
                             .child(
                                 pivot_item().header("all").value(Some("all".into())).child(
-                                    scroll()
+                                    crate::foundation::drag_scroll::wp_scroll()
                                         .flex_1()
                                         .min_h(px(0.0))
                                         .w_full()
@@ -727,7 +727,7 @@ pub fn OutlookMailApp(
                                     .header("unread")
                                     .value(Some("unread".into()))
                                     .child(
-                                        scroll()
+                                        crate::foundation::drag_scroll::wp_scroll()
                                             .flex_1()
                                             .min_h(px(0.0))
                                             .w_full()
@@ -769,7 +769,7 @@ pub fn OutlookMailApp(
                                     .header("flagged")
                                     .value(Some("flagged".into()))
                                     .child(
-                                        scroll()
+                                        crate::foundation::drag_scroll::wp_scroll()
                                             .flex_1()
                                             .min_h(px(0.0))
                                             .w_full()
@@ -799,7 +799,7 @@ pub fn OutlookMailApp(
                                     .header("sent")
                                     .value(Some("sent".into()))
                                     .child(
-                                        scroll()
+                                        crate::foundation::drag_scroll::wp_scroll()
                                             .flex_1()
                                             .min_h(px(0.0))
                                             .w_full()
@@ -1056,7 +1056,7 @@ pub fn CalendarApp(props: CalendarAppProps, _cx: Scope<CalendarAppEvent>) -> imp
                             .child(typography::header(text("new appointment"))),
                     )
                     .child(
-                        scroll()
+                        crate::foundation::drag_scroll::wp_scroll()
                             .flex_1()
                             .min_h(px(0.0))
                             .w_full()
@@ -1156,7 +1156,7 @@ pub fn CalendarApp(props: CalendarAppProps, _cx: Scope<CalendarAppEvent>) -> imp
                                     .header("agenda")
                                     .value(Some("agenda".into()))
                                     .child(
-                                        scroll()
+                                        crate::foundation::drag_scroll::wp_scroll()
                                             .flex_1()
                                             .min_h(px(0.0))
                                             .w_full()
@@ -1279,7 +1279,7 @@ pub fn CalendarApp(props: CalendarAppProps, _cx: Scope<CalendarAppEvent>) -> imp
                             )
                             .child(
                                 pivot_item().header("day").value(Some("day".into())).child(
-                                    scroll()
+                                    crate::foundation::drag_scroll::wp_scroll()
                                         .flex_1()
                                         .min_h(px(0.0))
                                         .w_full()
@@ -1349,7 +1349,7 @@ pub fn CalendarApp(props: CalendarAppProps, _cx: Scope<CalendarAppEvent>) -> imp
                                     .header("week")
                                     .value(Some("week".into()))
                                     .child(
-                                        scroll()
+                                        crate::foundation::drag_scroll::wp_scroll()
                                             .flex_1()
                                             .min_h(px(0.0))
                                             .w_full()
@@ -1419,7 +1419,7 @@ pub fn CalendarApp(props: CalendarAppProps, _cx: Scope<CalendarAppEvent>) -> imp
                                     .header("month")
                                     .value(Some("month".into()))
                                     .child(
-                                        scroll()
+                                        crate::foundation::drag_scroll::wp_scroll()
                                             .flex_1()
                                             .min_h(px(0.0))
                                             .w_full()

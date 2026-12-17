@@ -2,6 +2,8 @@
 //! curves and transitions, Type Ramp typography helpers, subtree [`ThemeScope`],
 //! Metro sound & haptic feedback, and shared control enums/shorthands.
 
+/// Mouse-drag scroll adaptation and pointer-claim coordination.
+pub mod drag_scroll;
 /// Metro sound effects, DTMF dialer tones, and haptic feedback.
 pub mod feedback;
 /// Official `WindowsIcons` SVG catalog (`IconName`, `icon`, `labeled_icon`, `WpIcons`).
@@ -16,6 +18,10 @@ pub mod theme_scope;
 /// Windows Phone font stacks and Type Ramp styling helpers.
 pub mod typography;
 
+pub use drag_scroll::{
+    claim_pointer, enable_mouse_drag_scroll, is_pointer_claimed, release_pointer, wp_scroll,
+    wp_scroll_x,
+};
 pub use feedback::{
     WpFeedback, WpHaptic, WpSound, feedback_prefs, play_dtmf, play_sound, set_feedback_prefs,
     trigger_haptic,
@@ -39,7 +45,7 @@ pub use theme_scope::{
 pub use typography::{
     FONT_BODY, FONT_DISPLAY, FONT_MONO, WpTypeScale, apply_type_ramp, body, caption, header,
     kicker, label_or_as_is, line_height, panorama_title, reset_inherited, subheader, subtitle,
-    title,
+    title, with_fonts,
 };
 
 /// Registers foundation runtime modules (`WpIcons`, `WpFeedback`) in the `nsh-wpui`

@@ -250,7 +250,7 @@ pub fn FilesApp(props: FilesAppProps, cx: Scope<FilesAppEvent>) -> impl IntoElem
             },
         ))
         .child(
-            scroll()
+            crate::foundation::drag_scroll::wp_scroll()
                 .flex_1()
                 .min_h(px(0.0))
                 .scrollbar(false)
@@ -623,7 +623,7 @@ pub fn StorageSenseApp(
         .text_color(move || t.foreground())
         .child(page_header().app_title("STORAGE SENSE").title("phone"))
         .child(
-            scroll()
+            crate::foundation::drag_scroll::wp_scroll()
                 .flex_1()
                 .min_h(px(0.0))
                 .scrollbar(false)
@@ -862,7 +862,7 @@ pub fn BatterySaverApp(
         .text_color(move || t.foreground())
         .child(page_header().app_title("BATTERY SAVER").title("battery"))
         .child(
-            scroll()
+            crate::foundation::drag_scroll::wp_scroll()
                 .flex_1()
                 .min_h(px(0.0))
                 .scrollbar(false)
@@ -1419,7 +1419,7 @@ pub fn CalculatorApp(props: CalculatorAppProps, cx: Scope<CalculatorAppEvent>) -
                 ),
         )
         .child(
-            scroll()
+            crate::foundation::drag_scroll::wp_scroll()
                 .w_full()
                 .flex_1()
                 .min_h(px(48.0))
@@ -1674,7 +1674,7 @@ pub fn WeatherApp(props: WeatherAppProps, cx: Scope<WeatherAppEvent>) -> impl In
                 ),
         )
         .child(
-            scroll()
+            crate::foundation::drag_scroll::wp_scroll()
                 .flex_1()
                 .min_h(px(0.0))
                 .scrollbar(false)
@@ -2309,7 +2309,7 @@ pub fn BrowserApp(props: BrowserAppProps, cx: Scope<BrowserAppEvent>) -> impl In
                         return match panel {
                             "tabs" => {
                                 let nav_new = navigate_to.clone();
-                                scroll()
+                                crate::foundation::drag_scroll::wp_scroll()
                                     .flex_1()
                                     .min_h(px(0.0))
                                     .scrollbar(false)
@@ -2404,7 +2404,7 @@ pub fn BrowserApp(props: BrowserAppProps, cx: Scope<BrowserAppEvent>) -> impl In
                             }
                             "favorites" => {
                                 let nav_fav = navigate_to.clone();
-                                scroll()
+                                crate::foundation::drag_scroll::wp_scroll()
                                     .flex_1()
                                     .min_h(px(0.0))
                                     .scrollbar(false)
@@ -2437,7 +2437,7 @@ pub fn BrowserApp(props: BrowserAppProps, cx: Scope<BrowserAppEvent>) -> impl In
                             }
                             _ => {
                                 let nav_hist = navigate_to.clone();
-                                scroll()
+                                crate::foundation::drag_scroll::wp_scroll()
                                     .flex_1()
                                     .min_h(px(0.0))
                                     .scrollbar(false)
@@ -2486,7 +2486,7 @@ pub fn BrowserApp(props: BrowserAppProps, cx: Scope<BrowserAppEvent>) -> impl In
 
                     let is_reading = reading_view.get();
                     let nav_quick = navigate_to.clone();
-                    scroll()
+                    crate::foundation::drag_scroll::wp_scroll()
                         .flex_1()
                         .min_h(px(0.0))
                         .scrollbar(false)
@@ -2759,7 +2759,7 @@ pub fn OfficeApp(props: OfficeAppProps, cx: Scope<OfficeAppEvent>) -> impl IntoE
     let k_save_doc = kernel.clone();
     let load_recent = load_doc.clone();
     let recent_panel = pivot_item().header("recent").value("recent").child(
-        scroll().flex_1().min_h(px(0.0)).scrollbar(false).child(
+        crate::foundation::drag_scroll::wp_scroll().flex_1().min_h(px(0.0)).scrollbar(false).child(
             view()
                 .w_full()
                 .flex_col()
@@ -2880,7 +2880,7 @@ pub fn OfficeApp(props: OfficeAppProps, cx: Scope<OfficeAppEvent>) -> impl IntoE
 
     let k_places = kernel.clone();
     let places_panel = pivot_item().header("places").value("places").child(
-        scroll().flex_1().min_h(px(0.0)).scrollbar(false).child(
+        crate::foundation::drag_scroll::wp_scroll().flex_1().min_h(px(0.0)).scrollbar(false).child(
             view()
                 .w_full()
                 .flex_col()
@@ -2939,7 +2939,7 @@ pub fn OfficeApp(props: OfficeAppProps, cx: Scope<OfficeAppEvent>) -> impl IntoE
 
     let k_note = kernel.clone();
     let onenote_panel = pivot_item().header("onenote").value("onenote").child(
-        scroll().flex_1().min_h(px(0.0)).scrollbar(false).child(
+        crate::foundation::drag_scroll::wp_scroll().flex_1().min_h(px(0.0)).scrollbar(false).child(
             view()
                 .w_full()
                 .flex_col()

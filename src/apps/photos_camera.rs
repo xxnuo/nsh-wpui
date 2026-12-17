@@ -752,7 +752,7 @@ pub fn CameraApp(props: CameraAppProps, cx: Scope<CameraAppEvent>) -> impl IntoE
         .bg(move || t.background())
         .text_color(move || t.foreground())
         .child(
-            scroll()
+            crate::foundation::drag_scroll::wp_scroll()
                 .flex_1()
                 .min_h(px(0.0))
                 .scrollbar(false)

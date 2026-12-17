@@ -118,6 +118,9 @@ pub struct WpOsShellProps {
     /// Optional custom Controls Catalog / Gallery app view mounted as the built-in `"gallery"`
     /// (`"WPUI Controls"`) application on the Start Screen, A-Z App List, and Hardware Strip.
     pub gallery_slot: Prop<Option<Slot>>,
+    /// Optional exit button label shown in the hardware strip (e.g., `"Gallery"`) that emits
+    /// [`WpOsShellEvent::Exit`] so a host app can return to its top-level selector without nesting.
+    pub exit_label: Prop<Option<SharedString>>,
 }
 
 /// Events emitted by [`WpOsShell`].
@@ -131,6 +134,8 @@ pub enum WpOsShellEvent {
     /// Emitted when the Lock Screen locked state changes.
     #[args(locked)]
     LockedChange(bool),
+    /// Emitted when the optional `exit_label` button in the hardware strip is pressed.
+    Exit,
 }
 
 fn format_clock(h24: bool) -> (SharedString, SharedString) {
@@ -1905,7 +1910,7 @@ pub fn WpOsShell(props: WpOsShellProps, cx: Scope<WpOsShellEvent>) -> impl IntoE
                         .cursor_pointer()
                         .flex_1()
                         .min_h(px(28.0))
-                        .px(px(tokens::SPACE_1))
+                        .px(px(2.0))
                         .py(px(2.0))
                         .bg(move || t.surface())
                         .border_1()
@@ -1913,7 +1918,12 @@ pub fn WpOsShell(props: WpOsShellProps, cx: Scope<WpOsShellEvent>) -> impl IntoE
                         .items_center()
                         .justify_center()
                         .hover(move |s| s.border_color(move || t.accent()))
-                        .child(caption(text(lbl)).text_color(move || t.foreground()))
+                        .child(
+                            caption(text(lbl))
+                                .text_size(px(11.0))
+                                .number_of_lines(1)
+                                .text_color(move || t.foreground()),
+                        )
                 };
 
                 view()
@@ -1999,7 +2009,37 @@ pub fn WpOsShell(props: WpOsShellProps, cx: Scope<WpOsShellEvent>) -> impl IntoE
                                     .on_press(move || {
                                         dev_open.update(|open| *open = !*open);
                                     }),
-                            ),
+                            )
+                            .child(when(
+                                move || props.exit_label.with(Option::is_some),
+                                move || {
+                                    let lbl_text = props
+                                        .exit_label
+                                        .get_untracked()
+                                        .unwrap_or_else(|| SharedString::from("Gallery"));
+                                    view()
+                                        .role(AccessibilityRole::Button)
+                                        .label("Exit to Gallery")
+                                        .focusable(true)
+                                        .cursor_pointer()
+                                        .flex_1()
+                                        .min_h(px(28.0))
+                                        .px(px(2.0))
+                                        .py(px(2.0))
+                                        .bg(move || t.accent())
+                                        .border_1()
+                                        .border_color(move || t.accent())
+                                        .items_center()
+                                        .justify_center()
+                                        .child(
+                                            caption(text(lbl_text))
+                                                .text_size(px(11.0))
+                                                .number_of_lines(1)
+                                                .text_color(move || t.on_accent()),
+                                        )
+                                        .on_press(move || cx.emit(WpOsShellEvent::Exit))
+                                },
+                            )),
                     )
                     .child(when(
                         move || dev_open.get(),

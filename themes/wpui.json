@@ -2,7 +2,9 @@
   "name": "Windows Phone UI",
   "cssVars": {
     "theme": {
-      "radius": "0rem"
+      "radius": "0rem",
+      "font-sans": "Open Sans, Segoe WP, Segoe UI, Noto Sans CJK SC, PingFang SC, Microsoft YaHei UI, Microsoft YaHei, Noto Sans, Liberation Sans, sans-serif",
+      "font-mono": "JetBrains Mono, Cascadia Code, Fira Code, Noto Sans Mono, DejaVu Sans Mono, monospace"
     },
     "light": {
       "background": "#ffffff",

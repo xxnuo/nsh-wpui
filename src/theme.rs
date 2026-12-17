@@ -772,13 +772,13 @@ impl Theme {
             t.set_color(&name, same(color));
         }
         t.set_number("radius", 0.0);
-        t.set_font("sans", crate::foundation::typography::FONT_BODY);
-        t.set_font("mono", crate::foundation::typography::FONT_MONO);
+        t.set_font("font-sans", crate::foundation::typography::FONT_BODY);
+        t.set_font("font-mono", crate::foundation::typography::FONT_MONO);
         t.into_tokens()
     }
 
     /// Generates an NSH `cssVars` theme JSON file (`themes/wpui.json`) from `light`
-    /// and `dark` palettes, setting `radius` to `0rem`.
+    /// and `dark` palettes, setting `radius` to `0rem` and default `font-sans` / `font-mono`.
     pub fn theme_json(light: &Theme, dark: &Theme) -> String {
         let section = |theme: &Theme| {
             theme
@@ -791,7 +791,9 @@ impl Theme {
                 .join(",\n")
         };
         format!(
-            "{{\n  \"name\": \"Windows Phone UI\",\n  \"cssVars\": {{\n    \"theme\": {{\n      \"radius\": \"0rem\"\n    }},\n    \"light\": {{\n{}\n    }},\n    \"dark\": {{\n{}\n    }}\n  }}\n}}\n",
+            "{{\n  \"name\": \"Windows Phone UI\",\n  \"cssVars\": {{\n    \"theme\": {{\n      \"radius\": \"0rem\",\n      \"font-sans\": \"{}\",\n      \"font-mono\": \"{}\"\n    }},\n    \"light\": {{\n{}\n    }},\n    \"dark\": {{\n{}\n    }}\n  }}\n}}\n",
+            crate::foundation::typography::FONT_BODY,
+            crate::foundation::typography::FONT_MONO,
             section(light),
             section(dark)
         )
@@ -800,6 +802,7 @@ impl Theme {
     /// Applies this palette globally to the NSH surface (`set_color_scheme`,
     /// `set_tokens`, `ActiveWpTheme`, and [`WpTheme`](crate::WpTheme) listeners).
     pub fn apply(self) {
+        crate::foundation::typography::ensure_runtime_fonts();
         if nsh_core::prelude::try_global::<ActiveWpTheme>().is_some() {
             nsh_core::prelude::set_color_scheme(match self.mode {
                 ThemeMode::Dark => nsh_core::platform::Appearance::Dark,
