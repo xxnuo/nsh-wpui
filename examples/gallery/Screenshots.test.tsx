@@ -15,6 +15,8 @@ test("capture 10 Windows Phone UI gallery screenshots", async () => {
   });
   if (!(await app.screenshot().then(() => true, () => false))) return;
 
+  await app.waitFor("text:WPUI Controls");
+  await app.press("text:WPUI Controls");
   await app.waitFor("text:StartScreen & AppList");
   await app.wait(300);
 

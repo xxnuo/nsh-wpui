@@ -70,7 +70,7 @@ use crate::{
     },
     kernel::{
         ActiveCallInfo, ActivePickerRequest, AppKernel, LiveTileRecord, NotificationItem,
-        SettingsData, VfsKind, provide_app_kernel, use_app_kernel,
+        SettingsData, VfsKind, provide_app_kernel,
     },
     theme::{ThemeMode, WpAccent, scoped_theme},
     tokens,
@@ -83,7 +83,7 @@ use crate::{
         },
         overlays::{
             LockBadge, LockWallpaperMode, QuickActionItem, TaskCard, action_center, lock_screen,
-            task_switcher,
+            task_switcher, toaster,
         },
         shell_hud::{
             CortanaCard, PhoneCallState, cortana_overlay, incoming_call_banner, oobe_wizard,
@@ -115,6 +115,9 @@ pub struct WpOsShellProps {
     /// Power curtain, Simulated Call, and Metro Grid toggle (default `false`).
     #[prop(default)]
     pub show_hardware_strip: Prop<bool>,
+    /// Optional custom Controls Catalog / Gallery app view mounted as the built-in `"gallery"`
+    /// (`"WPUI Controls"`) application on the Start Screen, A-Z App List, and Hardware Strip.
+    pub gallery_slot: Prop<Option<Slot>>,
 }
 
 /// Events emitted by [`WpOsShell`].
@@ -440,7 +443,12 @@ fn render_active_app(
 #[component]
 pub fn WpOsShell(props: WpOsShellProps, cx: Scope<WpOsShellEvent>) -> impl IntoElement {
     let t = scoped_theme();
-    let existing_kernel = use_app_kernel();
+    let existing_kernel = if nsh_core::prelude::try_global::<crate::theme::ActiveWpTheme>().is_some()
+    {
+        use_context::<AppKernel>()
+    } else {
+        None
+    };
     let had_existing = existing_kernel.is_some();
     let kernel = provide_app_kernel(existing_kernel.unwrap_or_else(AppKernel::new));
     kernel.settings().sync_theme();
@@ -449,6 +457,27 @@ pub fn WpOsShell(props: WpOsShellProps, cx: Scope<WpOsShellEvent>) -> impl IntoE
         kernel.set_oobe_open(props.initial_oobe.get_untracked());
     } else if props.initial_oobe.get_untracked() {
         kernel.set_oobe_open(true);
+    }
+
+    if props.gallery_slot.get_untracked().is_some() {
+        kernel.register_manifest(
+            crate::kernel::AppManifest::new("gallery", "WPUI Controls", IconName::Grid)
+                .category(crate::kernel::AppCategory::System)
+                .accent(WpAccent::Cyan)
+                .default_tile(StartTileSize::Wide, 0)
+                .description("Interactive NSH-WPUI #1-105 control & 1,263-icon catalog."),
+        );
+        if !kernel.tiles().is_pinned("gallery") {
+            kernel.tiles().pin(
+                StartTileItem::new("gallery", "WPUI Controls")
+                    .subtitle("105 Controls · 1,263 Icons")
+                    .back("NSH-WPUI", "7 Pivot hubs · 105 controls · 1,263 WindowsIcons")
+                    .icon(IconName::Grid)
+                    .accent(WpAccent::Cyan)
+                    .size(StartTileSize::Wide),
+            );
+            kernel.tiles().reorder("gallery", 0);
+        }
     }
 
     let ver = kernel.use_version();
@@ -1043,6 +1072,9 @@ pub fn WpOsShell(props: WpOsShellProps, cx: Scope<WpOsShellEvent>) -> impl IntoE
                             .size_full()
                             .origin_left()
                             .bind_motion(&start_motion)
+                            .accessibility_elements_hidden(move || {
+                                fg_app_id.get().is_some() || locked_sig.get()
+                            })
                             .style_when(
                                 move || fg_app_id.get().is_some() || locked_sig.get(),
                                 |s| s.hidden(),
@@ -1055,6 +1087,7 @@ pub fn WpOsShell(props: WpOsShellProps, cx: Scope<WpOsShellEvent>) -> impl IntoE
                         {
                             let k_fg_close = kernel.clone();
                             let launch_fg = launch_app.clone();
+                            let gallery_prop = props.gallery_slot;
                             move |slot_sig, _| {
                                 let (id, args): (SharedString, Option<SharedString>) =
                                     slot_sig.get_untracked();
@@ -1066,16 +1099,32 @@ pub fn WpOsShell(props: WpOsShellProps, cx: Scope<WpOsShellEvent>) -> impl IntoE
                                     .origin_left()
                                     .bg(move || t.background())
                                     .bind_motion(&app_motion)
-                                    .child(render_active_app(
-                                        id.as_ref(),
-                                        args,
-                                        Rc::new(move || {
-                                            let _ = k_c.go_back();
-                                        }),
-                                        Rc::new(move |target| {
-                                            l_c(SharedString::from(target.to_owned()), None);
-                                        }),
-                                    ))
+                                    .child(
+                                        if id.as_ref() == "gallery"
+                                            && let Some(gallery) = gallery_prop.get()
+                                        {
+                                            view()
+                                                .size_full()
+                                                .flex_col()
+                                                .min_h(px(0.0))
+                                                .slot(Some(gallery), |s| s)
+                                                .into_element()
+                                        } else {
+                                            render_active_app(
+                                                id.as_ref(),
+                                                args,
+                                                Rc::new(move || {
+                                                    let _ = k_c.go_back();
+                                                }),
+                                                Rc::new(move |target| {
+                                                    l_c(
+                                                        SharedString::from(target.to_owned()),
+                                                        None,
+                                                    );
+                                                }),
+                                            )
+                                        },
+                                    )
                             }
                         },
                     )),
@@ -1824,12 +1873,16 @@ pub fn WpOsShell(props: WpOsShellProps, cx: Scope<WpOsShellEvent>) -> impl IntoE
         })
         // 8. Global ActivePickerRequest Dispatcher
         .child(picker_dispatcher)
-        // 9. MetroGridHelper Alignment Debug Overlay
+        // 9. Global toast banner outlet
+        .child(toaster())
+        // 10. MetroGridHelper Alignment Debug Overlay
         .child(metro_grid_helper().visible(move || show_grid.get()));
 
     // Optional non-overlapping WP Hardware Edge Strip (docked below WpShell)
     let hardware_strip = {
         let k_hw = kernel.clone();
+        let launch_cat = launch_app.clone();
+        let has_gallery = computed(move || props.gallery_slot.get().is_some());
         when(
             move || props.show_hardware_strip.get(),
             move || {
@@ -1838,7 +1891,9 @@ pub fn WpOsShell(props: WpOsShellProps, cx: Scope<WpOsShellEvent>) -> impl IntoE
                 let k_pwr_btn = k_hw.clone();
                 let k_call_btn = k_hw.clone();
                 let k_dev = k_hw.clone();
-                let strip_btn = |lbl: &'static str, a11y: &'static str| {
+                let k_cat = k_hw.clone();
+                let launch_cat = launch_cat.clone();
+                let strip_btn = move |lbl: &'static str, a11y: &'static str| {
                     view()
                         .role(AccessibilityRole::Button)
                         .label(a11y)
@@ -1911,6 +1966,24 @@ pub fn WpOsShell(props: WpOsShellProps, cx: Scope<WpOsShellEvent>) -> impl IntoE
                                     if props.show_grid_helper.get_untracked().is_none() {
                                         own_grid.update(|g| *g = !*g);
                                     }
+                                },
+                            ))
+                            .child(when(
+                                move || has_gallery.get(),
+                                move || {
+                                    let launch_cat = launch_cat.clone();
+                                    let k_cat = k_cat.clone();
+                                    strip_btn("Catalog", "Open Controls Catalog").on_press(
+                                        move || {
+                                            if k_cat.lifecycle().foreground_id().as_deref()
+                                                == Some("gallery")
+                                            {
+                                                k_cat.go_home();
+                                            } else {
+                                                launch_cat("gallery".into(), None);
+                                            }
+                                        },
+                                    )
                                 },
                             ))
                             .child(

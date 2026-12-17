@@ -1,8 +1,0 @@
-{
-  "name": "Windows Phone 8.1",
-  "id": "dev.wpui.nsh.wpos",
-  "theme": "../../themes/wpui.json",
-  "dependencies": {
-    "nsh-wpui": { "path": "../.." }
-  }
-}

@@ -134,7 +134,6 @@ pub fn App() -> impl IntoElement {
 }
 ```
 
-## Examples
+## Example
 
-- **TSX Gallery**: `cd examples/tsx-gallery && nsh check && nsh run`
-- **Rust Gallery**: `cd examples/rust-gallery && cargo run`
+- **NSH-WPUI Gallery** (WP8.1 OS shell + 21 built-in apps + 105-control & 1,263-icon catalog): `cd examples/gallery && nsh check && nsh test && nsh run`

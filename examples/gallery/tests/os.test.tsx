@@ -13,7 +13,7 @@ async function openWpOs(width = 420, height = 820) {
   return app;
 }
 
-describe("Windows Phone 8.1 OS Showcase (examples/wp-os)", () => {
+describe("NSH-WPUI Gallery: Windows Phone 8.1 OS", () => {
   test("Boots into WP8.1 Start Screen with StatusBar, SystemNavBar & Start tiles", async () => {
     const app = await openWpOs();
 
@@ -40,6 +40,16 @@ describe("Windows Phone 8.1 OS Showcase (examples/wp-os)", () => {
     expect(app.shows("text:Calendar")).toBe(true);
     expect(app.shows("text:Weather")).toBe(true);
     expect(app.shows("text:Maps")).toBe(true);
+
+    // Controls Catalog is registered as a built-in app and can be re-launched after Back
+    expect(app.shows("text:WPUI Controls")).toBe(true);
+    expect(app.shows("label:Open Controls Catalog")).toBe(true);
+    for (let i = 0; i < 2; i++) {
+      await app.press("text:WPUI Controls");
+      await app.waitFor("text:StartScreen & AppList");
+      await app.press("label:Back (hold for Task Switcher)");
+      await app.waitFor("text:START");
+    }
   });
 
   test("Launches built-in apps (Settings, People, Phone, Store, Files, Calculator, IE) & navigates via Back/Start", async () => {

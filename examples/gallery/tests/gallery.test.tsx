@@ -4,11 +4,13 @@ import { WpFeedback, WpIcons, WpKernel } from "nsh-wpui";
 
 async function openGallery() {
   const app = await open("../App.tsx", { width: 1000, height: 860, platform: "linux", clock: {} });
+  await app.waitFor("text:WPUI Controls");
+  await app.press("text:WPUI Controls");
   await app.waitFor("text:StartScreen & AppList");
   return app;
 }
 
-describe("nsh-wpui tsx-gallery", () => {
+describe("nsh-wpui gallery catalog", () => {
   test("StartScreen, AppList, Live Tiles, NavigationFrame & ThemeScope", async () => {
     const app = await openGallery();
 
@@ -138,11 +140,15 @@ describe("nsh-wpui tsx-gallery", () => {
     await app.press("role:button[Actions & Display]");
     await app.waitFor("text:Buttons & IconButton");
 
-    // SystemNavBar Search & Start keys
-    await app.press("role:button[Search]");
-    await app.waitFor("text:20 Official WP8 Accent Colors & ColorPicker");
-    await app.press("role:button[Start]");
-    await app.waitFor("text:StartScreen & AppList");
+    // SystemNavBar Search (Cortana) & Start keys
+    await app.press("label:Search");
+    await app.waitFor("text:CORTANA");
+    await app.press("label:Close Cortana");
+    await app.waitFor("text:CORTANA", { state: "gone" });
+    await app.press("label:Start");
+    await app.waitFor("text:START");
+    await app.press("text:WPUI Controls");
+    await app.waitFor("text:Buttons & IconButton");
 
     // LockScreen lock & unlock
     await app.press("role:button[lock] >> nth=0");
@@ -192,7 +198,9 @@ describe("nsh-wpui tsx-gallery", () => {
 
     // WpKernel UI inspector
     await app.press("role:button[launch calculator in kernel]");
-    await app.waitFor("text:Running (1): calculator · Backstack: calculator");
+    await app.waitFor("text:CALCULATOR");
+    await app.press("label:Back (hold for Task Switcher)");
+    await app.waitFor("role:button[write vfs note]");
     await app.press("role:button[write vfs note]");
     await app.waitFor("text:VFS: wrote /Documents/gallery-note.txt");
   });
@@ -329,11 +337,11 @@ describe("nsh-wpui tsx-gallery", () => {
     await app.waitFor("text:Last picker result: Ringtone: pulse");
 
     // Launch WpOsShell preview & exit
-    await app.press("role:button[Start]");
-    await app.waitFor("role:button[launch WpOsShell]");
-    await app.press("role:button[launch WpOsShell]");
-    await app.waitFor("role:button[exit os preview]");
-    await app.press("role:button[exit os preview]");
+    await app.press("text:start >> nth=0");
+    await app.waitFor("role:button[return to wp8.1 start]");
+    await app.press("role:button[return to wp8.1 start]");
+    await app.waitFor("text:START");
+    await app.press("label:Open Controls Catalog");
     await app.waitFor("text:StartScreen & AppList");
   });
 });

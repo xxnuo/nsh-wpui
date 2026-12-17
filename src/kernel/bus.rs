@@ -872,6 +872,25 @@ impl AppLifecycle {
         self.inner.borrow().catalog.clone()
     }
 
+    /// Dynamically registers an additional application manifest into this lifecycle catalog.
+    ///
+    /// If an application with `manifest.id` already exists in the catalog, this is a no-op.
+    pub fn register_manifest(&self, manifest: AppManifest) {
+        let listeners = {
+            let mut inner = self.inner.borrow_mut();
+            if inner.catalog.iter().any(|m| m.id == manifest.id) {
+                return;
+            }
+            if manifest.preinstalled || manifest.category == AppCategory::System {
+                inner.installed.insert(manifest.id.to_string());
+            }
+            inner.catalog.push(manifest);
+            inner.version = inner.version.wrapping_add(1);
+            Self::listeners_snapshot(&inner)
+        };
+        Self::notify_all(listeners);
+    }
+
     /// Looks up an application manifest by `id`.
     pub fn manifest(&self, id: &str) -> Option<AppManifest> {
         self.inner

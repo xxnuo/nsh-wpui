@@ -310,6 +310,26 @@ impl AppKernel {
         self.inner.borrow().manifests.clone()
     }
 
+    /// Dynamically registers an additional application manifest into both [`KernelState`]
+    /// and [`AppLifecycle`]. No-op if `manifest.id` is already registered.
+    pub fn register_manifest(&self, manifest: AppManifest) {
+        if self
+            .inner
+            .borrow()
+            .manifests
+            .iter()
+            .any(|m| m.id == manifest.id)
+        {
+            return;
+        }
+        self.lifecycle().register_manifest(manifest.clone());
+        self.mutate(|state| {
+            if !state.manifests.iter().any(|m| m.id == manifest.id) {
+                state.manifests.push(manifest);
+            }
+        });
+    }
+
     /// Returns the [`SettingsStore`] handle.
     pub fn settings(&self) -> SettingsStore {
         self.inner.borrow().settings.clone()

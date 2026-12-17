@@ -68,7 +68,7 @@ export function StartShellPage(props: {
   onJumpPivot: (tab: string) => void;
   onOpenActionCenter: () => void;
   onLock: () => void;
-  onLaunchOsShell: () => void;
+  onReturnToOs: () => void;
 }) {
   const startView = signal<StartScreenView>("start");
   const tiles = signal<StartTileItem[]>(INITIAL_TILES);
@@ -117,7 +117,7 @@ export function StartShellPage(props: {
           />
           <Button label="action center" onPress={props.onOpenActionCenter} />
           <Button label="lock screen" onPress={props.onLock} />
-          <Button label="launch WpOsShell" variant="primary" onPress={props.onLaunchOsShell} />
+          <Button label="return to wp8.1 start" variant="primary" onPress={props.onReturnToOs} />
         </Row>
         <Row>
           <Button

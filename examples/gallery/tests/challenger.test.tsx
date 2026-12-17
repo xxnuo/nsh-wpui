@@ -4,6 +4,8 @@ import { WpTheme } from "nsh-wpui";
 
 async function openGallery() {
   const app = await open("../App.tsx", { width: 1000, height: 860, platform: "linux", clock: {} });
+  await app.waitFor("text:WPUI Controls");
+  await app.press("text:WPUI Controls");
   await app.waitFor("text:StartScreen & AppList");
   return app;
 }
@@ -78,17 +80,21 @@ describe("nsh-wpui Gate 2 challenger probes", () => {
     await app.press("role:button[Inputs & Pickers]");
     await app.waitFor("text:20 Official WP8 Accent Colors & ColorPicker");
 
-    // 7. SystemNavBar Back -> Start -> Search -> long-press Back (TaskSwitcher) keys
+    // 7. OS SystemNavBar: Back leaves the catalog -> Start; Search opens Cortana; long-press Back opens TaskSwitcher
     await app.press("label:Back (hold for Task Switcher) >> nth=0");
-    await app.waitFor("text:StartScreen & AppList");
-    await app.press("role:button[Search]");
-    await app.waitFor("text:20 Official WP8 Accent Colors & ColorPicker");
+    await app.waitFor("text:START");
+    await app.press("label:Search");
+    await app.waitFor("text:CORTANA");
+    await app.press("label:Close Cortana");
+    await app.waitFor("text:CORTANA", { state: "gone" });
     await app.longPress("label:Back (hold for Task Switcher) >> nth=0");
     await app.waitFor("text:RUNNING APPS");
     await app.press("label:Close");
     await app.waitFor("text:RUNNING APPS", { state: "gone" });
-    await app.press("role:button[Start]");
-    await app.waitFor("text:StartScreen & AppList");
+    await app.press("label:Start");
+    await app.waitFor("text:START");
+    await app.press("text:WPUI Controls");
+    await app.waitFor("text:20 Official WP8 Accent Colors & ColorPicker");
   });
 
   test("WpTheme.setCustomAccent valid & invalid hex + ThemeScope isolation", async () => {
@@ -119,7 +125,7 @@ describe("nsh-wpui Gate 2 challenger probes", () => {
     const globalAccentStyle = app.viewStyle("role:button[accent]");
     expect(globalAccentStyle?.backgroundColor ?? null).not.toBe("#008a00ff");
 
-    await app.press("role:button[Start]");
+    await app.press("text:start >> nth=0");
     await app.waitFor("text:StartScreen & AppList");
     const scopedAfter = app.viewStyle("role:button[scoped primary]");
     const scopedLabelAfter = app.spanStyle("text:scoped light emerald");
