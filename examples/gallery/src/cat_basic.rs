@@ -14,14 +14,6 @@ use nsh_wpui::{
     tokens,
 };
 
-pub(crate) fn row() -> View {
-    view()
-        .flex_row()
-        .flex_wrap()
-        .items_center()
-        .gap(px(tokens::SPACE_3))
-}
-
 /// Category 1: Typography, display primitives, and live 1,263 WindowsIcons search.
 pub fn cat_typography_icons() -> AnyElement {
     let filter_unread = signal(true);
@@ -66,7 +58,7 @@ pub fn cat_typography_icons() -> AnyElement {
                         .flex_col()
                         .gap(px(tokens::SPACE_3))
                         .child(
-                            row()
+                            wp::wrap_panel()
                                 .child(wp::badge("live").variant(BadgeVariant::Accent))
                                 .child(wp::badge("new"))
                                 .child(wp::badge("offline"))
@@ -82,7 +74,7 @@ pub fn cat_typography_icons() -> AnyElement {
                                 ),
                         )
                         .child(
-                            row()
+                            wp::wrap_panel()
                                 .child(
                                     wp::avatar("Alex Morgan")
                                         .child(wp::avatar_badge(AvatarBadgeStatus::Online)),
@@ -127,7 +119,7 @@ pub fn cat_buttons_actions() -> AnyElement {
                         .flex_col()
                         .gap(px(tokens::SPACE_3))
                         .child(
-                            row()
+                            wp::wrap_panel()
                                 .child(
                                     wp::button("default")
                                         .on_press(move || presses.update(|n| *n += 1)),
@@ -163,7 +155,7 @@ pub fn cat_buttons_actions() -> AnyElement {
                         .flex_col()
                         .gap(px(tokens::SPACE_3))
                         .child(
-                            row()
+                            wp::wrap_panel()
                                 .child(wp::icon_button(IconName::Add, "Add").on_press(move || {
                                     presses.update(|n| *n += 1);
                                 }))
@@ -172,7 +164,7 @@ pub fn cat_buttons_actions() -> AnyElement {
                                 .child(wp::icon_button(IconName::Pin, "Pin to Start")),
                         )
                         .child(
-                            row()
+                            wp::wrap_panel()
                                 .child(
                                     wp::toggle("favorite")
                                         .pressed(move || Some(fav.get()))
@@ -189,7 +181,7 @@ pub fn cat_buttons_actions() -> AnyElement {
                                         .child(wp::toggle_group_item("underline", "U")),
                                 ),
                         )
-                        .child(row().child(wp::hyperlink_button(
+                        .child(wp::wrap_panel().child(wp::hyperlink_button(
                             "windows phone design guidelines",
                             "https://learn.microsoft.com",
                         ))),
@@ -207,7 +199,7 @@ pub fn cat_buttons_actions() -> AnyElement {
                         .flex_col()
                         .gap(px(tokens::SPACE_2))
                         .child(
-                            row().child(
+                            wp::wrap_panel().child(
                                 wp::dropdown_menu()
                                     .trigger(wp::button("tile actions"))
                                     .child(
@@ -409,7 +401,7 @@ pub fn cat_inputs_keyboards() -> AnyElement {
                                 }),
                         )
                         .child(
-                            row()
+                            wp::wrap_panel()
                                 .child(wp::button("tap").small().on_press(|| {
                                     wp::play_sound(WpSound::Tap);
                                     wp::trigger_haptic(WpHaptic::Light);
@@ -716,7 +708,7 @@ pub fn cat_tiles_lists_data() -> AnyElement {
                     wp::semantic_zoom()
                         .zoomed_out(move || Some(zoomed_out.get()))
                         .on_view_change(move |z: &bool| zoomed_out.set(*z))
-                        .zoomed_out_view(row().children(sem_groups.iter().map(|(letter, _)| {
+                        .zoomed_out_view(wp::wrap_panel().children(sem_groups.iter().map(|(letter, _)| {
                             wp::button(*letter)
                                 .primary()
                                 .on_press(move || zoomed_out.set(false))

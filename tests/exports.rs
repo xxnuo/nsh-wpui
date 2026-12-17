@@ -163,16 +163,21 @@ fn every_control_family_from_controls_md_is_exported_in_tsx() {
         "StatusBar",
         "Page",
         "PageHeader",
-        // #29 Panorama
+        // #29 Panorama & WinRT Hub
         "Panorama",
         "PanoramaSection",
+        "Hub",
+        "HubSection",
         // #30 Pivot
         "Pivot",
         "PivotItem",
-        // #31 ApplicationBar
+        // #31 ApplicationBar & WinRT CommandBar
         "ApplicationBar",
         "AppBarButton",
+        "AppBarToggleButton",
+        "AppBarSeparator",
         "AppBarMenuItem",
+        "CommandBar",
         // #32 Tabs
         "Tabs",
         "TabsList",
@@ -446,6 +451,23 @@ fn every_control_family_from_controls_md_is_exported_in_tsx() {
         "MapsApp",
         "BrowserApp",
         "OfficeApp",
+        // Visual Studio WPToolkit, WP8.1 WinRT XAML & Coding4Fun controls
+        "WrapPanel",
+        "HubTile",
+        "ExpanderView",
+        "PhoneTextBox",
+        "LongListMultiSelector",
+        "TransferControl",
+        "TurnstileFeather",
+        "TurnstileFeatherItem",
+        "GridView",
+        "PickerFlyout",
+        "ListPickerFlyout",
+        "RoundButton",
+        "RoundToggleButton",
+        "InputPrompt",
+        "AboutPrompt",
+        "TimeSpanPicker",
     ];
 
     for name in required_components {

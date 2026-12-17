@@ -154,3 +154,69 @@ fn gallery_os_mode_fullscreen_and_clean_exit() {
     app.press("role:button[Exit to Gallery]").unwrap();
     app.wait_for("text:COMPONENT CATALOG").unwrap();
 }
+
+#[test]
+fn gallery_wp_toolkit_and_winrt_controls() {
+    let mut app = start_gallery();
+    app.wait_for("text:gallery").unwrap();
+
+    // Drag Home Directory down to reveal category 11 (`wp toolkit & winrt`)
+    app.drag(
+        "role:button[toggles & pickers]",
+        point(px(0.0), px(-560.0)),
+        DragOptions::default(),
+    )
+    .unwrap();
+    app.wait(Duration::from_millis(80)).unwrap();
+    app.press("role:button[wp toolkit & winrt]").unwrap();
+    app.wait_for("text:PhoneTextBox (WPToolkit)").unwrap();
+
+    // Drag page down to ExpanderView & LongListMultiSelector
+    app.drag(
+        "text:PhoneTextBox (WPToolkit)",
+        point(px(0.0), px(-500.0)),
+        DragOptions::default(),
+    )
+    .unwrap();
+    app.wait(Duration::from_millis(80)).unwrap();
+
+    // Expand Outlook-style ExpanderView
+    app.press("role:button[Windows Phone 8.1 SDK Thread]").unwrap();
+    app.wait_for("text:Alex: All WPToolkit controls ported to Rust + TSX.")
+        .unwrap();
+
+    // Tap left edge of a row in LongListMultiSelector to enter multi-select mode
+    app.drag(
+        "role:button[Windows Phone 8.1 SDK Thread]",
+        point(px(0.0), px(-360.0)),
+        DragOptions::default(),
+    )
+    .unwrap();
+    app.wait(Duration::from_millis(80)).unwrap();
+    app.wait_for("text:Selection mode: OFF · Selected: 0").unwrap();
+    app.press("role:button[Select Alex Morgan]").unwrap();
+    app.wait_for("text:Selection mode: ON · Selected: 1").unwrap();
+
+    // Drag further down to Coding4Fun RoundToggleButton & AboutPrompt
+    app.drag(
+        "text:LongListMultiSelector (WPToolkit)",
+        point(px(0.0), px(-650.0)),
+        DragOptions::default(),
+    )
+    .unwrap();
+    app.wait(Duration::from_millis(80)).unwrap();
+    app.press("role:button[pin]").unwrap();
+    app.wait_for("text:Pin: On · Mute: Off · Shuffle: On · Repeat: Off")
+        .unwrap();
+
+    app.drag(
+        "text:CommandBar, AppBarToggleButton & RoundButtons",
+        point(px(0.0), px(-520.0)),
+        DragOptions::default(),
+    )
+    .unwrap();
+    app.wait(Duration::from_millis(80)).unwrap();
+    app.press("role:button[AboutPrompt]").unwrap();
+    app.wait_for("text:version 1.0 · WP8.1 + WPToolkit").unwrap();
+    app.press("role:button[ok]").unwrap();
+}

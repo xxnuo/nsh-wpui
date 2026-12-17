@@ -15,8 +15,6 @@ use nsh_wpui::{
     PickerPhotoItem, SeriesData, SharePayload, ThemeMode, WpAccent, tokens,
 };
 
-use crate::cat_basic::row;
-
 /// Live controls for the single root `StatusBar` and `ApplicationBar` (zero nested mini-bars).
 #[derive(Clone)]
 pub struct RootBarsState {
@@ -82,7 +80,7 @@ pub fn cat_navigation_bars(bars: RootBarsState) -> AnyElement {
                         .flex_col()
                         .gap(px(tokens::SPACE_3))
                         .child(
-                            row()
+                            wp::wrap_panel()
                                 .child(wp::button("cycle network").small().on_press(move || {
                                     bars.network.update(|n| {
                                         *n = match *n {
@@ -105,7 +103,7 @@ pub fn cat_navigation_bars(bars: RootBarsState) -> AnyElement {
                                 })),
                         )
                         .child(
-                            row()
+                            wp::wrap_panel()
                                 .child(
                                     wp::button(move || {
                                         if bars.airplane.get() {
@@ -169,7 +167,7 @@ pub fn cat_navigation_bars(bars: RootBarsState) -> AnyElement {
                 .title("live root ApplicationBar")
                 .description("Controls the real ApplicationBar anchored above the SystemNavBar.")
                 .child(
-                    row()
+                    wp::wrap_panel()
                         .child(wp::button("default bar").small().on_press(move || {
                             bars.appbar_mode.set(AppBarMode::Default);
                         }))
@@ -200,7 +198,7 @@ pub fn cat_navigation_bars(bars: RootBarsState) -> AnyElement {
                         .flex_col()
                         .gap(px(tokens::SPACE_3))
                         .child(
-                            row()
+                            wp::wrap_panel()
                                 .child(wp::button("dark (OLED)").small().on_press(move || {
                                     wp::set_mode(ThemeMode::Dark);
                                     cur_mode_label.set("Dark".into());
@@ -213,7 +211,7 @@ pub fn cat_navigation_bars(bars: RootBarsState) -> AnyElement {
                                     format!("Mode: {}", cur_mode_label.get())
                                 })),
                         )
-                        .child(row().children(ACCENT_SWATCHES.iter().map(|(label, accent)| {
+                        .child(wp::wrap_panel().children(ACCENT_SWATCHES.iter().map(|(label, accent)| {
                             let a = *accent;
                             let lbl = *label;
                             wp::button(lbl).small().on_press(move || {
@@ -243,7 +241,7 @@ pub fn cat_navigation_bars(bars: RootBarsState) -> AnyElement {
                                 .border_color(move || tokens::border())
                                 .child(wp::subtitle("scoped light + emerald"))
                                 .child(
-                                    row()
+                                    wp::wrap_panel()
                                         .child(wp::button("scoped primary").primary())
                                         .child(
                                             wp::badge("emerald").variant(BadgeVariant::Accent),
@@ -311,7 +309,7 @@ pub fn cat_dialogs_progress() -> AnyElement {
                         .flex_col()
                         .gap(px(tokens::SPACE_3))
                         .child(
-                            row()
+                            wp::wrap_panel()
                                 .child(
                                     wp::button("open MessageBox")
                                         .primary()
@@ -407,7 +405,7 @@ pub fn cat_dialogs_progress() -> AnyElement {
                         .gap(px(tokens::SPACE_3))
                         .child(wp::progress(64.0).value(move || progress_val.get()))
                         .child(
-                            row()
+                            wp::wrap_panel()
                                 .child(wp::button("-20%").small().on_press(move || {
                                     progress_val.update(|v| *v = (*v - 20.0).max(0.0));
                                 }))
@@ -418,7 +416,7 @@ pub fn cat_dialogs_progress() -> AnyElement {
                         )
                         .child(wp::performance_progress_bar().active(true))
                         .child(
-                            row()
+                            wp::wrap_panel()
                                 .child(wp::spinner().active(true))
                                 .child(wp::caption("Indeterminate ProgressRing")),
                         ),
@@ -498,7 +496,7 @@ pub fn cat_contract_pickers() -> AnyElement {
                         .gap(px(tokens::SPACE_3))
                         .child(wp::caption(move || format!("Result: {}", last_result.get())))
                         .child(
-                            row()
+                            wp::wrap_panel()
                                 .child(
                                     wp::button("FileOpenPicker")
                                         .on_press(move || open_file.set(true)),
@@ -718,7 +716,7 @@ pub fn cat_media_maps_charts() -> AnyElement {
                                             .flex_col()
                                             .gap(px(tokens::SPACE_3))
                                             .child(
-                                                row()
+                                                wp::wrap_panel()
                                                     .child(
                                                         wp::button(move || {
                                                             if compact_player.get() {
@@ -803,7 +801,7 @@ pub fn cat_media_maps_charts() -> AnyElement {
                                             .flex_col()
                                             .gap(px(tokens::SPACE_3))
                                             .child(
-                                                row()
+                                                wp::wrap_panel()
                                                     .child(wp::button("road").small().on_press(
                                                         move || {
                                                             map_layer.set(MapLayer::Road);
@@ -871,7 +869,7 @@ pub fn cat_media_maps_charts() -> AnyElement {
                                             .flex_col()
                                             .gap(px(tokens::SPACE_3))
                                             .child(
-                                                row()
+                                                wp::wrap_panel()
                                                     .child(wp::button("thirds").small().on_press(
                                                         move || {
                                                             cam_grid.set(CameraGridMode::Thirds);
@@ -1012,7 +1010,7 @@ pub fn cat_system_overlays_hud(hud: RootOverlayLaunchers) -> AnyElement {
                     "Full-viewport WP8.1 shell curtains mounted on the single root WpShell.",
                 )
                 .child(
-                    row()
+                    wp::wrap_panel()
                         .child(
                             wp::button("ActionCenter")
                                 .primary()
@@ -1027,7 +1025,7 @@ pub fn cat_system_overlays_hud(hud: RootOverlayLaunchers) -> AnyElement {
                 .title("system HUD overlays")
                 .description("Global WP8.1 hardware & assistant HUDs.")
                 .child(
-                    row()
+                    wp::wrap_panel()
                         .child(wp::button("VolumeOverlay").on_press(move || vol()))
                         .child(wp::button("CortanaOverlay").on_press(move || cor()))
                         .child(wp::button("PowerOffCurtain").on_press(move || pwr()))
@@ -1048,7 +1046,7 @@ pub fn cat_system_overlays_hud(hud: RootOverlayLaunchers) -> AnyElement {
                         .flex_col()
                         .gap(px(tokens::SPACE_2))
                         .child(
-                            row().child(
+                            wp::wrap_panel().child(
                                 wp::button(move || {
                                     if grid_active.get() {
                                         SharedString::from("metro grid: on")

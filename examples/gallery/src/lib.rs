@@ -3,6 +3,7 @@
 
 mod cat_advanced;
 mod cat_basic;
+mod cat_toolkit;
 
 use std::rc::Rc;
 
@@ -22,6 +23,7 @@ use crate::{
         cat_buttons_actions, cat_inputs_keyboards, cat_tiles_lists_data, cat_toggles_pickers,
         cat_typography_icons,
     },
+    cat_toolkit::cat_wp_toolkit_winrt,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -43,10 +45,11 @@ enum Category {
     ContractPickers,
     MediaMapsCharts,
     SystemOverlaysHud,
+    WpToolkitWinRt,
 }
 
 impl Category {
-    const ALL: [Category; 10] = [
+    const ALL: [Category; 11] = [
         Category::TypographyIcons,
         Category::ButtonsActions,
         Category::InputsKeyboards,
@@ -57,6 +60,7 @@ impl Category {
         Category::ContractPickers,
         Category::MediaMapsCharts,
         Category::SystemOverlaysHud,
+        Category::WpToolkitWinRt,
     ];
 
     fn title(self) -> &'static str {
@@ -71,6 +75,7 @@ impl Category {
             Category::ContractPickers => "contract pickers",
             Category::MediaMapsCharts => "media, maps & charts",
             Category::SystemOverlaysHud => "system overlays & hud",
+            Category::WpToolkitWinRt => "wp toolkit & winrt",
         }
     }
 
@@ -86,6 +91,7 @@ impl Category {
             Category::ContractPickers => "all 9 Windows Phone 8.1 system contract pickers",
             Category::MediaMapsCharts => "MediaPlayer, Ink, Map, Camera & Charts (3-tab Pivot)",
             Category::SystemOverlaysHud => "ActionCenter, LockScreen, TaskSwitcher, Cortana & HUD",
+            Category::WpToolkitWinRt => "Visual Studio WPToolkit, WinRT XAML & Coding4Fun controls",
         }
     }
 }
@@ -700,6 +706,7 @@ fn catalog_detail(
                 Category::DialogsProgress => cat_dialogs_progress(),
                 Category::ContractPickers => cat_contract_pickers(),
                 Category::SystemOverlaysHud => cat_system_overlays_hud(hud),
+                Category::WpToolkitWinRt => cat_wp_toolkit_winrt(),
                 Category::MediaMapsCharts => unreachable!(),
             };
             wp::wp_scroll()

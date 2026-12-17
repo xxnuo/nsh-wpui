@@ -1095,6 +1095,210 @@ pub fn PanoramaSection(props: PanoramaSectionProps, _cx: Scope<NoEvent>) -> impl
 }
 
 // ============================================================================
+// Hub & HubSection (Windows Phone 8.1 WinRT XAML Panorama Successor)
+// ============================================================================
+
+/// Props of [`Hub`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct HubProps {
+    /// Oversized `72pt` Light hero title spanning above the peeking horizontal sections.
+    pub title: Prop<SharedString>,
+    /// Controlled active section index (`0`-based).
+    pub active: Prop<Option<u32>>,
+    /// Initial section index when uncontrolled (default `0`).
+    #[prop(default)]
+    pub default_active: Prop<u32>,
+    /// Preserves original title casing (defaults to lowercase WP Hub style).
+    #[prop(default)]
+    pub preserve_case: Prop<bool>,
+    /// Optional slow-parallax backdrop slot rendered behind the hub.
+    pub backdrop: Prop<Option<Slot>>,
+    /// [`HubSection`] children laid out horizontally.
+    pub children: Prop<Children>,
+}
+
+/// Events emitted by [`Hub`].
+#[derive(Debug, Clone, PartialEq, Event)]
+pub enum HubEvent {
+    /// Active [`Hub`] section index changed.
+    #[args(index)]
+    Change(u32),
+}
+
+/// Windows Phone 8.1 WinRT XAML `Hub` (`Windows.UI.Xaml.Controls.Hub`):
+/// Panorama-style horizontal peeking hub with differential parallax and
+/// interactive [`HubSection`] headers (`IsHeaderInteractive`).
+#[component]
+pub fn Hub(props: HubProps, cx: Scope<HubEvent>) -> impl IntoElement {
+    let mut p = panorama()
+        .title(move || props.title.get())
+        .active(move || props.active.get())
+        .default_active(move || props.default_active.get())
+        .preserve_case(move || props.preserve_case.get())
+        .on_change(move |idx: &u32| cx.emit(HubEvent::Change(*idx)))
+        .child(props.children);
+    if let Some(slot) = props.backdrop.get_untracked() {
+        p = p.backdrop(view().size_full().slot(Some(slot), |s| s));
+    }
+    p
+}
+
+/// Props of [`HubSection`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct HubSectionProps {
+    /// Section header (`34pt` Light Metro subheader).
+    pub header: Prop<SharedString>,
+    /// Preserves original casing (inherits [`Hub`] setting when omitted).
+    pub preserve_case: Prop<Option<bool>>,
+    /// Explicit section width in points when used standalone outside [`Hub`] (defaults to `312pt`).
+    #[prop(default = 312.0)]
+    pub width: Prop<f32>,
+    /// Marks the section header interactive (`IsHeaderInteractive`), styling it with
+    /// `PhoneAccentBrush` + a `"SEE MORE ›"` cue and emitting [`HubSectionEvent::HeaderClick`].
+    #[prop(default)]
+    pub is_header_interactive: Prop<bool>,
+    /// Optional caption beside an interactive header (defaults to `"SEE MORE ›"`).
+    pub see_more_label: Prop<Option<SharedString>>,
+    /// Content inside the hub section.
+    pub children: Prop<Children>,
+}
+
+/// Events emitted by [`HubSection`].
+#[derive(Debug, Clone, PartialEq, Event)]
+pub enum HubSectionEvent {
+    /// Interactive section header was tapped (`SectionHeaderClick`).
+    HeaderClick,
+}
+
+/// Horizontal peeking section inside [`Hub`] (`Windows.UI.Xaml.Controls.HubSection`)
+/// supporting optional `is_header_interactive` accent headers and `HeaderClick` navigation.
+#[component]
+pub fn HubSection(props: HubSectionProps, cx: Scope<HubSectionEvent>) -> impl IntoElement {
+    let t = scoped_theme();
+    let ctx = use_context::<PanoramaContext>();
+    let index = if let Some(ctx) = &ctx {
+        let idx = ctx.sections.with_untracked(|s| s.len() as u32);
+        let h = props.header.get_untracked();
+        ctx.sections.update(|s| s.push(h));
+        idx
+    } else {
+        0
+    };
+
+    let ctx_pres = ctx.clone();
+    let preserve = move || {
+        props
+            .preserve_case
+            .get()
+            .unwrap_or_else(|| ctx_pres.as_ref().is_some_and(|c| c.preserve_case.get()))
+    };
+    let ctx_sel = ctx.clone();
+    let ctx_active = ctx.clone();
+    let ctx_w = ctx.clone();
+    let ctx_pos = ctx;
+
+    let inner = view()
+        .w(move || {
+            if let Some(c) = &ctx_w {
+                px(c.section_width.get())
+            } else {
+                px(props.width.get().max(220.0))
+            }
+        })
+        .h_full()
+        .flex_shrink_0()
+        .flex_col()
+        .gap(px(tokens::SPACE_3))
+        .pb(px(tokens::SPACE_6))
+        .child(
+            view()
+                .role(AccessibilityRole::Button)
+                .label(move || props.header.get())
+                .focusable(true)
+                .cursor_pointer()
+                .flex_row()
+                .items_baseline()
+                .justify_between()
+                .gap(px(tokens::SPACE_2))
+                .active(|s| press_tilt(s, || false))
+                .on_press(move || {
+                    if let Some(ctx) = &ctx_sel {
+                        (ctx.select)(index);
+                    }
+                    if props.is_header_interactive.get_untracked() {
+                        cx.emit(HubSectionEvent::HeaderClick);
+                    }
+                })
+                .child(
+                    typography::subheader(text(move || {
+                        let raw = props.header.get();
+                        if preserve() {
+                            raw
+                        } else {
+                            raw.to_lowercase().into()
+                        }
+                    }))
+                    .text_color(move || {
+                        if props.is_header_interactive.get() {
+                            t.accent()
+                        } else if ctx_active.as_ref().is_none_or(|c| c.active.get() == index) {
+                            t.foreground()
+                        } else {
+                            t.subtle()
+                        }
+                    }),
+                )
+                .child(when(
+                    move || props.is_header_interactive.get(),
+                    move || {
+                        typography::caption(text(move || {
+                            props
+                                .see_more_label
+                                .get()
+                                .unwrap_or_else(|| SharedString::from("SEE MORE ›"))
+                        }))
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(move || t.accent())
+                    },
+                )),
+        )
+        .child(
+            wp_scroll()
+                .flex_1()
+                .min_h(px(24.0))
+                .scrollbar(false)
+                .child(view().flex_col().gap(px(tokens::SPACE_3)).child(props.children)),
+        );
+
+    if let Some(ctx) = ctx_pos {
+        let pan_dx = ctx.pan_dx;
+        let section_left = move || {
+            let n = ctx.sections.with(|s| s.len().max(1)) as isize;
+            let active = (ctx.active.get() as isize).rem_euclid(n);
+            let idx = index as isize;
+            let dir = ctx.drag_dir.get();
+            let mut diff = (idx - active).rem_euclid(n);
+            if n == 2 && diff == 1 && dir > 0 {
+                diff = -1;
+            } else if n > 2 && diff > n / 2 {
+                diff -= n;
+            }
+            let step = ctx.section_width.get() + PANORAMA_SECTION_GAP;
+            px(tokens::SPACE_6 + (diff as f32) * step)
+        };
+        inner
+            .absolute()
+            .top_0()
+            .bottom_0()
+            .left(section_left)
+            .bind_translate_x(&pan_dx)
+            .into_element()
+    } else {
+        inner.into_element()
+    }
+}
+
+// ============================================================================
 // SlideInAnimationGroup, Pivot & PivotItem
 // ============================================================================
 
@@ -1652,6 +1856,8 @@ struct AppBarButtonSpec {
     label: Prop<SharedString>,
     disabled: Prop<bool>,
     accessibility_label: Prop<Option<SharedString>>,
+    checked: Option<Memo<bool>>,
+    is_separator: bool,
 }
 
 #[derive(Clone, PartialEq)]
@@ -1659,6 +1865,7 @@ struct AppBarMenuSpec {
     id: u64,
     label: Prop<SharedString>,
     disabled: Prop<bool>,
+    is_separator: bool,
 }
 
 #[derive(Clone)]
@@ -1737,14 +1944,39 @@ pub fn ApplicationBar(props: ApplicationBarProps, cx: Scope<ApplicationBarEvent>
             .items_center()
             .gap(px(tokens::SPACE_6))
             .child(each(
-                computed(move || buttons.with(|b| b.iter().take(4).cloned().collect::<Vec<_>>())),
+                computed(move || {
+                    buttons.with(|b| {
+                        let mut out = Vec::new();
+                        let mut btn_count = 0usize;
+                        for spec in b.iter() {
+                            if spec.is_separator {
+                                if !out.is_empty() && btn_count < 4 {
+                                    out.push(spec.clone());
+                                }
+                            } else if btn_count < 4 {
+                                out.push(spec.clone());
+                                btn_count += 1;
+                            }
+                        }
+                        out
+                    })
+                }),
                 |b: &AppBarButtonSpec| b.id,
                 move |spec, _| {
                     let s = spec.get_untracked();
+                    if s.is_separator {
+                        return view()
+                            .w(px(1.0))
+                            .h(px(28.0))
+                            .bg(move || t.control_border().opacity(0.45))
+                            .into_element();
+                    }
                     let bid = s.id;
                     let btn_actions = btn_actions.clone();
                     let pressed = signal(false);
                     let is_disabled = move || s.disabled.get();
+                    let checked_memo = s.checked;
+                    let is_checked = move || checked_memo.is_some_and(|m| m.get());
                     view()
                         .role(AccessibilityRole::Button)
                         .focusable(move || !is_disabled())
@@ -1782,6 +2014,8 @@ pub fn ApplicationBar(props: ApplicationBarProps, cx: Scope<ApplicationBarEvent>
                                     .border_color(move || {
                                         if is_disabled() {
                                             t.disabled()
+                                        } else if is_checked() {
+                                            t.accent()
                                         } else {
                                             t.control_border()
                                         }
@@ -1789,6 +2023,8 @@ pub fn ApplicationBar(props: ApplicationBarProps, cx: Scope<ApplicationBarEvent>
                                     .bg(move || {
                                         if pressed.get() && !is_disabled() {
                                             t.contrast_bg()
+                                        } else if is_checked() {
+                                            t.accent()
                                         } else {
                                             AdaptiveColor::TRANSPARENT
                                         }
@@ -1806,6 +2042,8 @@ pub fn ApplicationBar(props: ApplicationBarProps, cx: Scope<ApplicationBarEvent>
                                                 t.disabled()
                                             } else if pressed.get() {
                                                 t.contrast_fg()
+                                            } else if is_checked() {
+                                                t.on_accent()
                                             } else {
                                                 t.foreground()
                                             }
@@ -1823,12 +2061,15 @@ pub fn ApplicationBar(props: ApplicationBarProps, cx: Scope<ApplicationBarEvent>
                                     .text_color(move || {
                                         if is_disabled() {
                                             t.disabled()
+                                        } else if is_checked() {
+                                            t.accent()
                                         } else {
                                             t.subtle()
                                         }
                                     })
                             },
                         ))
+                        .into_element()
                 },
             ))
     };
@@ -1915,6 +2156,14 @@ pub fn ApplicationBar(props: ApplicationBarProps, cx: Scope<ApplicationBarEvent>
                         |m: &AppBarMenuSpec| m.id,
                         move |spec, _| {
                             let m = spec.get_untracked();
+                            if m.is_separator {
+                                return view()
+                                    .w_full()
+                                    .h(px(1.0))
+                                    .my(px(tokens::SPACE_1))
+                                    .bg(move || t.border())
+                                    .into_element();
+                            }
                             let mid = m.id;
                             let menu_actions = menu_actions.clone();
                             let is_disabled = move || m.disabled.get();
@@ -1953,6 +2202,7 @@ pub fn ApplicationBar(props: ApplicationBarProps, cx: Scope<ApplicationBarEvent>
                                         }),
                                     ),
                             )
+                            .into_element()
                         },
                     ))
             },
@@ -1996,6 +2246,8 @@ pub fn AppBarButton(props: AppBarButtonProps, cx: Scope<AppBarButtonEvent>) -> i
                 label: props.label,
                 disabled: props.disabled,
                 accessibility_label: props.accessibility_label,
+                checked: None,
+                is_separator: false,
             });
         });
         let buttons = ctx.buttons;
@@ -2042,6 +2294,7 @@ pub fn AppBarMenuItem(props: AppBarMenuItemProps, cx: Scope<AppBarMenuItemEvent>
                 id,
                 label: props.label,
                 disabled: props.disabled,
+                is_separator: false,
             });
         });
         let menu_items = ctx.menu_items;
@@ -2055,6 +2308,266 @@ pub fn AppBarMenuItem(props: AppBarMenuItemProps, cx: Scope<AppBarMenuItemEvent>
         });
     }
     view().hidden()
+}
+
+/// Props of [`CommandBar`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct CommandBarProps {
+    /// Bar height mode: `"default"` (`64pt`) or `"mini"` (`29pt`).
+    #[prop(default)]
+    pub mode: Prop<AppBarMode>,
+    /// Controlled open state of the secondary command drawer.
+    pub open: Prop<Option<bool>>,
+    /// Initial open state when uncontrolled (default `false`).
+    #[prop(default)]
+    pub default_open: Prop<bool>,
+    /// Primary commands ([`AppBarButton`], [`AppBarToggleButton`], [`AppBarSeparator`]) and
+    /// secondary commands ([`AppBarMenuItem`]).
+    pub children: Prop<Children>,
+}
+
+/// Events emitted by [`CommandBar`].
+#[derive(Debug, Clone, PartialEq, Event)]
+pub enum CommandBarEvent {
+    /// Secondary command drawer open state changed.
+    #[args(open)]
+    OpenChange(bool),
+}
+
+/// Windows Phone 8.1 WinRT XAML `CommandBar` (`Windows.UI.Xaml.Controls.CommandBar`):
+/// bottom command surface hosting primary [`AppBarButton`], [`AppBarToggleButton`],
+/// [`AppBarSeparator`], and expandable secondary [`AppBarMenuItem`] commands.
+#[component]
+pub fn CommandBar(props: CommandBarProps, cx: Scope<CommandBarEvent>) -> impl IntoElement {
+    application_bar()
+        .mode(move || props.mode.get())
+        .open(move || props.open.get())
+        .default_open(move || props.default_open.get())
+        .on_open_change(move |open: &bool| cx.emit(CommandBarEvent::OpenChange(*open)))
+        .child(props.children)
+}
+
+/// Props of [`AppBarToggleButton`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct AppBarToggleButtonProps {
+    /// Windows Phone monochrome icon inside the `40pt` `2px` circular ring.
+    pub icon: Prop<Option<IconName>>,
+    /// Short lowercase label rendered beneath the circular toggle button.
+    pub label: Prop<SharedString>,
+    /// Controlled checked state.
+    pub checked: Prop<Option<bool>>,
+    /// Initial checked state when uncontrolled (default `false`).
+    #[prop(default)]
+    pub default_checked: Prop<bool>,
+    /// Disables toggling when `true`.
+    #[prop(default)]
+    pub disabled: Prop<bool>,
+    /// Optional screen reader label overriding `label`.
+    pub accessibility_label: Prop<Option<SharedString>>,
+}
+
+/// Events emitted by [`AppBarToggleButton`].
+#[derive(Debug, Clone, PartialEq, Event)]
+pub enum AppBarToggleButtonEvent {
+    /// Toggle checked state changed.
+    #[args(checked)]
+    Change(bool),
+}
+
+/// Windows Phone 8.1 WinRT XAML `AppBarToggleButton` (`Windows.UI.Xaml.Controls.AppBarToggleButton`):
+/// circular `40pt` `2px`-bordered command button filling with `PhoneAccentBrush` when checked.
+/// Registers into an enclosing [`CommandBar`] / [`ApplicationBar`] or renders standalone when mounted outside.
+#[component]
+pub fn AppBarToggleButton(
+    props: AppBarToggleButtonProps,
+    cx: Scope<AppBarToggleButtonEvent>,
+) -> impl IntoElement {
+    let t = scoped_theme();
+    let own_checked = signal(props.default_checked.get_untracked());
+    let is_checked =
+        computed(move || props.checked.get().unwrap_or_else(|| own_checked.get()));
+    let is_disabled = move || props.disabled.get();
+
+    if let Some(ctx) = use_context::<AppBarContext>() {
+        let id = ctx.next_id.with_untracked(|n| *n);
+        ctx.next_id.update(|n| *n += 1);
+        ctx.actions.borrow_mut().insert(
+            id,
+            Rc::new(move || {
+                let next = !is_checked.get_untracked();
+                if props.checked.get_untracked().is_none() {
+                    own_checked.set(next);
+                }
+                cx.emit(AppBarToggleButtonEvent::Change(next));
+            }),
+        );
+        ctx.buttons.update(|list| {
+            list.push(AppBarButtonSpec {
+                id,
+                icon: props.icon,
+                label: props.label,
+                disabled: props.disabled,
+                accessibility_label: props.accessibility_label,
+                checked: Some(is_checked),
+                is_separator: false,
+            });
+        });
+        let buttons = ctx.buttons;
+        let actions = ctx.actions;
+        cleanup(move || {
+            actions.borrow_mut().remove(&id);
+            if let Some(mut list) = untracked(|| buttons.try_get()) {
+                list.retain(|b| b.id != id);
+                buttons.try_set(list);
+            }
+        });
+        return view().hidden().into_element();
+    }
+
+    view()
+        .role(AccessibilityRole::Button)
+        .label(move || {
+            props
+                .accessibility_label
+                .get()
+                .unwrap_or_else(|| props.label.get())
+        })
+        .focusable(move || !is_disabled())
+        .disabled(is_disabled)
+        .cursor_pointer()
+        .flex_col()
+        .items_center()
+        .gap(px(2.0))
+        .active(move |st| press_tilt(st, is_disabled))
+        .on_press(move || {
+            if !is_disabled() {
+                let next = !is_checked.get_untracked();
+                if props.checked.get_untracked().is_none() {
+                    own_checked.set(next);
+                }
+                cx.emit(AppBarToggleButtonEvent::Change(next));
+            }
+        })
+        .child(
+            transition_colors(
+                view()
+                    .size(px(40.0))
+                    .rounded_full()
+                    .border_2()
+                    .border_color(move || {
+                        if is_disabled() {
+                            t.disabled()
+                        } else if is_checked.get() {
+                            t.accent()
+                        } else {
+                            t.control_border()
+                        }
+                    })
+                    .bg(move || {
+                        if is_checked.get() {
+                            t.accent()
+                        } else {
+                            AdaptiveColor::TRANSPARENT
+                        }
+                    })
+                    .flex_row()
+                    .items_center()
+                    .justify_center(),
+            )
+            .child(dynamic(move || {
+                props.icon.get().map(|ic| {
+                    icon(ic)
+                        .size(px(20.0))
+                        .text_color(move || {
+                            if is_disabled() {
+                                t.disabled()
+                            } else if is_checked.get() {
+                                t.on_accent()
+                            } else {
+                                t.foreground()
+                            }
+                        })
+                        .into_element()
+                })
+            })),
+        )
+        .child(
+            typography::caption(text(move || props.label.get().to_lowercase()))
+                .text_size(px(10.0))
+                .line_height(px(12.0))
+                .text_color(move || {
+                    if is_disabled() {
+                        t.disabled()
+                    } else if is_checked.get() {
+                        t.accent()
+                    } else {
+                        t.subtle()
+                    }
+                }),
+        )
+        .into_element()
+}
+
+/// Props of [`AppBarSeparator`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct AppBarSeparatorProps {
+    /// Places the separator inside the expandable secondary `•••` menu drawer instead of the primary button row (default `false`).
+    #[prop(default)]
+    pub in_menu: Prop<bool>,
+}
+
+/// Windows Phone 8.1 WinRT XAML `AppBarSeparator` (`Windows.UI.Xaml.Controls.AppBarSeparator`):
+/// vertical rule between primary [`CommandBar`] / [`ApplicationBar`] buttons, or horizontal
+/// divider inside the secondary menu drawer when `in_menu` is `true`.
+#[component]
+pub fn AppBarSeparator(props: AppBarSeparatorProps, _cx: Scope<NoEvent>) -> impl IntoElement {
+    let t = scoped_theme();
+    if let Some(ctx) = use_context::<AppBarContext>() {
+        let id = ctx.next_id.with_untracked(|n| *n);
+        ctx.next_id.update(|n| *n += 1);
+        if props.in_menu.get_untracked() {
+            ctx.menu_items.update(|list| {
+                list.push(AppBarMenuSpec {
+                    id,
+                    label: Prop::from(SharedString::from("")),
+                    disabled: Prop::from(true),
+                    is_separator: true,
+                });
+            });
+            let menu_items = ctx.menu_items;
+            cleanup(move || {
+                if let Some(mut list) = untracked(|| menu_items.try_get()) {
+                    list.retain(|m| m.id != id);
+                    menu_items.try_set(list);
+                }
+            });
+        } else {
+            ctx.buttons.update(|list| {
+                list.push(AppBarButtonSpec {
+                    id,
+                    icon: Prop::from(None::<IconName>),
+                    label: Prop::from(SharedString::from("")),
+                    disabled: Prop::from(true),
+                    accessibility_label: Prop::from(None::<SharedString>),
+                    checked: None,
+                    is_separator: true,
+                });
+            });
+            let buttons = ctx.buttons;
+            cleanup(move || {
+                if let Some(mut list) = untracked(|| buttons.try_get()) {
+                    list.retain(|b| b.id != id);
+                    buttons.try_set(list);
+                }
+            });
+        }
+        return view().hidden().into_element();
+    }
+    view()
+        .w(px(1.0))
+        .h(px(28.0))
+        .bg(move || t.control_border().opacity(0.45))
+        .into_element()
 }
 
 // ============================================================================
@@ -5208,11 +5721,16 @@ pub(crate) fn register(registry: &mut Registry) {
         .register::<PageHeader>()
         .register::<Panorama>()
         .register::<PanoramaSection>()
+        .register::<Hub>()
+        .register::<HubSection>()
         .register::<SlideInAnimationGroup>()
         .register::<Pivot>()
         .register::<PivotItem>()
         .register::<ApplicationBar>()
         .register::<AppBarButton>()
+        .register::<AppBarToggleButton>()
+        .register::<AppBarSeparator>()
+        .register::<CommandBar>()
         .register::<AppBarMenuItem>()
         .register::<WindowsLogo>()
         .register::<SystemNavBar>()
