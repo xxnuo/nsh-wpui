@@ -487,6 +487,7 @@ pub fn WpOsShell(props: WpOsShellProps, cx: Scope<WpOsShellEvent>) -> impl IntoE
     let action_center_sig = signal(false);
     let task_switcher_sig = signal(false);
     let start_view_sig = signal(StartScreenView::Start);
+    let start_editing_sig = signal(false);
     let own_grid = signal(props.default_show_grid_helper.get_untracked());
     let show_grid = computed(move || {
         props
@@ -893,6 +894,8 @@ pub fn WpOsShell(props: WpOsShellProps, cx: Scope<WpOsShellEvent>) -> impl IntoE
         let k_uninst = k.clone();
 
         let custom_applist = app_list()
+            .collapsible_search(true)
+            .show_pin_button(false)
             .apps(move || {
                 let _ = ver.get();
                 let lc = k_apps.lifecycle();
@@ -907,8 +910,7 @@ pub fn WpOsShell(props: WpOsShellProps, cx: Scope<WpOsShellEvent>) -> impl IntoE
                             .icon(m.icon)
                             .pinned(pinned)
                             .is_new(is_new)
-                            .removable(m.removable)
-                            .category(format!("{:?}", m.category).to_lowercase());
+                            .removable(m.removable);
                         if let Some(a) = m.accent {
                             item = item.accent(a);
                         }
@@ -954,6 +956,8 @@ pub fn WpOsShell(props: WpOsShellProps, cx: Scope<WpOsShellEvent>) -> impl IntoE
         start_screen()
             .view(move || Some(start_view_sig.get()))
             .on_view_change(move |v: &StartScreenView| start_view_sig.set(*v))
+            .editing(move || Some(start_editing_sig.get()))
+            .on_editing_change(move |ed: &bool| start_editing_sig.set(*ed))
             .more_tiles(move || {
                 let _ = ver.get();
                 k_more.settings().with_data(|s| s.more_tiles)
@@ -2148,7 +2152,7 @@ pub fn WpOsShell(props: WpOsShellProps, cx: Scope<WpOsShellEvent>) -> impl IntoE
                 .w_full()
                 .flex_shrink_0()
                 .h(move || px(safe_area().top.0))
-                .bg(move || t.chrome()),
+                .bg(move || t.background()),
         )
         .child(
             view()
@@ -2168,6 +2172,8 @@ pub fn WpOsShell(props: WpOsShellProps, cx: Scope<WpOsShellEvent>) -> impl IntoE
                         .can_go_back(move || {
                             let _ = ver.get();
                             k_can_back.lifecycle().foreground_id().is_some()
+                                || start_editing_sig.get()
+                                || start_view_sig.get() == StartScreenView::AppList
                                 || k_can_back.active_picker().is_some()
                                 || k_can_back.cortana_open()
                                 || k_can_back.volume_open()
@@ -2201,9 +2207,21 @@ pub fn WpOsShell(props: WpOsShellProps, cx: Scope<WpOsShellEvent>) -> impl IntoE
                             task_switcher_sig.set(*open)
                         })
                         .on_back(move || {
-                            let _ = k_back.go_back();
+                            if k_back.active_picker().is_some()
+                                || k_back.cortana_open()
+                                || k_back.volume_open()
+                                || k_back.power_curtain_open()
+                                || k_back.lifecycle().foreground_id().is_some()
+                            {
+                                let _ = k_back.go_back();
+                            } else if start_editing_sig.get_untracked() {
+                                start_editing_sig.set(false);
+                            } else if start_view_sig.get_untracked() == StartScreenView::AppList {
+                                start_view_sig.set(StartScreenView::Start);
+                            }
                         })
                         .on_start(move || {
+                            start_editing_sig.set(false);
                             k_home.go_home();
                             start_view_sig.set(StartScreenView::Start);
                         })
@@ -2267,7 +2285,7 @@ mod tests {
         app.first_render().unwrap();
 
         // Start screen + StatusBar + SystemNavBar + hardware strip rendered
-        app.wait_for("text:START").unwrap();
+        app.wait_for("label:All apps").unwrap();
         app.wait_for("label:Volume Up").unwrap();
 
         // Tap Volume Up on hardware strip -> VolumeOverlay appears
@@ -2281,34 +2299,38 @@ mod tests {
 
         // Press SystemNavBar Back -> pops PhoneApp back to Start Screen
         app.press("label:Back (hold for Task Switcher)").unwrap();
-        app.wait_for("text:START").unwrap();
+        app.wait_for("label:All apps").unwrap();
 
         // Press SystemNavBar Search -> opens CortanaOverlay
         app.press("label:Search").unwrap();
-        app.wait_for("text:CORTANA").unwrap();
+        app.wait_for("text:cortana").unwrap();
         app.press("label:Close Cortana").unwrap();
 
         // Tap StatusBar -> opens ActionCenter -> tap all settings -> SettingsApp
         app.press("label:System status bar").unwrap();
-        app.wait_for("text:ALL SETTINGS").unwrap();
-        app.press("text:ALL SETTINGS").unwrap();
+        app.wait_for("text:all settings").unwrap();
+        app.press("text:all settings").unwrap();
         app.wait_for("text:start+theme").unwrap();
         app.press("label:Start").unwrap();
-        app.wait_for("text:START").unwrap();
+        app.wait_for("label:All apps").unwrap();
 
         // Tap Lock on hardware strip -> opens LockScreen
         app.press("label:Lock Screen").unwrap();
         app.wait_for("label:Unlock").unwrap();
         app.press("label:Unlock").unwrap();
-        app.wait_for("text:START").unwrap();
+        app.wait_for("label:All apps").unwrap();
 
-        // Close button inside SettingsApp returns to Start via .on_close(...)
+        // Settings subpage -> hardware Back pops subpage -> hardware Back returns to Start
         app.press("label:System status bar").unwrap();
-        app.wait_for("text:ALL SETTINGS").unwrap();
-        app.press("text:ALL SETTINGS").unwrap();
+        app.wait_for("text:all settings").unwrap();
+        app.press("text:all settings").unwrap();
         app.wait_for("text:start+theme").unwrap();
-        app.press("label:close").unwrap();
-        app.wait_for("text:START").unwrap();
+        app.press("text:start+theme").unwrap();
+        app.wait_for("role:switch[Show more tiles]").unwrap();
+        app.press("label:Back (hold for Task Switcher)").unwrap();
+        app.wait_for("text:ringtones+sounds").unwrap();
+        app.press("label:Back (hold for Task Switcher)").unwrap();
+        app.wait_for("label:All apps").unwrap();
 
         // Toggle inline Dev debug panel in hardware_strip
         app.press("label:Toggle Debug Panel").unwrap();

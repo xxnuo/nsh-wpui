@@ -187,7 +187,7 @@ fn current_short_time() -> SharedString {
 /// Windows Phone 8.1 **Phone** application (`history`, `speed dial`, `keypad`
 /// with live T9 contact matching, `PhoneCallScreen` trigger, and `IncomingCallBanner` demo).
 #[component]
-pub fn PhoneApp(props: PhoneAppProps, cx: Scope<PhoneAppEvent>) -> impl IntoElement {
+pub fn PhoneApp(props: PhoneAppProps, _cx: Scope<PhoneAppEvent>) -> impl IntoElement {
     let kernel = use_app_kernel().unwrap_or_else(active_kernel);
     let _ver = kernel.use_version();
     let t = scoped_theme();
@@ -331,8 +331,8 @@ pub fn PhoneApp(props: PhoneAppProps, cx: Scope<PhoneAppEvent>) -> impl IntoElem
                                                     .label(format!("Call {}", entry.name))
                                                     .cursor_pointer()
                                                     .w_full()
-                                                    .p(px(tokens::SPACE_3))
-                                                    .bg(move || t.surface())
+                                                    .py(px(tokens::SPACE_2))
+                                                    .pl(px(tokens::SPACE_3))
                                                     .border_l(px(tokens::ACCENT_BAR))
                                                     .border_color(move || {
                                                         if is_missed {
@@ -344,7 +344,7 @@ pub fn PhoneApp(props: PhoneAppProps, cx: Scope<PhoneAppEvent>) -> impl IntoElem
                                                     .flex_row()
                                                     .items_center()
                                                     .gap(px(tokens::SPACE_3))
-                                                    .hover(move |s| s.bg(move || t.inset()))
+                                                    .hover(move |s| s.bg(move || t.foreground().opacity(0.05)))
                                                     .active(|s| press_tilt(s, || false))
                                                     .on_press(move || sc(n.clone(), num.clone())),
                                             )
@@ -576,12 +576,6 @@ pub fn PhoneApp(props: PhoneAppProps, cx: Scope<PhoneAppEvent>) -> impl IntoElem
                                 sync_clr(list);
                             });
                         }),
-                )
-                .child(
-                    app_bar_button()
-                        .icon(Some(IconName::Close))
-                        .label("close")
-                        .on_press(move || cx.emit(PhoneAppEvent::Close)),
                 ),
         )
 }
@@ -701,14 +695,14 @@ fn thread_row(
             .label(thread.contact.clone())
             .cursor_pointer()
             .w_full()
-            .p(px(tokens::SPACE_3))
-            .bg(move || t.surface())
+            .py(px(tokens::SPACE_2))
+            .pl(px(tokens::SPACE_3))
             .border_l(px(tokens::ACCENT_BAR))
-            .border_color(move || if unread > 0 { t.accent() } else { t.border() })
+            .border_color(move || if unread > 0 { t.accent() } else { AdaptiveColor::TRANSPARENT })
             .flex_row()
             .items_center()
             .gap(px(tokens::SPACE_3))
-            .hover(move |s| s.bg(move || t.inset()))
+            .hover(move |s| s.bg(move || t.foreground().opacity(0.05)))
             .active(|s| press_tilt(s, || false))
             .on_press(move || {
                 play_sound(WpSound::Tap);
@@ -774,7 +768,7 @@ fn thread_row(
 /// `MessageGroup` / `Bubble` conversation thread, `WordFlowKeyboard`, `PhotoChooser`,
 /// simulated reply with `ActionCenterBus` notification and `LiveTile` unread sync).
 #[component]
-pub fn MessagingApp(props: MessagingAppProps, cx: Scope<MessagingAppEvent>) -> impl IntoElement {
+pub fn MessagingApp(props: MessagingAppProps, _cx: Scope<MessagingAppEvent>) -> impl IntoElement {
     let kernel = use_app_kernel().unwrap_or_else(active_kernel);
     let _ver = kernel.use_version();
     let t = scoped_theme();
@@ -800,6 +794,21 @@ pub fn MessagingApp(props: MessagingAppProps, cx: Scope<MessagingAppEvent>) -> i
     let keyboard_open = signal(false);
     let photo_picker_open = signal(false);
     let next_msg_seq = signal(20u32);
+
+    kernel.use_back_handler(move || {
+        if photo_picker_open.get_untracked() {
+            photo_picker_open.set(false);
+            true
+        } else if keyboard_open.get_untracked() {
+            keyboard_open.set(false);
+            true
+        } else if active_thread_id.get_untracked().is_some() {
+            active_thread_id.set(None);
+            true
+        } else {
+            false
+        }
+    });
 
     let sync_messaging_tile = {
         let k = kernel.clone();
@@ -927,28 +936,14 @@ pub fn MessagingApp(props: MessagingAppProps, cx: Scope<MessagingAppEvent>) -> i
                         view()
                             .w_full()
                             .px(px(tokens::SPACE_6))
-                            .pt(px(tokens::SPACE_6))
+                            .pt(px(tokens::SPACE_4))
                             .pb(px(tokens::SPACE_2))
-                            .border_b_1()
-                            .border_color(move || t.border())
-                            .flex_row()
-                            .items_center()
-                            .justify_between()
+                            .flex_col()
                             .child(
-                                view()
-                                    .flex_col()
-                                    .child(
-                                        typography::kicker(text("MESSAGING"))
-                                            .text_color(move || t.accent()),
-                                    )
-                                    .child(typography::header(text(thread.contact.clone()))),
+                                typography::kicker(text("MESSAGING"))
+                                    .text_color(move || t.foreground()),
                             )
-                            .child(button("threads").icon(Some(IconName::ArrowLeft)).on_press(
-                                move || {
-                                    keyboard_open.set(false);
-                                    active_thread_id.set(None);
-                                },
-                            )),
+                            .child(typography::header(text(thread.contact.clone()))),
                     )
                     .child(
                         scroll()
@@ -1014,9 +1009,7 @@ pub fn MessagingApp(props: MessagingAppProps, cx: Scope<MessagingAppEvent>) -> i
                             view()
                                 .px(px(tokens::SPACE_6))
                                 .py(px(tokens::SPACE_1))
-                                .bg(move || t.surface())
-                                .border_t_1()
-                                .border_color(move || t.border())
+                                .bg(move || t.chrome())
                                 .flex_row()
                                 .items_center()
                                 .justify_between()
@@ -1037,8 +1030,6 @@ pub fn MessagingApp(props: MessagingAppProps, cx: Scope<MessagingAppEvent>) -> i
                             .w_full()
                             .p(px(tokens::SPACE_3))
                             .bg(move || t.chrome())
-                            .border_t_1()
-                            .border_color(move || t.border())
                             .flex_row()
                             .items_center()
                             .gap(px(tokens::SPACE_2))
@@ -1162,26 +1153,19 @@ pub fn MessagingApp(props: MessagingAppProps, cx: Scope<MessagingAppEvent>) -> i
                             ),
                     )
                     .child(
-                        application_bar()
-                            .child(
-                                app_bar_button()
-                                    .icon(Some(IconName::Add))
-                                    .label("new")
-                                    .on_press(move || {
-                                        if let Some(first_id) = threads
-                                            .with_untracked(|l| l.first().map(|x| x.id.clone()))
-                                        {
-                                            active_thread_id.set(Some(first_id));
-                                            keyboard_open.set(true);
-                                        }
-                                    }),
-                            )
-                            .child(
-                                app_bar_button()
-                                    .icon(Some(IconName::Close))
-                                    .label("close")
-                                    .on_press(move || cx.emit(MessagingAppEvent::Close)),
-                            ),
+                        application_bar().child(
+                            app_bar_button()
+                                .icon(Some(IconName::Add))
+                                .label("new")
+                                .on_press(move || {
+                                    if let Some(first_id) =
+                                        threads.with_untracked(|l| l.first().map(|x| x.id.clone()))
+                                    {
+                                        active_thread_id.set(Some(first_id));
+                                        keyboard_open.set(true);
+                                    }
+                                }),
+                        ),
                     )
                     .into_element()
             }

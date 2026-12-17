@@ -9,7 +9,7 @@ async function openWpOs(width = 420, height = 820) {
     platform: "linux",
     clock: {},
   });
-  await app.waitFor("text:START");
+  await app.waitFor("label:All apps");
   return app;
 }
 
@@ -48,7 +48,7 @@ describe("NSH-WPUI Gallery: Windows Phone 8.1 OS", () => {
       await app.press("text:WPUI Controls");
       await app.waitFor("text:StartScreen & AppList");
       await app.press("label:Back (hold for Task Switcher)");
-      await app.waitFor("text:START");
+      await app.waitFor("label:All apps");
     }
   });
 
@@ -59,13 +59,13 @@ describe("NSH-WPUI Gallery: Windows Phone 8.1 OS", () => {
     await app.press("text:People");
     await app.waitFor("text:Alex Rivera");
     await app.press("label:Back (hold for Task Switcher)");
-    await app.waitFor("text:START");
+    await app.waitFor("label:All apps");
 
     // 2. Phone via Start tile -> Start returns to Start
     await app.press("text:Phone");
     await app.waitFor("text:history");
     await app.press("label:Start");
-    await app.waitFor("text:START");
+    await app.waitFor("label:All apps");
 
     // 3. Settings via AppList -> Back returns to AppList
     await app.press("label:All apps");
@@ -73,13 +73,13 @@ describe("NSH-WPUI Gallery: Windows Phone 8.1 OS", () => {
     await app.press("text:Settings >> nth=0");
     await app.waitFor("text:start+theme");
     await app.press("label:Back (hold for Task Switcher)");
-    await app.waitFor("text:APPS");
+    await app.waitFor("label:Search apps");
 
     // 4. Store via AppList -> Start returns to Start
     await app.press("text:Store >> nth=0");
     await app.waitFor("text:spotlight");
     await app.press("label:Start");
-    await app.waitFor("text:START");
+    await app.waitFor("label:All apps");
 
     // 5. Files via AppList -> Back returns to AppList
     await app.press("label:All apps");
@@ -87,7 +87,7 @@ describe("NSH-WPUI Gallery: Windows Phone 8.1 OS", () => {
     await app.press("text:Files >> nth=0");
     await app.waitFor("text:FILES");
     await app.press("label:Back (hold for Task Switcher)");
-    await app.waitFor("text:APPS");
+    await app.waitFor("label:Search apps");
 
     // 6. Calculator via AppList (also toggle scientific) -> Back returns to AppList
     await app.press("text:Calculator >> nth=0");
@@ -95,31 +95,31 @@ describe("NSH-WPUI Gallery: Windows Phone 8.1 OS", () => {
     await app.press("role:button[scientific]");
     await app.waitFor("role:button[standard]");
     await app.press("label:Back (hold for Task Switcher)");
-    await app.waitFor("text:APPS");
+    await app.waitFor("label:Search apps");
 
     // 7. Internet Explorer via AppList (verify bottom address bar) -> Start returns to Start
     await app.press("text:Internet Explorer >> nth=0");
     await app.waitFor("text:INTERNET EXPLORER");
     expect(app.shows("role:button[go]")).toBe(true);
     await app.press("label:Start");
-    await app.waitFor("text:START");
+    await app.waitFor("label:All apps");
   });
 
   test("Exercises StartScreen customize, 4/6-col density, AppList, Cortana, Volume, LockScreen, IncomingCall, OOBE & ActionCenter", async () => {
     const app = await openWpOs();
 
-    // 1. StartScreen customize (resize tile -> done)
-    await app.press("text:customize");
-    await app.waitFor("text:done");
+    // 1. StartScreen customize (long-press tile -> resize -> Back exits customize)
+    await app.longPress("text:People");
+    await app.waitFor("label:Done customizing Start");
     await app.press("label:Resize tile >> nth=0");
-    await app.press("text:done");
-    await app.waitFor("text:customize");
+    await app.press("label:Done customizing Start");
+    await app.waitFor("label:Done customizing Start", { state: "gone" });
 
-    // 2. StartScreen <-> AppList transition & back to Start
+    // 2. StartScreen <-> AppList transition & hardware Back back to Start
     await app.press("label:All apps");
-    await app.waitFor("label:Back to Start");
-    await app.press("label:Back to Start");
-    await app.waitFor("text:START");
+    await app.waitFor("label:Search apps");
+    await app.press("label:Back (hold for Task Switcher)");
+    await app.waitFor("label:All apps");
 
     // 3. Settings -> start+theme -> Show more tiles (6-col <-> 4-col density toggle)
     await app.press("label:All apps");
@@ -127,10 +127,10 @@ describe("NSH-WPUI Gallery: Windows Phone 8.1 OS", () => {
     await app.press("text:Settings >> nth=0");
     await app.waitFor("text:start+theme");
     await app.press("text:start+theme");
-    await app.waitFor("role:switch[Show more tiles (6-column Start grid)]");
-    await app.press("role:switch[Show more tiles (6-column Start grid)]");
+    await app.waitFor("role:switch[Show more tiles]");
+    await app.press("role:switch[Show more tiles]");
     await app.press("label:Start");
-    await app.waitFor("text:START");
+    await app.waitFor("label:All apps");
 
     // Verify 4-col reflected in Debug Panel, then restore 6-col via Settings
     await app.press("label:Toggle Debug Panel");
@@ -141,10 +141,10 @@ describe("NSH-WPUI Gallery: Windows Phone 8.1 OS", () => {
     await app.press("text:Settings >> nth=0");
     await app.waitFor("text:start+theme");
     await app.press("text:start+theme");
-    await app.waitFor("role:switch[Show more tiles (6-column Start grid)]");
-    await app.press("role:switch[Show more tiles (6-column Start grid)]");
+    await app.waitFor("role:switch[Show more tiles]");
+    await app.press("role:switch[Show more tiles]");
     await app.press("label:Start");
-    await app.waitFor("text:START");
+    await app.waitFor("label:All apps");
 
     // 4. Debug Panel live WpKernel controls (Columns 6/4, Mode Dark/Light, Reachability On/Off, OOBE)
     await app.press("label:Toggle Debug Panel");
@@ -176,9 +176,9 @@ describe("NSH-WPUI Gallery: Windows Phone 8.1 OS", () => {
 
     // 5. CortanaOverlay via SystemNavBar Search key
     await app.press("label:Search");
-    await app.waitFor("text:CORTANA");
+    await app.waitFor("text:cortana");
     await app.press("label:Close Cortana");
-    await app.waitFor("text:CORTANA", { state: "gone" });
+    await app.waitFor("text:cortana", { state: "gone" });
 
     // 6. VolumeOverlay via hardware strip Volume Up
     await app.press("label:Volume Up");
@@ -194,7 +194,7 @@ describe("NSH-WPUI Gallery: Windows Phone 8.1 OS", () => {
 
     // 8. IncomingCallBanner -> Answer -> PhoneCallScreen -> End call
     await app.press("label:Simulate Incoming Call");
-    await app.waitFor("text:INCOMING CALL");
+    await app.waitFor("text:incoming call");
     expect(app.shows("text:Alex Morgan")).toBe(true);
     await app.press("role:button[answer]");
     await app.waitFor("role:button[end call]");
@@ -203,9 +203,9 @@ describe("NSH-WPUI Gallery: Windows Phone 8.1 OS", () => {
 
     // 9. ActionCenter via StatusBar tap -> Close
     await app.press("label:System status bar");
-    await app.waitFor("text:ALL SETTINGS");
+    await app.waitFor("text:all settings");
     await app.press("label:Close Action Center");
-    await app.waitFor("text:ALL SETTINGS", { state: "gone" });
+    await app.waitFor("text:all settings", { state: "gone" });
 
     // 10. MetroGridHelper toggle
     await app.press("label:Toggle Metro Grid Helper");

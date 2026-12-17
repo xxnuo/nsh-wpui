@@ -3651,9 +3651,7 @@ pub fn ActionCenterToggle(
         .min_h(px(64.0))
         .p(px(tokens::SPACE_2))
         .rounded(px(tokens::RADIUS))
-        .border(px(tokens::BORDER))
-        .border_color(move || if is_active() { t.accent() } else { t.border() })
-        .bg(move || if is_active() { t.accent() } else { t.surface() })
+        .bg(move || if is_active() { t.accent() } else { t.inset() })
         .text_color(move || {
             if is_active() {
                 t.on_accent()
@@ -3800,15 +3798,13 @@ pub fn ActionCenter(props: ActionCenterProps, cx: Scope<ActionCenterEvent>) -> i
                 .w_full()
                 .max_h(px(620.0))
                 .overflow_hidden()
-                .bg(move || t.background())
+                .bg(move || t.chrome())
                 .text_color(move || t.foreground())
                 .rounded(px(tokens::RADIUS))
-                .border_b(px(tokens::BORDER))
-                .border_color(move || t.border())
-                .px(px(tokens::SPACE_6))
-                .pt(move || px(tokens::SPACE_4 + safe_area().top.0))
-                .pb(px(tokens::SPACE_3))
-                .gap(px(tokens::SPACE_4))
+                .px(px(18.0))
+                .pt(move || px(tokens::SPACE_3 + safe_area().top.0))
+                .pb(px(tokens::SPACE_2))
+                .gap(px(tokens::SPACE_3))
         })
         .on_open_change(move |e: &nsh_base::SheetEvent| {
             if let nsh_base::SheetEvent::OpenChange(open, _) = e {
@@ -3927,9 +3923,7 @@ pub fn ActionCenter(props: ActionCenterProps, cx: Scope<ActionCenterEvent>) -> i
                         .flex_row()
                         .items_center()
                         .justify_between()
-                        .border_b(px(tokens::HAIRLINE))
-                        .border_color(move || t.border())
-                        .pb(px(tokens::SPACE_2))
+                        .py(px(tokens::SPACE_1))
                         .child(
                             view()
                                 .role(AccessibilityRole::Button)
@@ -3939,8 +3933,9 @@ pub fn ActionCenter(props: ActionCenterProps, cx: Scope<ActionCenterEvent>) -> i
                                     cx.emit(ActionCenterEvent::AllSettings);
                                 })
                                 .child(
-                                    kicker(text("all settings"))
-                                        .text_color(move || t.accent()),
+                                    caption(text("all settings"))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(move || t.foreground()),
                                 ),
                         )
                         .child(has_notifs.then(|| {
@@ -3949,8 +3944,9 @@ pub fn ActionCenter(props: ActionCenterProps, cx: Scope<ActionCenterEvent>) -> i
                                 .cursor_pointer()
                                 .on_press(move || cx.emit(ActionCenterEvent::ClearAll))
                                 .child(
-                                    kicker(text("clear all"))
-                                        .text_color(move || t.accent()),
+                                    caption(text("clear all"))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(move || t.foreground()),
                                 )
                         })),
                 )
@@ -3978,12 +3974,24 @@ pub fn ActionCenter(props: ActionCenterProps, cx: Scope<ActionCenterEvent>) -> i
                                 })
                                 .children(groups.into_iter().map(move |(app, items)| {
                                     let close_item = close_row.clone();
+                                    let group_icon = items.first().and_then(|it| it.icon).unwrap_or(IconName::Bell);
                                     view()
                                         .flex_col()
-                                        .gap(px(tokens::SPACE_2))
+                                        .gap(px(tokens::SPACE_1))
                                         .child(
-                                            kicker(text(app))
-                                                .text_color(move || t.accent()),
+                                            view()
+                                                .flex_row()
+                                                .items_center()
+                                                .gap(px(tokens::SPACE_2))
+                                                .child(
+                                                    icon(group_icon)
+                                                        .size(px(14.0))
+                                                        .text_color(move || t.subtle()),
+                                                )
+                                                .child(
+                                                    kicker(text(app))
+                                                        .text_color(move || t.subtle()),
+                                                ),
                                         )
                                         .children(items.into_iter().map(move |item| {
                                             let id_press = item.id.clone();
@@ -3991,42 +3999,45 @@ pub fn ActionCenter(props: ActionCenterProps, cx: Scope<ActionCenterEvent>) -> i
                                             let close_it = close_item.clone();
                                             transition_colors(view())
                                                 .w_full()
-                                                .px(px(tokens::SPACE_3))
-                                                .py(px(tokens::SPACE_2))
-                                                .bg(move || t.surface())
-                                                .border_l(px(tokens::ACCENT_BAR))
-                                                .border_color(move || t.accent())
+                                                .px(px(10.0))
+                                                .py(px(8.0))
+                                                .bg(move || t.inset())
                                                 .flex_row()
                                                 .items_start()
-                                                .gap(px(tokens::SPACE_3))
-                                                .hover(move |s| s.bg(move || t.inset()))
+                                                .gap(px(tokens::SPACE_2))
+                                                .hover(move |s| s.bg(move || t.surface()))
                                                 .on_press(move || {
                                                     close_it.set(false);
                                                     cx.emit(ActionCenterEvent::NotificationPress(
                                                         id_press.clone(),
                                                     ));
                                                 })
-                                                .child(item.icon.map(|ic| {
-                                                    icon(ic)
-                                                        .size(px(16.0))
-                                                        .text_color(move || t.accent())
-                                                }))
                                                 .child(
                                                     view()
                                                         .flex_1()
                                                         .flex_col()
-                                                        .gap(px(tokens::SPACE_1))
+                                                        .gap(px(2.0))
                                                         .child(
-                                                            body(text(item.title))
-                                                                .font_weight(FontWeight::SEMIBOLD),
+                                                            view()
+                                                                .w_full()
+                                                                .flex_row()
+                                                                .items_baseline()
+                                                                .justify_between()
+                                                                .gap(px(tokens::SPACE_2))
+                                                                .child(
+                                                                    body(text(item.title))
+                                                                        .font_weight(FontWeight::SEMIBOLD)
+                                                                        .flex_1()
+                                                                        .min_w(px(0.0)),
+                                                                )
+                                                                .child(item.time.map(|tm| {
+                                                                    caption(text(tm))
+                                                                        .text_color(move || t.subtle())
+                                                                })),
                                                         )
                                                         .child(item.body.map(|b| {
                                                             caption(text(b))
                                                                 .text_color(move || t.subtle())
-                                                        }))
-                                                        .child(item.time.map(|tm| {
-                                                            caption(text(tm))
-                                                                .text_color(move || t.dim())
                                                         })),
                                                 )
                                                 .child(
@@ -4043,7 +4054,7 @@ pub fn ActionCenter(props: ActionCenterProps, cx: Scope<ActionCenterEvent>) -> i
                                                                 ),
                                                             );
                                                         })
-                                                        .child(icon(IconName::Close).size(px(14.0))),
+                                                        .child(icon(IconName::Close).size(px(12.0))),
                                                 )
                                         }))
                                 })),

@@ -283,7 +283,6 @@ pub fn Tile(props: TileProps, cx: Scope<TileEvent>) -> impl IntoElement {
 
     let front_face = view().size_full().child(dynamic(move || {
         let sz = props.size.get();
-        let mode = props.mode.get();
         if sz == TileSize::Small {
             view()
                 .relative()
@@ -311,60 +310,115 @@ pub fn Tile(props: TileProps, cx: Scope<TileEvent>) -> impl IntoElement {
                 }))
                 .into_element()
         } else {
-            let ic_sz = if mode == TileMode::Iconic { 42.0 } else { 36.0 };
-            view()
-                .size_full()
-                .p(px(tokens::SPACE_3))
-                .flex_col()
-                .justify_between()
-                .child(
-                    view()
-                        .flex_row()
-                        .items_start()
-                        .justify_between()
-                        .child(dynamic(move || {
-                            props.icon.get().map(|ic| {
-                                icon(ic)
-                                    .size(px(ic_sz))
-                                    .text_color(tile_fg)
-                                    .into_element()
-                            })
-                        }))
-                        .child(dynamic(move || {
-                            props.count.get().map(|n| {
-                                typography::header(text(n.to_string()))
-                                    .text_size(px(32.0))
-                                    .line_height(px(34.0))
-                                    .tabular_nums()
-                                    .text_color(tile_fg)
-                                    .into_element()
-                            })
-                        })),
-                )
-                .child(
-                    view()
-                        .flex_col()
-                        .gap(px(2.0))
-                        .child(dynamic(move || {
-                            props.subtitle.get().map(|sub| {
-                                typography::caption(text(sub))
-                                    .opacity(0.85)
-                                    .text_color(tile_fg)
-                                    .number_of_lines(1)
-                                    .into_element()
-                            })
-                        }))
-                        .child(dynamic(move || {
-                            props.title.get().map(|lbl| {
-                                typography::body(text(lbl))
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(tile_fg)
-                                    .number_of_lines(1)
-                                    .into_element()
-                            })
-                        })),
-                )
-                .into_element()
+            let ic_sz = if sz == TileSize::Wide { 44.0 } else { 40.0 };
+            let has_live_sub = props.subtitle.get().is_some();
+            if has_live_sub {
+                view()
+                    .relative()
+                    .size_full()
+                    .p(px(10.0))
+                    .pb(px(26.0))
+                    .flex_col()
+                    .justify_between()
+                    .child(
+                        view()
+                            .flex_row()
+                            .items_start()
+                            .justify_between()
+                            .child(dynamic(move || {
+                                props.icon.get().map(|ic| {
+                                    icon(ic)
+                                        .size(px(32.0))
+                                        .text_color(tile_fg)
+                                        .into_element()
+                                })
+                            }))
+                            .child(dynamic(move || {
+                                props.count.get().map(|n| {
+                                    typography::header(text(n.to_string()))
+                                        .text_size(px(28.0))
+                                        .line_height(px(30.0))
+                                        .tabular_nums()
+                                        .text_color(tile_fg)
+                                        .into_element()
+                                })
+                            })),
+                    )
+                    .child(dynamic(move || {
+                        props.subtitle.get().map(|sub| {
+                            typography::caption(text(sub))
+                                .opacity(0.9)
+                                .text_color(tile_fg)
+                                .number_of_lines(2)
+                                .into_element()
+                        })
+                    }))
+                    .child(
+                        view()
+                            .absolute()
+                            .left(px(8.0))
+                            .right(px(8.0))
+                            .bottom(px(6.0))
+                            .child(dynamic(move || {
+                                props.title.get().map(|lbl| {
+                                    typography::caption(text(lbl))
+                                        .text_size(px(13.0))
+                                        .text_color(tile_fg)
+                                        .number_of_lines(1)
+                                        .into_element()
+                                })
+                            })),
+                    )
+                    .into_element()
+            } else {
+                view()
+                    .relative()
+                    .size_full()
+                    .child(
+                        view()
+                            .absolute()
+                            .inset_0()
+                            .flex_row()
+                            .items_center()
+                            .justify_center()
+                            .gap(px(8.0))
+                            .child(dynamic(move || {
+                                props.icon.get().map(|ic| {
+                                    icon(ic)
+                                        .size(px(ic_sz))
+                                        .text_color(tile_fg)
+                                        .into_element()
+                                })
+                            }))
+                            .child(dynamic(move || {
+                                props.count.get().map(|n| {
+                                    typography::header(text(n.to_string()))
+                                        .text_size(px(28.0))
+                                        .line_height(px(30.0))
+                                        .tabular_nums()
+                                        .text_color(tile_fg)
+                                        .into_element()
+                                })
+                            })),
+                    )
+                    .child(
+                        view()
+                            .absolute()
+                            .left(px(8.0))
+                            .right(px(8.0))
+                            .bottom(px(6.0))
+                            .child(dynamic(move || {
+                                props.title.get().map(|lbl| {
+                                    typography::caption(text(lbl))
+                                        .text_size(px(13.0))
+                                        .text_color(tile_fg)
+                                        .number_of_lines(1)
+                                        .into_element()
+                                })
+                            })),
+                    )
+                    .into_element()
+            }
         }
     }));
 
@@ -866,7 +920,7 @@ pub fn JumpListGroup(props: JumpListGroupProps, _cx: Scope<NoEvent>) -> impl Int
                         .label(move || format!("Jump group {}", props.letter.get()))
                         .focusable(true)
                         .cursor_pointer()
-                        .size(px(44.0))
+                        .size(px(46.0))
                         .border_2()
                         .border_color(move || t.accent())
                         .bg(move || {
@@ -878,8 +932,10 @@ pub fn JumpListGroup(props: JumpListGroupProps, _cx: Scope<NoEvent>) -> impl Int
                         })
                         .active(|s| press_tilt(s, || false))
                         .flex_row()
-                        .items_center()
-                        .justify_center()
+                        .items_end()
+                        .justify_start()
+                        .pl(px(6.0))
+                        .pb(px(2.0))
                         .on_press(move || {
                             if let Some(c) = ctx {
                                 c.open_overlay();
@@ -887,11 +943,13 @@ pub fn JumpListGroup(props: JumpListGroupProps, _cx: Scope<NoEvent>) -> impl Int
                         })
                         .child(
                             typography::title(text(move || props.letter.get().to_lowercase()))
+                                .text_size(px(28.0))
+                                .line_height(px(30.0))
                                 .text_color(move || {
                                     if is_active.get() {
                                         t.on_accent()
                                     } else {
-                                        t.accent()
+                                        t.foreground()
                                     }
                                 }),
                         ),

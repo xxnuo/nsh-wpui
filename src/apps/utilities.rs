@@ -21,7 +21,7 @@ use crate::{
         AppKernel, LiveTileUpdate, NotificationItem, VfsEntry, VfsKind, active_kernel,
         use_app_kernel, vfs::dirname_path,
     },
-    theme::scoped_theme,
+    theme::{Theme, WpAccent, scoped_theme},
     tokens,
     ui::{
         actions::{button_danger, button_ghost, button_primary, button_secondary},
@@ -120,6 +120,34 @@ pub fn FilesApp(props: FilesAppProps, cx: Scope<FilesAppEvent>) -> impl IntoElem
     let share_open = signal(false);
     let save_as_open = signal(false);
 
+    kernel.use_back_handler(move || {
+        if save_as_open.get_untracked() {
+            save_as_open.set(false);
+            true
+        } else if share_open.get_untracked() {
+            share_open.set(false);
+            true
+        } else if open_with_open.get_untracked() {
+            open_with_open.set(false);
+            true
+        } else if show_rename.get_untracked() {
+            show_rename.set(false);
+            true
+        } else if show_new_folder.get_untracked() {
+            show_new_folder.set(false);
+            true
+        } else if selected_path.get_untracked().is_some() {
+            selected_path.set(None);
+            true
+        } else if cwd.get_untracked().as_ref() != "/" {
+            let parent = dirname_path(&cwd.get_untracked());
+            cwd.set(parent);
+            true
+        } else {
+            false
+        }
+    });
+
     let k_list = kernel.clone();
     let entries = computed(move || {
         let _ = ver.get();
@@ -162,11 +190,7 @@ pub fn FilesApp(props: FilesAppProps, cx: Scope<FilesAppEvent>) -> impl IntoElem
                     view()
                         .flex_1()
                         .min_w(px(0.0))
-                        .px(px(tokens::SPACE_3))
-                        .py(px(tokens::SPACE_2))
-                        .bg(move || t.surface())
-                        .border_1()
-                        .border_color(move || t.border())
+                        .py(px(tokens::SPACE_1))
                         .child(
                             typography::caption(text(move || cwd.get()))
                                 .text_color(move || t.accent())
@@ -255,24 +279,21 @@ pub fn FilesApp(props: FilesAppProps, cx: Scope<FilesAppEvent>) -> impl IntoElem
                                     .label(item.name.clone())
                                     .cursor_pointer()
                                     .w_full()
-                                    .p(px(tokens::SPACE_3))
-                                    .bg(move || {
+                                    .py(px(tokens::SPACE_2))
+                                    .pl(px(tokens::SPACE_3))
+                                    .border_l(px(tokens::ACCENT_BAR))
+                                    .border_color(move || {
                                         if is_sel {
-                                            t.accent().opacity(0.18)
+                                            t.accent()
                                         } else {
-                                            t.surface()
+                                            AdaptiveColor::TRANSPARENT
                                         }
                                     })
-                                    .border(px(tokens::BORDER))
-                                    .border_color(
-                                        move || {
-                                            if is_sel { t.accent() } else { t.border() }
-                                        },
-                                    )
                                     .flex_row()
                                     .items_center()
                                     .justify_between()
                                     .gap(px(tokens::SPACE_2))
+                                    .hover(|s| s.bg(move || t.foreground().opacity(0.05)))
                                     .active(|s| press_tilt(s, || false))
                                     .on_press(move || {
                                         play_sound(WpSound::Tap);
@@ -334,14 +355,6 @@ pub fn FilesApp(props: FilesAppProps, cx: Scope<FilesAppEvent>) -> impl IntoElem
                                             ),
                                     ),
                             )
-                            .child(when(
-                                move || is_dir,
-                                move || {
-                                    icon(IconName::ChevronRight)
-                                        .size(px(16.0))
-                                        .text_color(move || t.subtle())
-                                },
-                            ))
                         }))
                         .into_element()
                 })),
@@ -628,10 +641,7 @@ pub fn StorageSenseApp(
                             let pct = ((total_used as f32) / 65_536.0 * 100.0).clamp(6.0, 96.0);
                             view()
                                 .w_full()
-                                .p(px(tokens::SPACE_4))
-                                .bg(move || t.surface())
-                                .border_l(px(tokens::ACCENT_BAR))
-                                .border_color(move || t.accent())
+                                .py(px(tokens::SPACE_2))
                                 .flex_col()
                                 .gap(px(tokens::SPACE_2))
                                 .child(
@@ -652,7 +662,18 @@ pub fn StorageSenseApp(
                                                 .text_color(move || t.subtle()),
                                         ),
                                 )
-                                .child(progress(pct))
+                                .child(
+                                    view()
+                                        .w_full()
+                                        .h(px(18.0))
+                                        .bg(move || t.inset())
+                                        .child(
+                                            view()
+                                                .h_full()
+                                                .w(relative(pct / 100.0))
+                                                .bg(move || t.accent()),
+                                        ),
+                                )
                                 .into_element()
                         }))
                         // Category breakdown bars
@@ -676,10 +697,7 @@ pub fn StorageSenseApp(
                                     let pct = ((bytes as f32) / denom * 100.0).clamp(0.0, 100.0);
                                     view()
                                         .w_full()
-                                        .p(px(tokens::SPACE_3))
-                                        .bg(move || t.surface())
-                                        .border_1()
-                                        .border_color(move || t.border())
+                                        .py(px(tokens::SPACE_1))
                                         .flex_col()
                                         .gap(px(tokens::SPACE_1))
                                         .child(
@@ -707,10 +725,7 @@ pub fn StorageSenseApp(
                             {
                                 view()
                                     .w_full()
-                                    .p(px(tokens::SPACE_3))
-                                    .bg(move || t.surface())
-                                    .border_1()
-                                    .border_color(move || t.border())
+                                    .py(px(tokens::SPACE_2))
                                     .flex_col()
                                     .gap(px(tokens::SPACE_2))
                                     .child(
@@ -861,41 +876,52 @@ pub fn BatterySaverApp(
                         .child(
                             view()
                                 .w_full()
-                                .p(px(tokens::SPACE_4))
-                                .bg(move || t.surface())
-                                .border_2()
-                                .border_color(move || {
-                                    if is_saver.get() {
-                                        t.accent()
-                                    } else {
-                                        t.border()
-                                    }
-                                })
+                                .py(px(tokens::SPACE_2))
                                 .flex_col()
-                                .gap(px(tokens::SPACE_2))
+                                .gap(px(tokens::SPACE_3))
                                 .child(
                                     view()
                                         .flex_row()
                                         .items_center()
                                         .justify_between()
                                         .child(
+                                            view()
+                                                .flex_row()
+                                                .items_center()
+                                                .child(
+                                                    view()
+                                                        .w(px(120.0))
+                                                        .h(px(56.0))
+                                                        .p(px(4.0))
+                                                        .border(px(3.0))
+                                                        .border_color(move || t.contrast_bg())
+                                                        .child(
+                                                            view()
+                                                                .h_full()
+                                                                .w(move || {
+                                                                    relative(
+                                                                        battery_pct.get() as f32
+                                                                            / 100.0,
+                                                                    )
+                                                                })
+                                                                .bg(move || t.accent()),
+                                                        ),
+                                                )
+                                                .child(
+                                                    view()
+                                                        .w(px(8.0))
+                                                        .h(px(20.0))
+                                                        .bg(move || t.contrast_bg()),
+                                                ),
+                                        )
+                                        .child(
                                             typography::panorama_title(text(move || {
                                                 format!("{}%", battery_pct.get())
                                             }))
                                             .tabular_nums()
                                             .text_color(move || t.foreground()),
-                                        )
-                                        .child(
-                                            icon(if is_saver.get() {
-                                                IconName::Shield
-                                            } else {
-                                                IconName::Battery
-                                            })
-                                            .size(px(40.0))
-                                            .text_color(move || t.accent()),
                                         ),
                                 )
-                                .child(progress(battery_pct.get() as f32))
                                 .child(
                                     typography::body(text(move || {
                                         let hrs = if is_saver.get() { 19 } else { 14 };
@@ -907,24 +933,16 @@ pub fn BatterySaverApp(
                                 ),
                         )
                         .child(
-                            view()
-                                .w_full()
-                                .p(px(tokens::SPACE_3))
-                                .bg(move || t.surface())
-                                .border_1()
-                                .border_color(move || t.border())
-                                .child(
-                                    switch()
-                                        .label("Battery Saver")
-                                        .checked(move || Some(is_saver.get()))
-                                        .on_change(move |next: &bool| {
-                                            k_toggle.settings().update(|s| s.battery_saver = *next);
-                                            play_sound(WpSound::Tap);
-                                            cx.emit(BatterySaverAppEvent::BatterySaverChange(
-                                                *next,
-                                            ));
-                                        }),
-                                ),
+                            switch()
+                                .label("Battery Saver")
+                                .checked(move || Some(is_saver.get()))
+                                .on_change(move |next: &bool| {
+                                    k_toggle.settings().update(|s| s.battery_saver = *next);
+                                    play_sound(WpSound::Tap);
+                                    cx.emit(BatterySaverAppEvent::BatterySaverChange(
+                                        *next,
+                                    ));
+                                }),
                         )
                         .child(
                             typography::kicker(text("USAGE BY APP")).text_color(move || t.subtle()),
@@ -939,12 +957,9 @@ pub fn BatterySaverApp(
                                     move |(idx, (name, allowed, pct))| {
                                         view()
                                             .w_full()
-                                            .p(px(tokens::SPACE_3))
-                                            .bg(move || t.surface())
-                                            .border_1()
-                                            .border_color(move || t.border())
+                                            .py(px(tokens::SPACE_1))
                                             .flex_col()
-                                            .gap(px(tokens::SPACE_2))
+                                            .gap(px(tokens::SPACE_1))
                                             .child(
                                                 view()
                                                     .flex_row()
@@ -1183,10 +1198,8 @@ pub fn CalculatorApp(props: CalculatorAppProps, cx: Scope<CalculatorAppEvent>) -
                 .label(lbl)
                 .cursor_pointer()
                 .flex_1()
-                .h(px(52.0))
-                .bg(move || if accent { t.accent() } else { t.surface() })
-                .border_1()
-                .border_color(move || t.border())
+                .h(px(56.0))
+                .bg(move || if accent { t.accent() } else { t.inset() })
                 .items_center()
                 .justify_center()
                 .active(|s| press_tilt(s, || false))
@@ -1225,7 +1238,7 @@ pub fn CalculatorApp(props: CalculatorAppProps, cx: Scope<CalculatorAppEvent>) -
                     view()
                         .flex_col()
                         .child(
-                            typography::kicker(text("CALCULATOR")).text_color(move || t.accent()),
+                            typography::kicker(text("CALCULATOR")).text_color(move || t.foreground()),
                         )
                         .child(
                             typography::title(text(move || {
@@ -1256,10 +1269,7 @@ pub fn CalculatorApp(props: CalculatorAppProps, cx: Scope<CalculatorAppEvent>) -
                 .child(
                     view()
                         .w_full()
-                        .p(px(tokens::SPACE_4))
-                        .bg(move || t.surface())
-                        .border_2()
-                        .border_color(move || t.border())
+                        .py(px(tokens::SPACE_3))
                         .flex_col()
                         .items_end()
                         .gap(px(tokens::SPACE_1))
@@ -1635,17 +1645,33 @@ pub fn WeatherApp(props: WeatherAppProps, cx: Scope<WeatherAppEvent>) -> impl In
         cx.emit(WeatherAppEvent::CityChange(c.name.into()));
     };
 
+    let sky_theme = Theme::dark(WpAccent::Cobalt);
+    let sky_bg = AdaptiveColor::new(sky_theme.accent_dark, sky_theme.accent_dark);
+    let sky_fg = AdaptiveColor::new(sky_theme.on_accent, sky_theme.on_accent);
+    let sky_card = move || sky_fg.opacity(0.14);
+
     view()
         .w_full()
         .flex_1()
         .min_h(px(0.0))
         .flex_col()
-        .bg(move || t.background())
-        .text_color(move || t.foreground())
+        .bg(sky_bg)
+        .text_color(sky_fg)
         .child(
-            page_header()
-                .app_title("MSN WEATHER")
-                .title(move || SharedString::from(WEATHER_CITIES[city_idx.get()].name)),
+            view()
+                .w_full()
+                .px(px(tokens::SPACE_6))
+                .pt(px(tokens::SPACE_4))
+                .pb(px(tokens::SPACE_2))
+                .flex_col()
+                .gap(px(2.0))
+                .child(typography::kicker(text("MSN WEATHER")).text_color(sky_fg))
+                .child(
+                    typography::header(text(move || {
+                        SharedString::from(WEATHER_CITIES[city_idx.get()].name)
+                    }))
+                    .text_color(sky_fg),
+                ),
         )
         .child(
             scroll()
@@ -1674,24 +1700,16 @@ pub fn WeatherApp(props: WeatherAppProps, cx: Scope<WeatherAppEvent>) -> impl In
                                             .cursor_pointer()
                                             .px(px(tokens::SPACE_3))
                                             .py(px(tokens::SPACE_1))
-                                            .bg(
-                                                move || {
-                                                    if is_cur() { t.accent() } else { t.surface() }
-                                                },
-                                            )
-                                            .border_1()
-                                            .border_color(move || t.border())
+                                            .bg(move || {
+                                                if is_cur() {
+                                                    sky_fg.opacity(0.28)
+                                                } else {
+                                                    sky_fg.opacity(0.10)
+                                                }
+                                            })
                                             .on_press(move || sel_fn(i)),
                                     )
-                                    .child(
-                                        typography::caption(text(c.name)).text_color(move || {
-                                            if is_cur() {
-                                                t.on_accent()
-                                            } else {
-                                                t.foreground()
-                                            }
-                                        }),
-                                    )
+                                    .child(typography::caption(text(c.name)).text_color(sky_fg))
                                 })),
                         )
                         // Current Conditions Hero
@@ -1700,10 +1718,7 @@ pub fn WeatherApp(props: WeatherAppProps, cx: Scope<WeatherAppEvent>) -> impl In
                             let metric = is_metric.get();
                             view()
                                 .w_full()
-                                .p(px(tokens::SPACE_4))
-                                .bg(move || t.surface())
-                                .border_l(px(tokens::ACCENT_BAR))
-                                .border_color(move || t.accent())
+                                .py(px(tokens::SPACE_3))
                                 .flex_row()
                                 .items_center()
                                 .justify_between()
@@ -1714,12 +1729,14 @@ pub fn WeatherApp(props: WeatherAppProps, cx: Scope<WeatherAppEvent>) -> impl In
                                             typography::panorama_title(text(fmt_temp(
                                                 c.temp_f, metric,
                                             )))
+                                            .text_size(px(88.0))
+                                            .line_height(px(92.0))
                                             .tabular_nums()
-                                            .text_color(move || t.foreground()),
+                                            .text_color(sky_fg),
                                         )
                                         .child(
                                             typography::subtitle(text(c.condition))
-                                                .text_color(move || t.accent()),
+                                                .text_color(sky_fg),
                                         )
                                         .child(
                                             typography::caption(text(format!(
@@ -1730,13 +1747,14 @@ pub fn WeatherApp(props: WeatherAppProps, cx: Scope<WeatherAppEvent>) -> impl In
                                                 c.wind_mph
                                             )))
                                             .tabular_nums()
-                                            .text_color(move || t.subtle()),
+                                            .text_color(sky_fg)
+                                            .opacity(0.85),
                                         ),
                                 )
                                 .child(
                                     icon(IconName::Sun)
-                                        .size(px(48.0))
-                                        .text_color(move || t.accent()),
+                                        .size(px(52.0))
+                                        .text_color(sky_fg),
                                 )
                                 .into_element()
                         }))
@@ -1747,14 +1765,13 @@ pub fn WeatherApp(props: WeatherAppProps, cx: Scope<WeatherAppEvent>) -> impl In
                                 view()
                                     .w_full()
                                     .p(px(tokens::SPACE_3))
-                                    .bg(move || t.surface())
-                                    .border_1()
-                                    .border_color(move || t.border())
+                                    .bg(sky_card)
                                     .flex_col()
                                     .gap(px(tokens::SPACE_2))
                                     .child(
                                         typography::kicker(text("HOURLY TEMPERATURE"))
-                                            .text_color(move || t.subtle()),
+                                            .text_color(sky_fg)
+                                            .opacity(0.85),
                                     )
                                     .child(
                                         line_chart()
@@ -1797,7 +1814,7 @@ pub fn WeatherApp(props: WeatherAppProps, cx: Scope<WeatherAppEvent>) -> impl In
                                         .flex_row()
                                         .justify_between()
                                         .p(px(tokens::SPACE_3))
-                                        .bg(move || t.surface())
+                                        .bg(sky_card)
                                         .children(labels.into_iter().zip(c.hourly_f).map(
                                             move |(lbl, tf)| {
                                                 view()
@@ -1805,13 +1822,15 @@ pub fn WeatherApp(props: WeatherAppProps, cx: Scope<WeatherAppEvent>) -> impl In
                                                     .items_center()
                                                     .child(
                                                         typography::caption(text(lbl))
-                                                            .text_color(move || t.subtle()),
+                                                            .text_color(sky_fg)
+                                                            .opacity(0.8),
                                                     )
                                                     .child(
                                                         typography::body(text(fmt_temp(
                                                             tf as i32, metric,
                                                         )))
-                                                        .tabular_nums(),
+                                                        .tabular_nums()
+                                                        .text_color(sky_fg),
                                                     )
                                             },
                                         ))
@@ -1823,7 +1842,8 @@ pub fn WeatherApp(props: WeatherAppProps, cx: Scope<WeatherAppEvent>) -> impl In
                         // 7-day forecast
                         .child(
                             typography::kicker(text("7-DAY FORECAST"))
-                                .text_color(move || t.subtle()),
+                                .text_color(sky_fg)
+                                .opacity(0.85),
                         )
                         .child(dynamic(move || {
                             let c = &WEATHER_CITIES[city_idx.get()];
@@ -1835,22 +1855,21 @@ pub fn WeatherApp(props: WeatherAppProps, cx: Scope<WeatherAppEvent>) -> impl In
                                 .children(c.weekly.iter().map(move |(day, cond, hi, lo)| {
                                     view()
                                         .w_full()
-                                        .p(px(tokens::SPACE_3))
-                                        .bg(move || t.surface())
-                                        .border_1()
-                                        .border_color(move || t.border())
+                                        .py(px(tokens::SPACE_2))
                                         .flex_row()
                                         .items_center()
                                         .justify_between()
                                         .child(
                                             typography::body(text(*day))
                                                 .font_weight(FontWeight::SEMIBOLD)
+                                                .text_color(sky_fg)
                                                 .w(px(56.0)),
                                         )
                                         .child(
                                             typography::caption(text(*cond))
                                                 .flex_1()
-                                                .text_color(move || t.subtle()),
+                                                .text_color(sky_fg)
+                                                .opacity(0.85),
                                         )
                                         .child(
                                             typography::body(text(format!(
@@ -1859,7 +1878,7 @@ pub fn WeatherApp(props: WeatherAppProps, cx: Scope<WeatherAppEvent>) -> impl In
                                                 fmt_temp(*lo, metric)
                                             )))
                                             .tabular_nums()
-                                            .text_color(move || t.accent()),
+                                            .text_color(sky_fg),
                                         )
                                 }))
                                 .into_element()
@@ -1982,7 +2001,7 @@ pub fn MapsApp(props: MapsAppProps, cx: Scope<MapsAppEvent>) -> impl IntoElement
                 .pb(px(tokens::SPACE_2))
                 .flex_col()
                 .gap(px(tokens::SPACE_2))
-                .child(typography::kicker(text("MAPS")).text_color(move || t.accent()))
+                .child(typography::kicker(text("MAPS")).text_color(move || t.foreground()))
                 .child(
                     view()
                         .flex_row()
@@ -2041,9 +2060,7 @@ pub fn MapsApp(props: MapsAppProps, cx: Scope<MapsAppEvent>) -> impl IntoElement
                                         .cursor_pointer()
                                         .px(px(tokens::SPACE_3))
                                         .py(px(tokens::SPACE_1))
-                                        .bg(move || if is_sel() { t.accent() } else { t.surface() })
-                                        .border_1()
-                                        .border_color(move || t.border())
+                                        .bg(move || if is_sel() { t.accent() } else { t.inset() })
                                         .on_press(move || layer.set(l)),
                                 )
                                 .child(
@@ -2090,9 +2107,7 @@ pub fn MapsApp(props: MapsAppProps, cx: Scope<MapsAppEvent>) -> impl IntoElement
                 .w_full()
                 .px(px(tokens::SPACE_6))
                 .py(px(tokens::SPACE_3))
-                .bg(move || t.surface())
-                .border_t_1()
-                .border_color(move || t.border())
+                .bg(move || t.chrome())
                 .flex_row()
                 .items_center()
                 .justify_between()
@@ -2224,6 +2239,15 @@ pub fn BrowserApp(props: BrowserAppProps, cx: Scope<BrowserAppEvent>) -> impl In
     ]);
     let history = signal(vec![start_url]);
 
+    kernel.use_back_handler(move || {
+        if panel_mode.get_untracked().is_some() {
+            panel_mode.set(None);
+            true
+        } else {
+            false
+        }
+    });
+
     let active_tab = computed(move || {
         let id = active_tab_id.get();
         let list = tabs.get();
@@ -2326,14 +2350,14 @@ pub fn BrowserApp(props: BrowserAppProps, cx: Scope<BrowserAppEvent>) -> impl In
                                                 let is_cur = tid == tab.id;
                                                 view()
                                                     .w_full()
-                                                    .p(px(tokens::SPACE_3))
-                                                    .bg(move || t.surface())
-                                                    .border(px(tokens::BORDER))
+                                                    .py(px(tokens::SPACE_2))
+                                                    .pl(px(tokens::SPACE_3))
+                                                    .border_l(px(tokens::ACCENT_BAR))
                                                     .border_color(move || {
                                                         if is_cur {
                                                             t.accent()
                                                         } else {
-                                                            t.border()
+                                                            AdaptiveColor::TRANSPARENT
                                                         }
                                                     })
                                                     .flex_row()
@@ -2401,10 +2425,7 @@ pub fn BrowserApp(props: BrowserAppProps, cx: Scope<BrowserAppEvent>) -> impl In
                                                     .role(AccessibilityRole::Button)
                                                     .cursor_pointer()
                                                     .w_full()
-                                                    .p(px(tokens::SPACE_3))
-                                                    .bg(move || t.surface())
-                                                    .border_1()
-                                                    .border_color(move || t.border())
+                                                    .py(px(tokens::SPACE_2))
                                                     .on_press(move || nav_fav(u.clone()))
                                                     .child(
                                                         typography::body(text(fav))
@@ -2437,10 +2458,7 @@ pub fn BrowserApp(props: BrowserAppProps, cx: Scope<BrowserAppEvent>) -> impl In
                                                     .role(AccessibilityRole::Button)
                                                     .cursor_pointer()
                                                     .w_full()
-                                                    .p(px(tokens::SPACE_3))
-                                                    .bg(move || t.surface())
-                                                    .border_1()
-                                                    .border_color(move || t.border())
+                                                    .py(px(tokens::SPACE_2))
                                                     .on_press(move || nav_hist(u.clone()))
                                                     .child(
                                                         typography::body(text(item))
@@ -2489,7 +2507,7 @@ pub fn BrowserApp(props: BrowserAppProps, cx: Scope<BrowserAppEvent>) -> impl In
                                             } else {
                                                 "INTERNET EXPLORER"
                                             }))
-                                            .text_color(move || t.accent()),
+                                            .text_color(move || t.foreground()),
                                         )
                                         .child(
                                             button_ghost(if use_live_webview.get() {
@@ -2512,8 +2530,7 @@ pub fn BrowserApp(props: BrowserAppProps, cx: Scope<BrowserAppEvent>) -> impl In
                                 )
                                 .child(
                                     view()
-                                        .p(px(tokens::SPACE_4))
-                                        .bg(move || t.surface())
+                                        .pl(px(tokens::SPACE_3))
                                         .border_l(px(tokens::ACCENT_BAR))
                                         .border_color(move || t.accent())
                                         .child(
@@ -2547,8 +2564,6 @@ pub fn BrowserApp(props: BrowserAppProps, cx: Scope<BrowserAppEvent>) -> impl In
                 .px(px(tokens::SPACE_3))
                 .py(px(tokens::SPACE_2))
                 .bg(move || t.chrome())
-                .border_t_1()
-                .border_color(move || t.border())
                 .flex_row()
                 .items_center()
                 .gap(px(tokens::SPACE_2))
@@ -2694,6 +2709,21 @@ pub fn OfficeApp(props: OfficeAppProps, cx: Scope<OfficeAppEvent>) -> impl IntoE
     let note_body = signal(SharedString::from("Meeting sketch & action items:"));
     let ink_strokes = signal(Vec::<InkStroke>::new());
 
+    kernel.use_back_handler(move || {
+        if file_save_shown.get_untracked() {
+            file_save_shown.set(false);
+            true
+        } else if file_open_shown.get_untracked() {
+            file_open_shown.set(false);
+            true
+        } else if open_doc_path.get_untracked().is_some() {
+            open_doc_path.set(None);
+            true
+        } else {
+            false
+        }
+    });
+
     if let Some(p) = open_doc_path.get_untracked()
         && let Ok(text_content) = kernel.vfs().read_text(&p)
     {
@@ -2741,9 +2771,9 @@ pub fn OfficeApp(props: OfficeAppProps, cx: Scope<OfficeAppEvent>) -> impl IntoE
                         let p_save = path.clone();
                         return view()
                             .w_full()
-                            .p(px(tokens::SPACE_3))
-                            .bg(move || t.surface())
-                            .border_2()
+                            .py(px(tokens::SPACE_2))
+                            .pl(px(tokens::SPACE_3))
+                            .border_l(px(tokens::ACCENT_BAR))
                             .border_color(move || t.accent())
                             .flex_col()
                             .gap(px(tokens::SPACE_2))
@@ -2809,14 +2839,11 @@ pub fn OfficeApp(props: OfficeAppProps, cx: Scope<OfficeAppEvent>) -> impl IntoE
                                     .label(doc.name.clone())
                                     .cursor_pointer()
                                     .w_full()
-                                    .p(px(tokens::SPACE_3))
-                                    .bg(move || t.surface())
-                                    .border_1()
-                                    .border_color(move || t.border())
+                                    .py(px(tokens::SPACE_2))
                                     .flex_row()
                                     .items_center()
                                     .gap(px(tokens::SPACE_3))
-                                    .hover(|s| s.border_color(move || t.accent()))
+                                    .hover(|s| s.bg(move || t.foreground().opacity(0.05)))
                                     .on_press(move || ld(p.clone())),
                             )
                             .child(
@@ -2862,10 +2889,7 @@ pub fn OfficeApp(props: OfficeAppProps, cx: Scope<OfficeAppEvent>) -> impl IntoE
                 .child(
                     view()
                         .w_full()
-                        .p(px(tokens::SPACE_3))
-                        .bg(move || t.surface())
-                        .border_1()
-                        .border_color(move || t.border())
+                        .py(px(tokens::SPACE_2))
                         .flex_col()
                         .gap(px(tokens::SPACE_2))
                         .child(

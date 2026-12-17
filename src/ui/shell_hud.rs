@@ -256,9 +256,8 @@ pub fn VolumeOverlay(
                             .label(format!("Decrease {label_str}"))
                             .focusable(true)
                             .cursor_pointer()
-                            .size(px(36.0))
-                            .border(px(tokens::BORDER))
-                            .border_color(move || t.control_border())
+                            .size(px(32.0))
+                            .bg(move || t.inset())
                             .items_center()
                             .justify_center()
                             .on_press(move || dec(value_sig.get_untracked().saturating_sub(1)))
@@ -277,7 +276,7 @@ pub fn VolumeOverlay(
                             .child(
                                 view()
                                     .w_full()
-                                    .h(px(6.0))
+                                    .h(px(4.0))
                                     .bg(move || t.inset())
                                     .child(
                                         view()
@@ -293,9 +292,8 @@ pub fn VolumeOverlay(
                             .label(format!("Increase {label_str}"))
                             .focusable(true)
                             .cursor_pointer()
-                            .size(px(36.0))
-                            .border(px(tokens::BORDER))
-                            .border_color(move || t.control_border())
+                            .size(px(32.0))
+                            .bg(move || t.inset())
                             .items_center()
                             .justify_center()
                             .on_press(move || inc((value_sig.get_untracked() + 1).min(30)))
@@ -324,8 +322,6 @@ pub fn VolumeOverlay(
                 .bind_translate_y(&slide_y)
                 .bg(move || t.chrome())
                 .text_color(move || t.foreground())
-                .border_b(px(tokens::BORDER))
-                .border_color(move || t.border())
                 .px(px(tokens::SPACE_6))
                 .py(px(tokens::SPACE_3))
                 .pt(move || px(tokens::SPACE_3 + safe_area().top.0))
@@ -349,21 +345,13 @@ pub fn VolumeOverlay(
                                         .label("Toggle vibrate")
                                         .focusable(true)
                                         .cursor_pointer()
-                                        .px(px(tokens::SPACE_2))
+                                        .px(px(tokens::SPACE_3))
                                         .py(px(tokens::SPACE_1))
-                                        .border_1()
-                                        .border_color(move || {
-                                            if is_vibrate.get() {
-                                                t.accent()
-                                            } else {
-                                                t.border()
-                                            }
-                                        })
                                         .bg(move || {
                                             if is_vibrate.get() {
                                                 t.accent()
                                             } else {
-                                                t.surface()
+                                                t.inset()
                                             }
                                         })
                                         .text_color(move || {
@@ -400,9 +388,7 @@ pub fn VolumeOverlay(
                                         .label("Expand volume controls")
                                         .focusable(true)
                                         .cursor_pointer()
-                                        .size(px(36.0))
-                                        .border_1()
-                                        .border_color(move || t.border())
+                                        .size(px(32.0))
                                         .items_center()
                                         .justify_center()
                                         .on_press(move || toggle_exp())
@@ -661,39 +647,21 @@ pub fn OobeWizard(props: OobeWizardProps, cx: Scope<OobeWizardEvent>) -> impl In
             .child(subtitle(text(label_str)).text_color(move || t.foreground()))
             .child(
                 view()
-                    .w(px(52.0))
+                    .w(px(64.0))
                     .h(px(26.0))
                     .border_2()
-                    .border_color(move || {
-                        if sig.get() {
-                            t.accent()
-                        } else {
-                            t.control_border()
-                        }
-                    })
-                    .bg(move || {
-                        if sig.get() {
-                            t.accent()
-                        } else {
-                            AdaptiveColor::TRANSPARENT
-                        }
-                    })
+                    .border_color(move || t.control_border())
+                    .bg(move || t.background())
                     .flex_row()
                     .items_center()
-                    .px(px(3.0))
+                    .p(px(2.0))
                     .style_when(move || sig.get(), |s| s.justify_end())
                     .style_when(move || !sig.get(), |s| s.justify_start())
                     .child(
                         view()
-                            .w(px(14.0))
-                            .h(px(18.0))
-                            .bg(move || {
-                                if sig.get() {
-                                    t.on_accent()
-                                } else {
-                                    t.foreground()
-                                }
-                            }),
+                            .w(px(18.0))
+                            .h_full()
+                            .bg(move || t.contrast_bg()),
                     ),
             )
     };
@@ -726,8 +694,9 @@ pub fn OobeWizard(props: OobeWizardProps, cx: Scope<OobeWizardEvent>) -> impl In
                         .items_center()
                         .justify_between()
                         .child(
-                            kicker(text(move || format!("STEP {} OF 4", step.get() + 1)))
-                                .text_color(move || t.accent()),
+                            caption(text(move || format!("{} / 4", step.get() + 1)))
+                                .tabular_nums()
+                                .text_color(move || t.subtle()),
                         )
                         .child(
                             view()
@@ -780,7 +749,6 @@ pub fn OobeWizard(props: OobeWizardProps, cx: Scope<OobeWizardEvent>) -> impl In
                             1 => view()
                                 .flex_col()
                                 .gap(px(tokens::SPACE_4))
-                                .child(kicker(text("ABOUT YOU")).text_color(move || t.accent()))
                                 .child(header(text("who are you?")).text_color(move || t.foreground()))
                                 .child(
                                     body(text("This personalizes your lock screen and Cortana greetings."))
@@ -811,10 +779,6 @@ pub fn OobeWizard(props: OobeWizardProps, cx: Scope<OobeWizardEvent>) -> impl In
                                 view()
                                     .flex_col()
                                     .gap(px(tokens::SPACE_4))
-                                    .child(
-                                        kicker(text("MAKE IT YOURS"))
-                                            .text_color(move || t.accent()),
-                                    )
                                     .child(
                                         header(text("pick a color"))
                                             .text_color(move || t.foreground()),
@@ -883,7 +847,6 @@ pub fn OobeWizard(props: OobeWizardProps, cx: Scope<OobeWizardEvent>) -> impl In
                             _ => view()
                                 .flex_col()
                                 .gap(px(tokens::SPACE_3))
-                                .child(kicker(text("PRIVACY")).text_color(move || t.accent()))
                                 .child(
                                     header(text("a few settings"))
                                         .text_color(move || t.foreground()),
@@ -1562,70 +1525,17 @@ pub fn CortanaOverlay(
                 .pb(move || px(tokens::SPACE_6 + safe_area().bottom.0))
                 .flex_col()
                 .gap(px(tokens::SPACE_4))
-                // Top Cortana header + breathing dual-ring orb
+                // Top minimal header + right Notebook / Close buttons
                 .child(
                     view()
                         .w_full()
+                        .min_h(px(56.0))
                         .flex_row()
                         .items_center()
                         .justify_between()
                         .child(
-                            view()
-                                .flex_row()
-                                .items_center()
-                                .gap(px(tokens::SPACE_3))
-                                .child(
-                                    view()
-                                        .role(AccessibilityRole::Button)
-                                        .label("Cortana voice")
-                                        .focusable(true)
-                                        .cursor_pointer()
-                                        .size(px(56.0))
-                                        .items_center()
-                                        .justify_center()
-                                        .on_press(move || {
-                                            if props.state.get_untracked().is_none() {
-                                                let next = match own_state.get_untracked() {
-                                                    CortanaState::Listening => CortanaState::Idle,
-                                                    _ => CortanaState::Listening,
-                                                };
-                                                own_state.set(next);
-                                            }
-                                            cx.emit(CortanaOverlayEvent::VoiceToggle);
-                                        })
-                                        .child(
-                                            view()
-                                                .size(px(52.0))
-                                                .rounded_full()
-                                                .border(px(3.0))
-                                                .border_color(move || t.accent())
-                                                .items_center()
-                                                .justify_center()
-                                                .bind_motion(&pulse_motion)
-                                                .child(
-                                                    view()
-                                                        .size(px(34.0))
-                                                        .rounded_full()
-                                                        .border(px(4.0))
-                                                        .border_color(move || t.accent_light())
-                                                        .bg(move || t.accent().opacity(0.24)),
-                                                ),
-                                        ),
-                                )
-                                .child(
-                                    view()
-                                        .flex_col()
-                                        .child(
-                                            kicker(text("CORTANA"))
-                                                .text_color(move || t.accent()),
-                                        )
-                                        .child(caption(text(move || match active_state.get() {
-                                            CortanaState::Idle => "listening for type or voice",
-                                            CortanaState::Listening => "listening...",
-                                            CortanaState::Thinking => "thinking...",
-                                            CortanaState::Speaking => "speaking...",
-                                        })).text_color(move || t.subtle())),
-                                ),
+                            caption(text("cortana"))
+                                .text_color(move || t.subtle()),
                         )
                         .child(
                             view()
@@ -1641,14 +1551,12 @@ pub fn CortanaOverlay(
                                             .focusable(true)
                                             .cursor_pointer()
                                             .size(px(36.0))
-                                            .border_1()
-                                            .border_color(move || t.border())
                                             .items_center()
                                             .justify_center()
                                             .on_press(move || {
                                                 cx.emit(CortanaOverlayEvent::OpenNotebook);
                                             })
-                                            .child(icon(IconName::Settings).size(px(16.0)))
+                                            .child(icon(IconName::Settings).size(px(18.0)))
                                     },
                                 ))
                                 .child(
@@ -1658,16 +1566,70 @@ pub fn CortanaOverlay(
                                         .focusable(true)
                                         .cursor_pointer()
                                         .size(px(36.0))
-                                        .border_1()
-                                        .border_color(move || t.border())
                                         .items_center()
                                         .justify_center()
                                         .on_press(move || close_btn(false))
-                                        .child(icon(IconName::Close).size(px(16.0))),
+                                        .child(icon(IconName::Close).size(px(18.0))),
                                 ),
                         ),
                 )
-                // Scrollable card stream + "try asking me" chips
+                // Signature centered glowing Cortana concentric ring + prompt
+                .child(
+                    view()
+                        .w_full()
+                        .py(px(tokens::SPACE_2))
+                        .flex_col()
+                        .items_center()
+                        .gap(px(tokens::SPACE_3))
+                        .child(
+                            view()
+                                .role(AccessibilityRole::Button)
+                                .label("Cortana voice")
+                                .focusable(true)
+                                .cursor_pointer()
+                                .size(px(96.0))
+                                .items_center()
+                                .justify_center()
+                                .on_press(move || {
+                                    if props.state.get_untracked().is_none() {
+                                        let next = match own_state.get_untracked() {
+                                            CortanaState::Listening => CortanaState::Idle,
+                                            _ => CortanaState::Listening,
+                                        };
+                                        own_state.set(next);
+                                    }
+                                    cx.emit(CortanaOverlayEvent::VoiceToggle);
+                                })
+                                .child(
+                                    view()
+                                        .size(px(88.0))
+                                        .rounded_full()
+                                        .border(px(5.0))
+                                        .border_color(move || t.accent())
+                                        .items_center()
+                                        .justify_center()
+                                        .bind_motion(&pulse_motion)
+                                        .child(
+                                            view()
+                                                .size(px(64.0))
+                                                .rounded_full()
+                                                .border(px(5.0))
+                                                .border_color(move || t.accent_light())
+                                                .bg(move || t.accent().opacity(0.18)),
+                                        ),
+                                ),
+                        )
+                        .child(
+                            crate::foundation::subheader(text(move || match active_state.get() {
+                                CortanaState::Idle => "what can i help with?",
+                                CortanaState::Listening => "listening...",
+                                CortanaState::Thinking => "thinking...",
+                                CortanaState::Speaking => "speaking...",
+                            }))
+                            .text_color(move || t.foreground()),
+                        ),
+                )
+                // Borderless Metro digest cards + "try asking me"
                 .child(
                     scroll()
                         .flex_1()
@@ -1676,20 +1638,19 @@ pub fn CortanaOverlay(
                         .child(
                             view()
                                 .flex_col()
-                                .gap(px(tokens::SPACE_3))
+                                .gap(px(tokens::SPACE_4))
                                 .child(dynamic(move || {
                                     local_answer.get().map(|card| {
                                         let cid = card.id.clone();
                                         view()
                                             .w_full()
-                                            .p(px(tokens::SPACE_4))
-                                            .bg(move || t.surface())
+                                            .pl(px(tokens::SPACE_3))
                                             .border_l(px(tokens::ACCENT_BAR))
                                             .border_color(move || t.accent())
                                             .flex_col()
                                             .gap(px(tokens::SPACE_1))
                                             .child(
-                                                kicker(text(card.category))
+                                                caption(text(card.category.to_lowercase()))
                                                     .text_color(move || t.accent()),
                                             )
                                             .child(title(text(card.title)))
@@ -1728,19 +1689,15 @@ pub fn CortanaOverlay(
                                     };
                                     view()
                                         .flex_col()
-                                        .gap(px(tokens::SPACE_3))
+                                        .gap(px(tokens::SPACE_4))
                                         .children(list.into_iter().map(|card| {
                                             let cid = card.id.clone();
                                             view()
                                                 .w_full()
-                                                .p(px(tokens::SPACE_4))
-                                                .bg(move || t.surface())
-                                                .border(px(tokens::HAIRLINE))
-                                                .border_color(move || t.border())
                                                 .flex_col()
                                                 .gap(px(tokens::SPACE_1))
                                                 .child(
-                                                    kicker(text(card.category))
+                                                    caption(text(card.category.to_lowercase()))
                                                         .text_color(move || t.accent()),
                                                 )
                                                 .child(subtitle(text(card.title)))
@@ -1773,7 +1730,7 @@ pub fn CortanaOverlay(
                                         .flex_col()
                                         .gap(px(tokens::SPACE_2))
                                         .child(
-                                            kicker(text("TRY ASKING ME"))
+                                            caption(text("try asking me"))
                                                 .text_color(move || t.subtle()),
                                         )
                                         .child(
@@ -1796,10 +1753,9 @@ pub fn CortanaOverlay(
                                                             .cursor_pointer()
                                                             .px(px(tokens::SPACE_3))
                                                             .py(px(tokens::SPACE_2))
-                                                            .border_1()
-                                                            .border_color(move || t.border())
+                                                            .bg(move || t.inset())
                                                             .on_press(move || sub(prompt.into()))
-                                                            .child(caption(text(prompt)))
+                                                            .child(body(text(prompt)))
                                                     }),
                                                 ),
                                         ),
@@ -1863,7 +1819,8 @@ pub fn CortanaOverlay(
                                 .focusable(true)
                                 .cursor_pointer()
                                 .size(px(44.0))
-                                .border(px(tokens::BORDER))
+                                .rounded_full()
+                                .border_2()
                                 .border_color(move || t.control_border())
                                 .items_center()
                                 .justify_center()
@@ -1950,8 +1907,6 @@ pub fn IncomingCallBanner(
                 .bind_translate_y(&slide_y)
                 .bg(move || t.chrome())
                 .text_color(move || t.foreground())
-                .border_b(px(tokens::BORDER))
-                .border_color(move || t.accent())
                 .p(px(tokens::SPACE_6))
                 .pt(move || px(tokens::SPACE_6 + safe_area().top.0))
                 .flex_col()
@@ -1961,7 +1916,7 @@ pub fn IncomingCallBanner(
                         .flex_col()
                         .gap(px(tokens::SPACE_1))
                         .child(
-                            kicker(text("INCOMING CALL"))
+                            caption(text("incoming call"))
                                 .text_color(move || t.accent()),
                         )
                         .child(title(text(move || props.caller_name.get())))
@@ -2144,7 +2099,6 @@ pub fn PhoneCallScreen(
                             active_fn: Rc<dyn Fn() -> bool>,
                             on_tap: Rc<dyn Fn()>| {
                 let a_bg = active_fn.clone();
-                let a_bd = active_fn.clone();
                 let a_fg = active_fn;
                 transition_colors(
                     view()
@@ -2155,19 +2109,11 @@ pub fn PhoneCallScreen(
                         .w_full()
                         .h(px(72.0))
                         .p(px(tokens::SPACE_2))
-                        .border(px(tokens::BORDER))
-                        .border_color(move || {
-                            if a_bd() {
-                                t.accent()
-                            } else {
-                                t.control_border()
-                            }
-                        })
                         .bg(move || {
                             if a_bg() {
                                 t.accent()
                             } else {
-                                t.surface()
+                                t.inset()
                             }
                         })
                         .text_color(move || {

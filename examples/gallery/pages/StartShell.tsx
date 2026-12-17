@@ -160,6 +160,7 @@ export function StartShellPage(props: {
         </Row>
         <View class="h-[520px] w-full bg-background overflow-hidden">
           <StartScreen
+            showHeader={true}
             view={startView()}
             tiles={tiles()}
             apps={apps()}

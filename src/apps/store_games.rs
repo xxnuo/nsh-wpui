@@ -95,6 +95,15 @@ pub fn StoreApp(props: StoreAppProps, cx: Scope<StoreAppEvent>) -> impl IntoElem
     let last_initial_tab = signal(init_tab);
     let user_ratings = signal(HashMap::<SharedString, f64>::new());
 
+    kernel.use_back_handler(move || {
+        if selected_id.get_untracked().is_some() {
+            selected_id.set(None);
+            true
+        } else {
+            false
+        }
+    });
+
     let k_mf = kernel.clone();
     let manifests = computed(move || {
         let _ = ver.get();
@@ -147,14 +156,11 @@ pub fn StoreApp(props: StoreAppProps, cx: Scope<StoreAppEvent>) -> impl IntoElem
                 .label(m.name.clone())
                 .cursor_pointer()
                 .w_full()
-                .p(px(tokens::SPACE_3))
-                .bg(move || t.surface())
-                .border(px(tokens::BORDER))
-                .border_color(move || t.border())
+                .py(px(tokens::SPACE_2))
                 .flex_row()
                 .items_center()
                 .gap(px(tokens::SPACE_3))
-                .hover(|s| s.border_color(move || t.accent()))
+                .hover(|s| s.bg(move || t.foreground().opacity(0.05)))
                 .active(|s| press_tilt(s, || false))
                 .on_press(move || {
                     play_sound(WpSound::Tap);
@@ -242,10 +248,12 @@ pub fn StoreApp(props: StoreAppProps, cx: Scope<StoreAppEvent>) -> impl IntoElem
             .child(
                 view()
                     .w_full()
+                    .min_h(px(180.0))
                     .p(px(tokens::SPACE_4))
                     .bg(move || t.accent())
                     .text_color(move || t.on_accent())
                     .flex_col()
+                    .justify_end()
                     .gap(px(tokens::SPACE_1))
                     .child(
                         typography::kicker(text("FEATURED PICK")).text_color(move || t.on_accent()),
@@ -353,14 +361,11 @@ pub fn StoreApp(props: StoreAppProps, cx: Scope<StoreAppEvent>) -> impl IntoElem
                     .gap(px(tokens::SPACE_4))
                     .child(
                         view()
-                            .flex_row()
-                            .items_center()
-                            .justify_between()
+                            .flex_col()
                             .child(
                                 typography::kicker(text("WINDOWS PHONE STORE"))
-                                    .text_color(move || t.accent()),
-                            )
-                            .child(button_ghost("close").on_press(move || selected_id.set(None))),
+                                    .text_color(move || t.foreground()),
+                            ),
                     )
                     .child(
                         view()
@@ -783,9 +788,7 @@ pub fn GamesApp(props: GamesAppProps, cx: Scope<GamesAppEvent>) -> impl IntoElem
                         view()
                             .w(px(272.0))
                             .p(px(tokens::SPACE_2))
-                            .bg(move || t.surface())
-                            .border_2()
-                            .border_color(move || t.border())
+                            .bg(move || t.chrome())
                             .flex_col()
                             .gap(px(tokens::SPACE_1))
                             .children((0..4).map({
@@ -805,8 +808,6 @@ pub fn GamesApp(props: GamesAppProps, cx: Scope<GamesAppEvent>) -> impl IntoElem
                                                     view()
                                                         .size(px(60.0))
                                                         .bg(move || t.inset())
-                                                        .border_1()
-                                                        .border_color(move || t.border())
                                                         .into_element()
                                                 } else {
                                                     let in_place = val as usize == idx + 1;
@@ -827,11 +828,9 @@ pub fn GamesApp(props: GamesAppProps, cx: Scope<GamesAppEvent>) -> impl IntoElem
                                                                 } else if movable {
                                                                     t.accent()
                                                                 } else {
-                                                                    t.chrome()
+                                                                    t.inset()
                                                                 }
                                                             })
-                                                            .border_1()
-                                                            .border_color(move || t.border())
                                                             .items_center()
                                                             .justify_center()
                                                             .on_press(move || slide_press(idx)),
@@ -885,10 +884,7 @@ pub fn GamesApp(props: GamesAppProps, cx: Scope<GamesAppEvent>) -> impl IntoElem
                         .children(games.into_iter().map(move |g| {
                             view()
                                 .w_full()
-                                .p(px(tokens::SPACE_3))
-                                .bg(move || t.surface())
-                                .border_1()
-                                .border_color(move || t.border())
+                                .py(px(tokens::SPACE_2))
                                 .flex_row()
                                 .items_center()
                                 .gap(px(tokens::SPACE_3))
@@ -946,14 +942,14 @@ pub fn GamesApp(props: GamesAppProps, cx: Scope<GamesAppEvent>) -> impl IntoElem
                                 let is_unlocked = u.contains(&ach.id);
                                 view()
                                     .w_full()
-                                    .p(px(tokens::SPACE_3))
-                                    .bg(move || t.surface())
-                                    .border(px(tokens::BORDER))
+                                    .py(px(tokens::SPACE_2))
+                                    .pl(px(tokens::SPACE_3))
+                                    .border_l(px(tokens::ACCENT_BAR))
                                     .border_color(move || {
                                         if is_unlocked {
                                             xbox_green_bg()
                                         } else {
-                                            t.border()
+                                            AdaptiveColor::TRANSPARENT
                                         }
                                     })
                                     .flex_row()

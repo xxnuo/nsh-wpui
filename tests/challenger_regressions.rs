@@ -1109,6 +1109,7 @@ fn StartScreenPackingAndEditHarness() -> impl IntoElement {
         .child(
             view().flex_1().child(
                 wp::start_screen()
+                    .show_header(true)
                     .more_tiles(move || more_tiles.get())
                     .tiles(move || tiles.get())
                     .on_launch(move |id: &SharedString| launched.set(id.clone()))
@@ -1789,7 +1790,7 @@ fn wp_os_shell_stress_switching_task_switcher_cortana_and_all_pickers() {
     config.environment.os = Os::Linux;
     let mut app = Headless::start(config).unwrap();
     app.first_render().unwrap();
-    app.wait_for("text:START").unwrap();
+    app.wait_for("label:All apps").unwrap();
 
     // 1. Rapid app switching via Start tiles + App List + Action Center + Start key
     for (tile_text, marker) in [
@@ -1801,16 +1802,16 @@ fn wp_os_shell_stress_switching_task_switcher_cortana_and_all_pickers() {
         app.press(&format!("text:{tile_text}")).unwrap();
         app.wait_for(marker).unwrap();
         app.press("label:Start").unwrap();
-        app.wait_for("text:START").unwrap();
+        app.wait_for("label:All apps").unwrap();
     }
 
-    // Open Settings via Action Center -> ALL SETTINGS
+    // Open Settings via Action Center -> all settings
     app.press("label:System status bar").unwrap();
-    app.wait_for("text:ALL SETTINGS").unwrap();
-    app.press("text:ALL SETTINGS").unwrap();
+    app.wait_for("text:all settings").unwrap();
+    app.press("text:all settings").unwrap();
     app.wait_for("text:SETTINGS").unwrap();
     app.press("label:Start").unwrap();
-    app.wait_for("text:START").unwrap();
+    app.wait_for("label:All apps").unwrap();
 
     // Launch Calculator from App List
     app.press("label:All apps").unwrap();
@@ -1833,15 +1834,15 @@ fn wp_os_shell_stress_switching_task_switcher_cortana_and_all_pickers() {
     app.wait_for("text:no running apps").unwrap();
     app.press("label:Close").unwrap();
     app.press("label:Start").unwrap();
-    app.wait_for("text:START").unwrap();
+    app.wait_for("label:All apps").unwrap();
 
     // 3. Cortana intent resolution in UI & unit kernel
     app.press("label:Search").unwrap();
-    app.wait_for("text:CORTANA").unwrap();
+    app.wait_for("text:cortana").unwrap();
     app.press("text:42 * 3").unwrap();
     app.wait_for("text:= 126").unwrap();
     app.press("label:Close Cortana").unwrap();
-    app.wait_for("text:START").unwrap();
+    app.wait_for("label:All apps").unwrap();
 
     let unit_k = AppKernel::in_memory();
     let c_time = resolve_cortana_intent("what time is it", Some(&unit_k));
@@ -1936,7 +1937,7 @@ fn wp_os_shell_kids_corner_must_not_bypass_pin_for_start_screen() {
     app.first_render().unwrap();
 
     // Open Kid's Corner while PIN lock is configured -> launch Xbox Games
-    assert!(!app.shows("START"));
+    assert!(!app.shows("label:All apps"));
     app.wait_for("label:Kid's Corner").unwrap();
     app.press("label:Kid's Corner").unwrap();
     app.wait_for("text:KID'S CORNER").unwrap();
@@ -1947,7 +1948,7 @@ fn wp_os_shell_kids_corner_must_not_bypass_pin_for_start_screen() {
     app.press("label:Start").unwrap();
     app.wait(Duration::from_millis(100)).unwrap();
     assert!(
-        !app.shows("START"),
+        !app.shows("label:All apps"),
         "launching an app from Kid's Corner must not unlock the full Start Screen when a PIN is set"
     );
 }

@@ -142,14 +142,14 @@ fn mail_row(t: WpThemeHandle, msg: MailMessage, on_open: impl Fn(SharedString) +
             .label(msg.subject.clone())
             .cursor_pointer()
             .w_full()
-            .p(px(tokens::SPACE_3))
-            .bg(move || t.surface())
+            .py(px(tokens::SPACE_2))
+            .pl(px(tokens::SPACE_3))
             .border_l(px(tokens::ACCENT_BAR))
-            .border_color(move || if is_unread { t.accent() } else { t.border() })
+            .border_color(move || if is_unread { t.accent() } else { AdaptiveColor::TRANSPARENT })
             .flex_row()
             .items_start()
             .gap(px(tokens::SPACE_3))
-            .hover(move |s| s.bg(move || t.inset()))
+            .hover(move |s| s.bg(move || t.foreground().opacity(0.05)))
             .active(|s| press_tilt(s, || false))
             .on_press(move || {
                 play_sound(WpSound::Tap);
@@ -223,7 +223,7 @@ fn mail_row(t: WpThemeHandle, msg: MailMessage, on_open: impl Fn(SharedString) +
 #[component]
 pub fn OutlookMailApp(
     props: OutlookMailAppProps,
-    cx: Scope<OutlookMailAppEvent>,
+    _cx: Scope<OutlookMailAppEvent>,
 ) -> impl IntoElement {
     let kernel = use_app_kernel().unwrap_or_else(active_kernel);
     let _ver = kernel.use_version();
@@ -253,6 +253,24 @@ pub fn OutlookMailApp(
     let share_picker_open = signal(false);
     let share_payload = signal(SharePayload::default());
     let next_mail_seq = signal(50u32);
+
+    kernel.use_back_handler(move || {
+        if file_picker_open.get_untracked() {
+            file_picker_open.set(false);
+            true
+        } else if share_picker_open.get_untracked() {
+            share_picker_open.set(false);
+            true
+        } else if compose_open.get_untracked() {
+            compose_open.set(false);
+            true
+        } else if selected_id.get_untracked().is_some() {
+            selected_id.set(None);
+            true
+        } else {
+            false
+        }
+    });
 
     let sync_outlook_tile = {
         let k = kernel.clone();
@@ -325,7 +343,7 @@ pub fn OutlookMailApp(
                             .gap(px(tokens::SPACE_1))
                             .child(
                                 typography::kicker(text("OUTLOOK MAIL"))
-                                    .text_color(move || t.accent()),
+                                    .text_color(move || t.foreground()),
                             )
                             .child(typography::header(text("new email"))),
                     )
@@ -341,7 +359,7 @@ pub fn OutlookMailApp(
                                     .flex_col()
                                     .gap(px(tokens::SPACE_3))
                                     .py(px(tokens::SPACE_2))
-                                    .child(typography::kicker(text("TO")))
+                                    .child(typography::caption(text("to")).text_color(move || t.subtle()))
                                     .child(
                                         input()
                                             .value(move || Some(draft_to.get()))
@@ -350,7 +368,7 @@ pub fn OutlookMailApp(
                                                 draft_to.set(v.clone());
                                             }),
                                     )
-                                    .child(typography::kicker(text("SUBJECT")))
+                                    .child(typography::caption(text("subject")).text_color(move || t.subtle()))
                                     .child(
                                         input()
                                             .value(move || Some(draft_subject.get()))
@@ -359,7 +377,7 @@ pub fn OutlookMailApp(
                                                 draft_subject.set(v.clone());
                                             }),
                                     )
-                                    .child(typography::kicker(text("MESSAGE")))
+                                    .child(typography::caption(text("message")).text_color(move || t.subtle()))
                                     .child(
                                         input()
                                             .value(move || Some(draft_body.get()))
@@ -380,9 +398,7 @@ pub fn OutlookMailApp(
                                                         view()
                                                             .px(px(tokens::SPACE_2))
                                                             .py(px(tokens::SPACE_1))
-                                                            .bg(move || t.surface())
-                                                            .border_1()
-                                                            .border_color(move || t.accent())
+                                                            .bg(move || t.inset())
                                                             .flex_row()
                                                             .items_center()
                                                             .gap(px(tokens::SPACE_1))
@@ -510,13 +526,12 @@ pub fn OutlookMailApp(
                                     .py(px(tokens::SPACE_6))
                                     .child(
                                         typography::kicker(text("OUTLOOK MAIL"))
-                                            .text_color(move || t.accent()),
+                                            .text_color(move || t.foreground()),
                                     )
                                     .child(typography::title(text(mail.subject.clone())))
                                     .child(
                                         view()
-                                            .p(px(tokens::SPACE_3))
-                                            .bg(move || t.surface())
+                                            .pl(px(tokens::SPACE_3))
                                             .border_l(px(tokens::ACCENT_BAR))
                                             .border_color(move || t.accent())
                                             .flex_col()
@@ -548,9 +563,7 @@ pub fn OutlookMailApp(
                                                             view()
                                                                 .px(px(tokens::SPACE_2))
                                                                 .py(px(tokens::SPACE_1))
-                                                                .bg(move || t.surface())
-                                                                .border_1()
-                                                                .border_color(move || t.border())
+                                                                .bg(move || t.inset())
                                                                 .flex_row()
                                                                 .items_center()
                                                                 .gap(px(tokens::SPACE_1))
@@ -639,12 +652,6 @@ pub fn OutlookMailApp(
                     )
                     .child(
                         application_bar()
-                            .child(
-                                app_bar_button()
-                                    .icon(Some(IconName::ArrowLeft))
-                                    .label("back")
-                                    .on_press(move || selected_id.set(None)),
-                            )
                             .child(
                                 app_bar_button()
                                     .icon(Some(IconName::Archive))
@@ -819,19 +826,12 @@ pub fn OutlookMailApp(
                             ),
                     )
                     .child(
-                        application_bar()
-                            .child(
-                                app_bar_button()
-                                    .icon(Some(IconName::Add))
-                                    .label("new")
-                                    .on_press(move || compose_open.set(true)),
-                            )
-                            .child(
-                                app_bar_button()
-                                    .icon(Some(IconName::Close))
-                                    .label("close")
-                                    .on_press(move || cx.emit(OutlookMailAppEvent::Close)),
-                            ),
+                        application_bar().child(
+                            app_bar_button()
+                                .icon(Some(IconName::Add))
+                                .label("new")
+                                .on_press(move || compose_open.set(true)),
+                        ),
                     )
                     .into_element()
             }
@@ -956,7 +956,7 @@ fn escape_json_str(s: &str) -> String {
 /// event to the `"calendar"` [`LiveTileStore`](crate::kernel::LiveTileStore) and
 /// VFS for [`LockScreen`](crate::ui::overlays::LockScreen).
 #[component]
-pub fn CalendarApp(props: CalendarAppProps, cx: Scope<CalendarAppEvent>) -> impl IntoElement {
+pub fn CalendarApp(props: CalendarAppProps, _cx: Scope<CalendarAppEvent>) -> impl IntoElement {
     let kernel = use_app_kernel().unwrap_or_else(active_kernel);
     let _ver = kernel.use_version();
     let t = scoped_theme();
@@ -977,6 +977,15 @@ pub fn CalendarApp(props: CalendarAppProps, cx: Scope<CalendarAppEvent>) -> impl
     let draft_time = signal(SharedString::from("3:30 PM - 4:00 PM"));
     let draft_location = signal(SharedString::from("Redmond"));
     let next_ev_seq = signal(20u32);
+
+    kernel.use_back_handler(move || {
+        if add_open.get_untracked() {
+            add_open.set(false);
+            true
+        } else {
+            false
+        }
+    });
 
     let publish_next_event = {
         let k = kernel.clone();
@@ -1042,7 +1051,7 @@ pub fn CalendarApp(props: CalendarAppProps, cx: Scope<CalendarAppEvent>) -> impl
                             .flex_col()
                             .gap(px(tokens::SPACE_1))
                             .child(
-                                typography::kicker(text("CALENDAR")).text_color(move || t.accent()),
+                                typography::kicker(text("CALENDAR")).text_color(move || t.foreground()),
                             )
                             .child(typography::header(text("new appointment"))),
                     )
@@ -1058,7 +1067,7 @@ pub fn CalendarApp(props: CalendarAppProps, cx: Scope<CalendarAppEvent>) -> impl
                                     .flex_col()
                                     .gap(px(tokens::SPACE_3))
                                     .py(px(tokens::SPACE_2))
-                                    .child(typography::kicker(text("SUBJECT")))
+                                    .child(typography::caption(text("subject")).text_color(move || t.subtle()))
                                     .child(
                                         input()
                                             .value(move || Some(draft_title.get()))
@@ -1067,7 +1076,7 @@ pub fn CalendarApp(props: CalendarAppProps, cx: Scope<CalendarAppEvent>) -> impl
                                                 draft_title.set(v.clone());
                                             }),
                                     )
-                                    .child(typography::kicker(text("TIME")))
+                                    .child(typography::caption(text("time")).text_color(move || t.subtle()))
                                     .child(
                                         input()
                                             .value(move || Some(draft_time.get()))
@@ -1076,7 +1085,7 @@ pub fn CalendarApp(props: CalendarAppProps, cx: Scope<CalendarAppEvent>) -> impl
                                                 draft_time.set(v.clone());
                                             }),
                                     )
-                                    .child(typography::kicker(text("LOCATION")))
+                                    .child(typography::caption(text("location")).text_color(move || t.subtle()))
                                     .child(
                                         input()
                                             .value(move || Some(draft_location.get()))
@@ -1169,12 +1178,12 @@ pub fn CalendarApp(props: CalendarAppProps, cx: Scope<CalendarAppEvent>) -> impl
                                                                 .label(ev.title.clone())
                                                                 .cursor_pointer()
                                                                 .w_full()
-                                                                .p(px(tokens::SPACE_3))
-                                                                .bg(move || t.surface())
-                                                                .border_l(px(tokens::ACCENT_BAR))
+                                                                .py(px(tokens::SPACE_2))
+                                                                .pl(px(tokens::SPACE_3))
+                                                                .border_l(px(6.0))
                                                                 .border_color(move || {
                                                                     if done {
-                                                                        t.border()
+                                                                        t.dim()
                                                                     } else {
                                                                         t.accent()
                                                                     }
@@ -1299,9 +1308,7 @@ pub fn CalendarApp(props: CalendarAppProps, cx: Scope<CalendarAppEvent>) -> impl
                                                         .cloned();
                                                     view()
                                                         .w_full()
-                                                        .min_h(px(42.0))
-                                                        .border_b_1()
-                                                        .border_color(move || t.border())
+                                                        .min_h(px(40.0))
                                                         .flex_row()
                                                         .items_center()
                                                         .gap(px(tokens::SPACE_3))
@@ -1378,17 +1385,9 @@ pub fn CalendarApp(props: CalendarAppProps, cx: Scope<CalendarAppEvent>) -> impl
                                                                 .p(px(tokens::SPACE_3))
                                                                 .bg(move || {
                                                                     if is_sel() {
-                                                                        t.accent().opacity(0.18)
+                                                                        t.accent().opacity(0.22)
                                                                     } else {
-                                                                        t.surface()
-                                                                    }
-                                                                })
-                                                                .border_2()
-                                                                .border_color(move || {
-                                                                    if is_sel() {
-                                                                        t.accent()
-                                                                    } else {
-                                                                        t.border()
+                                                                        t.inset()
                                                                     }
                                                                 })
                                                                 .flex_row()
@@ -1458,17 +1457,9 @@ pub fn CalendarApp(props: CalendarAppProps, cx: Scope<CalendarAppEvent>) -> impl
                                                                         if is_sel() {
                                                                             t.accent()
                                                                         } else if has_ev {
-                                                                            t.surface()
+                                                                            t.inset()
                                                                         } else {
                                                                             t.background()
-                                                                        }
-                                                                    })
-                                                                    .border_1()
-                                                                    .border_color(move || {
-                                                                        if has_ev || is_sel() {
-                                                                            t.accent()
-                                                                        } else {
-                                                                            t.border()
                                                                         }
                                                                     })
                                                                     .flex_col()
@@ -1499,19 +1490,12 @@ pub fn CalendarApp(props: CalendarAppProps, cx: Scope<CalendarAppEvent>) -> impl
                             ),
                     )
                     .child(
-                        application_bar()
-                            .child(
-                                app_bar_button()
-                                    .icon(Some(IconName::Add))
-                                    .label("new")
-                                    .on_press(move || add_open.set(true)),
-                            )
-                            .child(
-                                app_bar_button()
-                                    .icon(Some(IconName::Close))
-                                    .label("close")
-                                    .on_press(move || cx.emit(CalendarAppEvent::Close)),
-                            ),
+                        application_bar().child(
+                            app_bar_button()
+                                .icon(Some(IconName::Add))
+                                .label("new")
+                                .on_press(move || add_open.set(true)),
+                        ),
                     )
                     .into_element()
             }

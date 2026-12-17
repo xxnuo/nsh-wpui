@@ -213,7 +213,7 @@ fn wp_os_shell_full_system_flow() {
     let mut app = start::<OsShellAcceptanceHarness>(440.0, 780.0);
 
     // Start Screen + Hardware strip
-    app.wait_for("text:START").unwrap();
+    app.wait_for("label:All apps").unwrap();
 
     // Volume overlay via hardware strip
     app.press("label:Volume Up").unwrap();
@@ -222,17 +222,17 @@ fn wp_os_shell_full_system_flow() {
 
     // Action Center via StatusBar -> toggle Wi-Fi quick action -> open Settings
     app.press("label:System status bar").unwrap();
-    app.wait_for("text:ALL SETTINGS").unwrap();
-    app.press("text:ALL SETTINGS").unwrap();
+    app.wait_for("text:all settings").unwrap();
+    app.press("text:all settings").unwrap();
     app.wait_for("text:start+theme").unwrap();
 
     // Back to Start via SystemNavBar Start key
     app.press("label:Start").unwrap();
-    app.wait_for("text:START").unwrap();
+    app.wait_for("label:All apps").unwrap();
 
     // Cortana via Search key -> evaluate math chip -> close
     app.press("label:Search").unwrap();
-    app.wait_for("text:CORTANA").unwrap();
+    app.wait_for("text:cortana").unwrap();
     app.press("text:42 * 3").unwrap();
     app.wait_for("text:= 126").unwrap();
     app.press("label:Close Cortana").unwrap();
@@ -250,7 +250,7 @@ fn wp_os_shell_full_system_flow() {
     app.press("label:Lock Screen").unwrap();
     app.wait_for("label:Unlock").unwrap();
     app.press("label:Unlock").unwrap();
-    app.wait_for("text:START").unwrap();
+    app.wait_for("label:All apps").unwrap();
 }
 
 // ============================================================================
@@ -341,7 +341,7 @@ fn all_21_builtin_system_apps_render_and_exercise_interactively() {
     // 1. SettingsApp
     app.wait_for("text:SETTINGS").unwrap();
     app.press("text:start+theme").unwrap();
-    app.wait_for("text:ACCENT COLOUR").unwrap();
+    app.wait_for("text:Accent color").unwrap();
 
     // 2. PeopleApp
     app.press("role:button[app-people]").unwrap();

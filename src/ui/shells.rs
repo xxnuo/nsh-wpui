@@ -131,6 +131,9 @@ pub struct StatusBarProps {
     pub indeterminate_progress: Prop<bool>,
     /// Optional status text displayed next to the progress bar (e.g. `"Syncing..."`).
     pub progress_text: Prop<Option<SharedString>>,
+    /// Shows numeric battery percentage next to the battery glyph when `true` (default `false`, matching WP8.1).
+    #[prop(default)]
+    pub show_battery_percent: Prop<bool>,
     /// Controls whether the system tray is visible (default `true`).
     #[prop(default = true)]
     pub visible: Prop<bool>,
@@ -263,14 +266,12 @@ pub fn StatusBar(props: StatusBarProps, cx: Scope<StatusBarEvent>) -> impl IntoE
         .relative()
         .w_full()
         .h(px(tokens::STATUSBAR_H))
-        .px(px(tokens::SPACE_4))
+        .px(px(12.0))
         .flex_row()
         .items_center()
         .justify_between()
-        .bg(move || t.chrome())
+        .bg(move || t.background())
         .text_color(move || t.foreground())
-        .border_b_1()
-        .border_color(move || t.border())
         .style_when(move || !props.visible.get(), |s| s.hidden())
         .on_press_down(move |ev: &PressEvent| {
             drag_start_y.set(Some(ev.position.y.0));
@@ -325,7 +326,7 @@ pub fn StatusBar(props: StatusBarProps, cx: Scope<StatusBarEvent>) -> impl IntoE
                     move || {
                         icon(IconName::Location)
                             .size(px(12.0))
-                            .text_color(move || t.accent())
+                            .text_color(move || t.foreground())
                     },
                 ))
                 .child(when(
@@ -377,11 +378,11 @@ pub fn StatusBar(props: StatusBarProps, cx: Scope<StatusBarEvent>) -> impl IntoE
                     },
                 ))
                 .child(when(
-                    move || props.vibrate.get() && !props.silent.get(),
+                    move || props.vibrate.get() && props.silent.get(),
                     move || {
                         icon(IconName::Sound1)
                             .size(px(12.0))
-                            .text_color(move || t.subtle())
+                            .text_color(move || t.foreground())
                     },
                 ))
                 .child(
@@ -394,7 +395,7 @@ pub fn StatusBar(props: StatusBarProps, cx: Scope<StatusBarEvent>) -> impl IntoE
                             move || {
                                 icon(IconName::Shield)
                                     .size(px(11.0))
-                                    .text_color(move || t.accent())
+                                    .text_color(move || t.foreground())
                             },
                         ))
                         .child(dynamic(move || {
@@ -414,14 +415,17 @@ pub fn StatusBar(props: StatusBarProps, cx: Scope<StatusBarEvent>) -> impl IntoE
                                 })
                                 .into_element()
                         }))
-                        .child(
-                            typography::caption(text(move || {
-                                format!("{}%", props.battery.get().min(100))
-                            }))
-                            .tabular_nums()
-                            .number_of_lines(1)
-                            .text_color(move || t.subtle()),
-                        ),
+                        .child(when(
+                            move || props.show_battery_percent.get(),
+                            move || {
+                                typography::caption(text(move || {
+                                    format!("{}%", props.battery.get().min(100))
+                                }))
+                                .tabular_nums()
+                                .number_of_lines(1)
+                                .text_color(move || t.foreground())
+                            },
+                        )),
                 )
                 .child(
                     typography::caption(text(move || {
@@ -1812,18 +1816,21 @@ pub fn ApplicationBar(props: ApplicationBarProps, cx: Scope<ApplicationBarEvent>
                                 })
                             })),
                         )
-                        .child(
-                            typography::caption(text(move || s.label.get().to_lowercase()))
-                                .text_size(px(10.0))
-                                .line_height(px(12.0))
-                                .text_color(move || {
-                                    if is_disabled() {
-                                        t.disabled()
-                                    } else {
-                                        t.subtle()
-                                    }
-                                }),
-                        )
+                        .child(when(
+                            move || is_open.get(),
+                            move || {
+                                typography::caption(text(move || s.label.get().to_lowercase()))
+                                    .text_size(px(10.0))
+                                    .line_height(px(12.0))
+                                    .text_color(move || {
+                                        if is_disabled() {
+                                            t.disabled()
+                                        } else {
+                                            t.subtle()
+                                        }
+                                    })
+                            },
+                        ))
                 },
             ))
     };
@@ -1835,10 +1842,10 @@ pub fn ApplicationBar(props: ApplicationBarProps, cx: Scope<ApplicationBarEvent>
             .focusable(true)
             .cursor_pointer()
             .absolute()
-            .right(px(tokens::SPACE_3))
+            .right(px(0.0))
             .top_0()
-            .bottom_0()
-            .px(px(tokens::SPACE_2))
+            .w(px(40.0))
+            .h(px(34.0))
             .bg(AdaptiveColor::TRANSPARENT)
             .flex_row()
             .items_center()
@@ -1862,18 +1869,20 @@ pub fn ApplicationBar(props: ApplicationBarProps, cx: Scope<ApplicationBarEvent>
         .flex_col()
         .overflow_hidden()
         .bg(move || t.chrome())
-        .border_t_1()
-        .border_color(move || t.border())
         .child(view().hidden().child(props.children))
         .child(
             view()
                 .relative()
                 .w_full()
                 .style_with(move |s| {
-                    if props.mode.get() == AppBarMode::Mini && !drawer_presence.mounted.get() {
-                        s.h(px(tokens::APPBAR_MINI_H))
+                    if !drawer_presence.mounted.get() {
+                        if props.mode.get() == AppBarMode::Mini {
+                            s.h(px(tokens::APPBAR_MINI_H))
+                        } else {
+                            s.h(px(64.0))
+                        }
                     } else {
-                        s.min_h(px(72.0)).py(px(tokens::SPACE_2))
+                        s.min_h(px(74.0)).py(px(tokens::SPACE_2))
                     }
                 })
                 .flex_row()
@@ -2287,6 +2296,12 @@ pub struct AppListProps {
     /// Shows the top Metro search filter input when `true` (default `true`).
     #[prop(default = true)]
     pub searchable: Prop<bool>,
+    /// Collapses the search input behind a WP8.1 circular `40px` search icon button until tapped (`false` by default).
+    #[prop(default)]
+    pub collapsible_search: Prop<bool>,
+    /// Shows the inline trailing pin/check action column next to each app row (`true` by default; `false` matches pure WP8.1 long-press menu).
+    #[prop(default = true)]
+    pub show_pin_button: Prop<bool>,
     /// Optional custom header/footer children.
     pub children: Prop<Children>,
 }
@@ -2330,6 +2345,7 @@ pub fn AppList(props: AppListProps, cx: Scope<AppListEvent>) -> impl IntoElement
     let t = scoped_theme();
     let own_query = signal(SharedString::from(""));
     let active_query = computed(move || props.query.get().unwrap_or_else(|| own_query.get()));
+    let search_expanded = signal(false);
     let jump_open = signal(false);
     let jumped_letter = signal(None::<SharedString>);
     let context_app = signal(None::<AppListItem>);
@@ -2368,18 +2384,48 @@ pub fn AppList(props: AppListProps, cx: Scope<AppListEvent>) -> impl IntoElement
     let search_bar = when(
         move || props.searchable.get(),
         move || {
+            let show_input = !props.collapsible_search.get()
+                || search_expanded.get()
+                || !active_query.get().is_empty();
             view()
                 .w_full()
                 .px(px(tokens::SPACE_4))
-                .py(px(tokens::SPACE_2))
-                .child(
+                .pt(px(tokens::SPACE_2))
+                .pb(px(tokens::SPACE_1))
+                .child(if !show_input {
+                    view()
+                        .flex_row()
+                        .items_center()
+                        .child(
+                            view()
+                                .role(AccessibilityRole::Button)
+                                .label("Search apps")
+                                .focusable(true)
+                                .cursor_pointer()
+                                .size(px(40.0))
+                                .rounded_full()
+                                .border_2()
+                                .border_color(move || t.control_border())
+                                .flex_row()
+                                .items_center()
+                                .justify_center()
+                                .active(|s| press_tilt(s, || false))
+                                .on_press(move || search_expanded.set(true))
+                                .child(
+                                    icon(IconName::Search)
+                                        .size(px(18.0))
+                                        .text_color(move || t.foreground()),
+                                ),
+                        )
+                        .into_element()
+                } else {
                     view()
                         .w_full()
                         .h(px(40.0))
                         .px(px(tokens::SPACE_3))
                         .bg(move || t.input_idle())
-                        .border_1()
-                        .border_color(move || t.border())
+                        .border_2()
+                        .border_color(move || t.control_border())
                         .flex_row()
                         .items_center()
                         .gap(px(tokens::SPACE_2))
@@ -2402,8 +2448,31 @@ pub fn AppList(props: AppListProps, cx: Scope<AppListEvent>) -> impl IntoElement
                                     }
                                     cx.emit(AppListEvent::QueryChange(s));
                                 }),
-                        ),
-                )
+                        )
+                        .when(props.collapsible_search.get(), |v| {
+                            v.child(
+                                view()
+                                    .role(AccessibilityRole::Button)
+                                    .label("Close search")
+                                    .focusable(true)
+                                    .cursor_pointer()
+                                    .p(px(4.0))
+                                    .on_press(move || {
+                                        search_expanded.set(false);
+                                        if props.query.get_untracked().is_none() {
+                                            own_query.set(SharedString::from(""));
+                                        }
+                                        cx.emit(AppListEvent::QueryChange(SharedString::from("")));
+                                    })
+                                    .child(
+                                        icon(IconName::Close)
+                                            .size(px(14.0))
+                                            .text_color(move || t.input_fg()),
+                                    ),
+                            )
+                        })
+                        .into_element()
+                })
         },
     );
 
@@ -2669,18 +2738,20 @@ pub fn AppList(props: AppListProps, cx: Scope<AppListEvent>) -> impl IntoElement
                                             .role(AccessibilityRole::Button)
                                             .focusable(true)
                                             .cursor_pointer()
-                                            .size(px(44.0))
+                                            .size(px(46.0))
                                             .border_2()
                                             .border_color(move || t.accent())
                                             .flex_row()
                                             .items_end()
                                             .justify_start()
                                             .pl(px(6.0))
-                                            .pb(px(2.0))
+                                            .pb(px(1.0))
                                             .on_press(move || jump_open.set(true))
                                             .child(
                                                 typography::title(text(letter_hdr))
-                                                    .text_color(move || t.accent()),
+                                                    .text_size(px(28.0))
+                                                    .line_height(px(30.0))
+                                                    .text_color(move || t.foreground()),
                                             )
                                             .into_element()
                                     })
@@ -2752,7 +2823,7 @@ pub fn AppList(props: AppListProps, cx: Scope<AppListEvent>) -> impl IntoElement
                                                         })
                                                         .child(
                                                             view()
-                                                                .size(px(40.0))
+                                                                .size(px(46.0))
                                                                 .bg(tile_bg)
                                                                 .flex_row()
                                                                 .items_center()
@@ -2763,7 +2834,7 @@ pub fn AppList(props: AppListProps, cx: Scope<AppListEvent>) -> impl IntoElement
                                                                             .with(|a| a.icon)
                                                                             .unwrap_or(IconName::Grid),
                                                                     )
-                                                                    .size(px(22.0))
+                                                                    .size(px(24.0))
                                                                     .text_color(tile_fg)
                                                                     .into_element()
                                                                 })),
@@ -2781,6 +2852,7 @@ pub fn AppList(props: AppListProps, cx: Scope<AppListEvent>) -> impl IntoElement
                                                                             })
                                                                         },
                                                                     ))
+                                                                    .text_size(px(19.0))
                                                                     .text_color(move || {
                                                                         t.foreground()
                                                                     })
@@ -2803,48 +2875,56 @@ pub fn AppList(props: AppListProps, cx: Scope<AppListEvent>) -> impl IntoElement
                                                                 })),
                                                         ),
                                                 )
-                                                .child(
-                                                    view()
-                                                        .role(AccessibilityRole::Button)
-                                                        .label(move || {
-                                                            if is_pinned() {
-                                                                "Pinned"
-                                                            } else {
-                                                                "Pin to Start"
-                                                            }
-                                                        })
-                                                        .focusable(true)
-                                                        .cursor_pointer()
-                                                        .size(px(36.0))
-                                                        .flex_row()
-                                                        .items_center()
-                                                        .justify_center()
-                                                        .hover(|s| {
-                                                            s.bg(move || t.foreground().opacity(0.08))
-                                                        })
-                                                        .on_press(move || {
-                                                            let id = app_sig.with_untracked(|a| {
-                                                                a.id.clone()
-                                                            });
-                                                            cx.emit(AppListEvent::PinToStart(id));
-                                                        })
-                                                        .child(dynamic(move || {
-                                                            icon(if is_pinned() {
-                                                                IconName::Check
-                                                            } else {
-                                                                IconName::Pin
-                                                            })
-                                                            .size(px(16.0))
-                                                            .text_color(move || {
+                                                .child(when(
+                                                    move || props.show_pin_button.get(),
+                                                    move || {
+                                                        view()
+                                                            .role(AccessibilityRole::Button)
+                                                            .label(move || {
                                                                 if is_pinned() {
-                                                                    t.accent()
+                                                                    "Pinned"
                                                                 } else {
-                                                                    t.subtle()
+                                                                    "Pin to Start"
                                                                 }
                                                             })
-                                                            .into_element()
-                                                        })),
-                                                )
+                                                            .focusable(true)
+                                                            .cursor_pointer()
+                                                            .size(px(36.0))
+                                                            .flex_row()
+                                                            .items_center()
+                                                            .justify_center()
+                                                            .hover(|s| {
+                                                                s.bg(move || {
+                                                                    t.foreground().opacity(0.08)
+                                                                })
+                                                            })
+                                                            .on_press(move || {
+                                                                let id =
+                                                                    app_sig.with_untracked(|a| {
+                                                                        a.id.clone()
+                                                                    });
+                                                                cx.emit(AppListEvent::PinToStart(
+                                                                    id,
+                                                                ));
+                                                            })
+                                                            .child(dynamic(move || {
+                                                                icon(if is_pinned() {
+                                                                    IconName::Check
+                                                                } else {
+                                                                    IconName::Pin
+                                                                })
+                                                                .size(px(16.0))
+                                                                .text_color(move || {
+                                                                    if is_pinned() {
+                                                                        t.accent()
+                                                                    } else {
+                                                                        t.subtle()
+                                                                    }
+                                                                })
+                                                                .into_element()
+                                                            }))
+                                                    },
+                                                ))
                                         },
                                     ))
                             },
@@ -3022,6 +3102,9 @@ pub struct StartScreenProps {
     /// Enables WP8.1 semi-transparent tiles over the parallax wallpaper (`false` by default).
     #[prop(default)]
     pub transparent_tiles: Prop<bool>,
+    /// Shows the top `"start"` / `"customize"` header bar and AppList `"← apps"` bar when `true` (`false` by default for authentic WP8.1 full-bleed Start).
+    #[prop(default)]
+    pub show_header: Prop<bool>,
     /// Data-driven pinned tiles (in addition to custom `children`).
     #[prop(default)]
     pub tiles: Prop<Vec<StartTileItem>>,
@@ -3062,6 +3145,9 @@ pub enum StartScreenEvent {
     /// User pinned an app from the integrated AppList.
     #[args(id)]
     Pin(SharedString),
+    /// Customization/editing mode changed.
+    #[args(editing)]
+    EditingChange(bool),
 }
 
 fn next_tile_size(size: StartTileSize) -> StartTileSize {
@@ -3661,6 +3747,7 @@ pub fn StartScreen(props: StartScreenProps, cx: Scope<StartScreenEvent>) -> impl
                             own_editing.set(true);
                         }
                         selected_tile_id.set(Some(tile_id.get()));
+                        cx.emit(StartScreenEvent::EditingChange(true));
                     })
                     .on_press(move || {
                         if long_pressed.get_untracked() {
@@ -3790,15 +3877,82 @@ pub fn StartScreen(props: StartScreenProps, cx: Scope<StartScreenEvent>) -> impl
                                                 .number_of_lines(1),
                                         )
                                         .into_element()
-                                } else {
+                                } else if item.id.as_ref() == "people" {
+                                    let accents = [
+                                        WpAccent::Teal,
+                                        WpAccent::Cobalt,
+                                        WpAccent::Magenta,
+                                        WpAccent::Orange,
+                                        WpAccent::Green,
+                                        WpAccent::Violet,
+                                        WpAccent::Cyan,
+                                        WpAccent::Amber,
+                                        WpAccent::Crimson,
+                                        WpAccent::Emerald,
+                                        WpAccent::Indigo,
+                                        WpAccent::Pink,
+                                    ];
+                                    let cols: u16 = if item.size == StartTileSize::Wide
+                                        || item.size == StartTileSize::Large
+                                    {
+                                        6
+                                    } else {
+                                        3
+                                    };
+                                    let cells = if item.size == StartTileSize::Wide {
+                                        12
+                                    } else if item.size == StartTileSize::Large {
+                                        18
+                                    } else {
+                                        9
+                                    };
+                                    view()
+                                        .relative()
+                                        .size_full()
+                                        .child(
+                                            view()
+                                                .size_full()
+                                                .grid()
+                                                .grid_cols(cols)
+                                                .gap(px(2.0))
+                                                .children((0..cells).map(move |idx| {
+                                                    let ac = accents[idx % accents.len()];
+                                                    let shade = crate::theme::Theme::dark(ac).accent;
+                                                    view()
+                                                        .bg(AdaptiveColor::new(shade, shade))
+                                                        .items_center()
+                                                        .justify_center()
+                                                        .child(
+                                                            icon(IconName::User)
+                                                                .size(px(14.0))
+                                                                .text_color(tile_fg)
+                                                                .opacity(0.65),
+                                                        )
+                                                })),
+                                        )
+                                        .child(
+                                            view()
+                                                .absolute()
+                                                .left(px(8.0))
+                                                .bottom(px(5.0))
+                                                .child(
+                                                    typography::body(text(item.title))
+                                                        .text_size(px(13.0))
+                                                        .line_height(px(16.0))
+                                                        .text_color(tile_fg)
+                                                        .number_of_lines(1),
+                                                ),
+                                        )
+                                        .into_element()
+                                } else if item.subtitle.is_some() {
                                     let icon_sz = if item.size == StartTileSize::Large {
                                         44.0
                                     } else {
-                                        32.0
+                                        30.0
                                     };
                                     view()
                                         .size_full()
-                                        .p(px(tokens::SPACE_3))
+                                        .p(px(tokens::SPACE_2))
                                         .flex_col()
                                         .justify_between()
                                         .child(
@@ -3812,7 +3966,9 @@ pub fn StartScreen(props: StartScreenProps, cx: Scope<StartScreenEvent>) -> impl
                                                         .text_color(tile_fg),
                                                 )
                                                 .child(item.count.map(|c| {
-                                                    typography::title(text(c.to_string()))
+                                                    typography::subheader(text(c.to_string()))
+                                                        .text_size(px(28.0))
+                                                        .line_height(px(30.0))
                                                         .tabular_nums()
                                                         .text_color(tile_fg)
                                                 })),
@@ -3821,15 +3977,61 @@ pub fn StartScreen(props: StartScreenProps, cx: Scope<StartScreenEvent>) -> impl
                                             view()
                                                 .flex_col()
                                                 .gap(px(1.0))
-                                                .child(item.subtitle.or(item.back_content).map(|sub| {
+                                                .child(item.subtitle.map(|sub| {
                                                     typography::caption(text(sub))
                                                         .text_color(tile_fg)
-                                                        .opacity(0.88)
-                                                        .number_of_lines(1)
+                                                        .opacity(0.92)
+                                                        .number_of_lines(2)
                                                 }))
                                                 .child(
                                                     typography::body(text(item.title))
-                                                        .font_weight(FontWeight::SEMIBOLD)
+                                                        .text_size(px(13.0))
+                                                        .line_height(px(16.0))
+                                                        .text_color(tile_fg)
+                                                        .number_of_lines(1),
+                                                ),
+                                        )
+                                        .into_element()
+                                } else {
+                                    let icon_sz = if item.size == StartTileSize::Large {
+                                        52.0
+                                    } else {
+                                        40.0
+                                    };
+                                    view()
+                                        .relative()
+                                        .size_full()
+                                        .child(
+                                            view()
+                                                .size_full()
+                                                .pb(px(10.0))
+                                                .flex_row()
+                                                .items_center()
+                                                .justify_center()
+                                                .gap(px(tokens::SPACE_2))
+                                                .child(
+                                                    icon(item.icon.unwrap_or(IconName::Grid))
+                                                        .size(px(icon_sz))
+                                                        .text_color(tile_fg),
+                                                )
+                                                .child(item.count.map(|c| {
+                                                    typography::subheader(text(c.to_string()))
+                                                        .text_size(px(28.0))
+                                                        .line_height(px(32.0))
+                                                        .tabular_nums()
+                                                        .text_color(tile_fg)
+                                                })),
+                                        )
+                                        .child(
+                                            view()
+                                                .absolute()
+                                                .left(px(8.0))
+                                                .right(px(8.0))
+                                                .bottom(px(5.0))
+                                                .child(
+                                                    typography::body(text(item.title))
+                                                        .text_size(px(13.0))
+                                                        .line_height(px(16.0))
                                                         .text_color(tile_fg)
                                                         .number_of_lines(1),
                                                 ),
@@ -4037,39 +4239,48 @@ pub fn StartScreen(props: StartScreenProps, cx: Scope<StartScreenEvent>) -> impl
                                         .flex_col()
                                         .py(px(tokens::SPACE_3))
                                         .gap(px(tokens::SPACE_3))
-                                        .child(
-                                            view()
-                                                .w_full()
-                                                .flex_row()
-                                                .items_center()
-                                                .justify_between()
-                                                .child(
-                                                    typography::kicker(text("start"))
-                                                        .text_color(move || t.subtle()),
-                                                )
-                                                .child(
-                                                    view()
-                                                        .role(AccessibilityRole::Button)
-                                                        .focusable(true)
-                                                        .cursor_pointer()
-                                                        .px(px(tokens::SPACE_2))
-                                                        .py(px(tokens::SPACE_1))
-                                                        .border_1()
-                                                        .border_color(move || {
-                                                            if is_editing.get() {
-                                                                t.accent()
-                                                            } else {
-                                                                t.border()
-                                                            }
-                                                        })
-                                                        .on_press(move || {
-                                                            if props.editing.get_untracked().is_none() {
+                                        .child(when(
+                                            move || props.show_header.get(),
+                                            move || {
+                                                view()
+                                                    .w_full()
+                                                    .flex_row()
+                                                    .items_center()
+                                                    .justify_between()
+                                                    .child(
+                                                        typography::kicker(text("start"))
+                                                            .text_color(move || t.subtle()),
+                                                    )
+                                                    .child(
+                                                        view()
+                                                            .role(AccessibilityRole::Button)
+                                                            .focusable(true)
+                                                            .cursor_pointer()
+                                                            .px(px(tokens::SPACE_2))
+                                                            .py(px(tokens::SPACE_1))
+                                                            .border_1()
+                                                            .border_color(move || {
+                                                                if is_editing.get() {
+                                                                    t.accent()
+                                                                } else {
+                                                                    t.border()
+                                                                }
+                                                            })
+                                                            .on_press(move || {
                                                                 trigger_wp_layout_spring();
-                                                                let next = !own_editing.get_untracked();
-                                                                own_editing.set(next);
+                                                                let next =
+                                                                    !is_editing.get_untracked();
+                                                                if props
+                                                                    .editing
+                                                                    .get_untracked()
+                                                                    .is_none()
+                                                                {
+                                                                    own_editing.set(next);
+                                                                }
                                                                 if next {
-                                                                    let first_id =
-                                                                        props.tiles.with_untracked(|ts| {
+                                                                    let first_id = props
+                                                                        .tiles
+                                                                        .with_untracked(|ts| {
                                                                             ts.first()
                                                                                 .map(|x| x.id.clone())
                                                                         });
@@ -4077,20 +4288,29 @@ pub fn StartScreen(props: StartScreenProps, cx: Scope<StartScreenEvent>) -> impl
                                                                 } else {
                                                                     selected_tile_id.set(None);
                                                                 }
-                                                            }
-                                                        })
-                                                        .child(
-                                                            typography::caption(text(move || {
-                                                                if is_editing.get() {
-                                                                    "done"
-                                                                } else {
-                                                                    "customize"
-                                                                }
-                                                            }))
-                                                            .text_color(move || t.foreground()),
-                                                        ),
-                                                ),
-                                        )
+                                                                cx.emit(
+                                                                    StartScreenEvent::EditingChange(
+                                                                        next,
+                                                                    ),
+                                                                );
+                                                            })
+                                                            .child(
+                                                                typography::caption(text(
+                                                                    move || {
+                                                                        if is_editing.get() {
+                                                                            "done"
+                                                                        } else {
+                                                                            "customize"
+                                                                        }
+                                                                    },
+                                                                ))
+                                                                .text_color(move || {
+                                                                    t.foreground()
+                                                                }),
+                                                            ),
+                                                    )
+                                            },
+                                        ))
                                         .child(
                                             view()
                                                 .relative()
@@ -4229,7 +4449,38 @@ pub fn StartScreen(props: StartScreenProps, cx: Scope<StartScreenEvent>) -> impl
                                                 .flex_wrap()
                                                 .gap(px(tokens::SPACE_2))
                                                 .child(props.children),
-                                        ),
+                                        )
+                                        .child(when(
+                                            move || is_editing.get(),
+                                            move || {
+                                                view()
+                                                    .role(AccessibilityRole::Button)
+                                                    .label("Done customizing Start")
+                                                    .focusable(true)
+                                                    .cursor_pointer()
+                                                    .w_full()
+                                                    .h(px(40.0))
+                                                    .flex_row()
+                                                    .items_center()
+                                                    .justify_center()
+                                                    .on_press(move || {
+                                                        trigger_wp_layout_spring();
+                                                        if props.editing.get_untracked().is_none() {
+                                                            own_editing.set(false);
+                                                        }
+                                                        selected_tile_id.set(None);
+                                                        cx.emit(StartScreenEvent::EditingChange(
+                                                            false,
+                                                        ));
+                                                    })
+                                                    .child(
+                                                        typography::caption(text(
+                                                            "tap here when done",
+                                                        ))
+                                                        .text_color(move || t.subtle()),
+                                                    )
+                                            },
+                                        )),
                                 ),
                         )
                         .child(
@@ -4248,15 +4499,20 @@ pub fn StartScreen(props: StartScreenProps, cx: Scope<StartScreenEvent>) -> impl
                                         .flex_row()
                                         .items_center()
                                         .gap(px(tokens::SPACE_2))
-                                        .on_press(move || switch_all_apps(StartScreenView::AppList, 0.0))
+                                        .on_press(move || {
+                                            switch_all_apps(StartScreenView::AppList, 0.0)
+                                        })
                                         .active(|s| press_tilt(s, || false))
-                                        .child(
-                                            typography::body(text("all apps"))
-                                                .text_color(move || t.subtle()),
-                                        )
+                                        .child(when(
+                                            move || props.show_header.get(),
+                                            move || {
+                                                typography::body(text("all apps"))
+                                                    .text_color(move || t.subtle())
+                                            },
+                                        ))
                                         .child(
                                             view()
-                                                .size(px(36.0))
+                                                .size(px(40.0))
                                                 .rounded_full()
                                                 .border_2()
                                                 .border_color(move || t.control_border())
@@ -4285,35 +4541,41 @@ pub fn StartScreen(props: StartScreenProps, cx: Scope<StartScreenEvent>) -> impl
                 .min_h(px(0.0))
                 .overflow_hidden()
                 .flex_col()
-                .child(
-                    view()
-                        .px(px(tokens::SPACE_4))
-                        .pt(px(tokens::SPACE_2))
-                        .flex_row()
-                        .items_center()
-                        .gap(px(tokens::SPACE_2))
-                        .child(
-                            view()
-                                .role(AccessibilityRole::Button)
-                                .label("Back to Start")
-                                .focusable(true)
-                                .cursor_pointer()
-                                .size(px(36.0))
-                                .rounded_full()
-                                .border_2()
-                                .border_color(move || t.control_border())
-                                .flex_row()
-                                .items_center()
-                                .justify_center()
-                                .on_press(move || switch_back(StartScreenView::Start, 0.0))
-                                .child(
-                                    icon(IconName::ArrowLeft)
-                                        .size(px(18.0))
-                                        .text_color(move || t.foreground()),
-                                ),
-                        )
-                        .child(typography::kicker(text("apps")).text_color(move || t.subtle())),
-                )
+                .child(when(
+                    move || props.show_header.get(),
+                    move || {
+                        let switch_back = switch_back.clone();
+                        view()
+                            .px(px(tokens::SPACE_4))
+                            .pt(px(tokens::SPACE_2))
+                            .flex_row()
+                            .items_center()
+                            .gap(px(tokens::SPACE_2))
+                            .child(
+                                view()
+                                    .role(AccessibilityRole::Button)
+                                    .label("Back to Start")
+                                    .focusable(true)
+                                    .cursor_pointer()
+                                    .size(px(36.0))
+                                    .rounded_full()
+                                    .border_2()
+                                    .border_color(move || t.control_border())
+                                    .flex_row()
+                                    .items_center()
+                                    .justify_center()
+                                    .on_press(move || switch_back(StartScreenView::Start, 0.0))
+                                    .child(
+                                        icon(IconName::ArrowLeft)
+                                            .size(px(18.0))
+                                            .text_color(move || t.foreground()),
+                                    ),
+                            )
+                            .child(
+                                typography::kicker(text("apps")).text_color(move || t.subtle()),
+                            )
+                    },
+                ))
                 .child(dynamic(move || match props.app_list.get() {
                     Some(slot) => view()
                         .flex_1()

@@ -82,17 +82,17 @@ describe("nsh-wpui Gate 2 challenger probes", () => {
 
     // 7. OS SystemNavBar: Back leaves the catalog -> Start; Search opens Cortana; long-press Back opens TaskSwitcher
     await app.press("label:Back (hold for Task Switcher) >> nth=0");
-    await app.waitFor("text:START");
+    await app.waitFor("label:All apps");
     await app.press("label:Search");
-    await app.waitFor("text:CORTANA");
+    await app.waitFor("text:cortana");
     await app.press("label:Close Cortana");
-    await app.waitFor("text:CORTANA", { state: "gone" });
+    await app.waitFor("text:cortana", { state: "gone" });
     await app.longPress("label:Back (hold for Task Switcher) >> nth=0");
     await app.waitFor("text:RUNNING APPS");
     await app.press("label:Close");
     await app.waitFor("text:RUNNING APPS", { state: "gone" });
     await app.press("label:Start");
-    await app.waitFor("text:START");
+    await app.waitFor("label:All apps");
     await app.press("text:WPUI Controls");
     await app.waitFor("text:20 Official WP8 Accent Colors & ColorPicker");
   });

@@ -251,7 +251,7 @@ fn contact_row(
             .flex_row()
             .items_center()
             .gap(px(tokens::SPACE_3))
-            .hover(move |s| s.bg(move || t.surface()))
+            .hover(move |s| s.bg(move || t.foreground().opacity(0.05)))
             .active(|s| press_tilt(s, || false))
             .on_press(move || {
                 play_sound(WpSound::Tap);
@@ -261,7 +261,7 @@ fn contact_row(
     )
     .child(
         view()
-            .size(px(44.0))
+            .size(px(46.0))
             .flex_shrink_0()
             .bg(move || t.accent())
             .flex_row()
@@ -280,7 +280,8 @@ fn contact_row(
             .flex_col()
             .gap(px(2.0))
             .child(
-                typography::title(text(contact.name))
+                typography::subtitle(text(contact.name))
+                    .text_size(px(19.0))
                     .text_color(move || t.foreground())
                     .number_of_lines(1),
             )
@@ -294,7 +295,7 @@ fn contact_row(
 
 /// Windows Phone 8.1 **People** hub (`PeopleApp`).
 #[component]
-pub fn PeopleApp(props: PeopleAppProps, cx: Scope<PeopleAppEvent>) -> impl IntoElement {
+pub fn PeopleApp(props: PeopleAppProps, _cx: Scope<PeopleAppEvent>) -> impl IntoElement {
     let kernel = use_app_kernel().unwrap_or_else(active_kernel);
     let ver = kernel.use_version();
     let t = scoped_theme();
@@ -318,6 +319,18 @@ pub fn PeopleApp(props: PeopleAppProps, cx: Scope<PeopleAppEvent>) -> impl IntoE
     let draft_email = signal(SharedString::default());
     let draft_company = signal(SharedString::default());
     let next_contact_seq = signal(100u32);
+
+    kernel.use_back_handler(move || {
+        if editor_open.get_untracked() {
+            editor_open.set(false);
+            true
+        } else if selected_contact_id.get_untracked().is_some() {
+            selected_contact_id.set(None);
+            true
+        } else {
+            false
+        }
+    });
 
     let open_new_form = move || {
         editing_id.set(None);
@@ -362,7 +375,7 @@ pub fn PeopleApp(props: PeopleAppProps, cx: Scope<PeopleAppEvent>) -> impl IntoE
                             .flex_col()
                             .gap(px(tokens::SPACE_1))
                             .child(
-                                typography::kicker(text("PEOPLE")).text_color(move || t.accent()),
+                                typography::kicker(text("PEOPLE")).text_color(move || t.foreground()),
                             )
                             .child(typography::header(text(move || {
                                 if editing_id.get().is_some() {
@@ -384,7 +397,7 @@ pub fn PeopleApp(props: PeopleAppProps, cx: Scope<PeopleAppEvent>) -> impl IntoE
                                     .flex_col()
                                     .gap(px(tokens::SPACE_3))
                                     .py(px(tokens::SPACE_2))
-                                    .child(typography::kicker(text("NAME")))
+                                    .child(typography::caption(text("name")).text_color(move || t.subtle()))
                                     .child(
                                         input()
                                             .value(move || Some(draft_name.get()))
@@ -393,7 +406,7 @@ pub fn PeopleApp(props: PeopleAppProps, cx: Scope<PeopleAppEvent>) -> impl IntoE
                                                 draft_name.set(v.clone());
                                             }),
                                     )
-                                    .child(typography::kicker(text("MOBILE PHONE")))
+                                    .child(typography::caption(text("mobile phone")).text_color(move || t.subtle()))
                                     .child(
                                         input()
                                             .value(move || Some(draft_phone.get()))
@@ -402,7 +415,7 @@ pub fn PeopleApp(props: PeopleAppProps, cx: Scope<PeopleAppEvent>) -> impl IntoE
                                                 draft_phone.set(v.clone());
                                             }),
                                     )
-                                    .child(typography::kicker(text("EMAIL")))
+                                    .child(typography::caption(text("email")).text_color(move || t.subtle()))
                                     .child(
                                         input()
                                             .value(move || Some(draft_email.get()))
@@ -411,7 +424,7 @@ pub fn PeopleApp(props: PeopleAppProps, cx: Scope<PeopleAppEvent>) -> impl IntoE
                                                 draft_email.set(v.clone());
                                             }),
                                     )
-                                    .child(typography::kicker(text("COMPANY / TITLE")))
+                                    .child(typography::caption(text("company / title")).text_color(move || t.subtle()))
                                     .child(
                                         input()
                                             .value(move || Some(draft_company.get()))
@@ -477,12 +490,6 @@ pub fn PeopleApp(props: PeopleAppProps, cx: Scope<PeopleAppEvent>) -> impl IntoE
                                         trigger_haptic(WpHaptic::Success);
                                         editor_open.set(false);
                                     }),
-                            )
-                            .child(
-                                app_bar_button()
-                                    .icon(Some(IconName::Close))
-                                    .label("cancel")
-                                    .on_press(move || editor_open.set(false)),
                             ),
                     )
                     .into_element()
@@ -522,7 +529,7 @@ pub fn PeopleApp(props: PeopleAppProps, cx: Scope<PeopleAppEvent>) -> impl IntoE
                                     .py(px(tokens::SPACE_6))
                                     .child(
                                         typography::kicker(text("PROFILE"))
-                                            .text_color(move || t.accent()),
+                                            .text_color(move || t.foreground()),
                                     )
                                     .child(
                                         view()
@@ -562,8 +569,7 @@ pub fn PeopleApp(props: PeopleAppProps, cx: Scope<PeopleAppEvent>) -> impl IntoE
                                     )
                                     .child(
                                         view()
-                                            .p(px(tokens::SPACE_3))
-                                            .bg(move || t.surface())
+                                            .pl(px(tokens::SPACE_3))
                                             .border_l(px(tokens::ACCENT_BAR))
                                             .border_color(move || t.accent())
                                             .child(
@@ -577,8 +583,7 @@ pub fn PeopleApp(props: PeopleAppProps, cx: Scope<PeopleAppEvent>) -> impl IntoE
                                             .gap(px(tokens::SPACE_3))
                                             .child(
                                                 view()
-                                                    .p(px(tokens::SPACE_3))
-                                                    .bg(move || t.surface())
+                                                    .py(px(tokens::SPACE_2))
                                                     .flex_row()
                                                     .items_center()
                                                     .justify_between()
@@ -586,8 +591,8 @@ pub fn PeopleApp(props: PeopleAppProps, cx: Scope<PeopleAppEvent>) -> impl IntoE
                                                         view()
                                                             .flex_col()
                                                             .child(
-                                                                typography::kicker(text(
-                                                                    "CALL MOBILE",
+                                                                typography::caption(text(
+                                                                    "call mobile",
                                                                 ))
                                                                 .text_color(move || t.accent()),
                                                             )
@@ -628,8 +633,7 @@ pub fn PeopleApp(props: PeopleAppProps, cx: Scope<PeopleAppEvent>) -> impl IntoE
                                             )
                                             .child(
                                                 view()
-                                                    .p(px(tokens::SPACE_3))
-                                                    .bg(move || t.surface())
+                                                    .py(px(tokens::SPACE_2))
                                                     .flex_row()
                                                     .items_center()
                                                     .justify_between()
@@ -637,7 +641,7 @@ pub fn PeopleApp(props: PeopleAppProps, cx: Scope<PeopleAppEvent>) -> impl IntoE
                                                         view()
                                                             .flex_col()
                                                             .child(
-                                                                typography::kicker(text("TEXT"))
+                                                                typography::caption(text("text"))
                                                                     .text_color(move || t.accent()),
                                                             )
                                                             .child(typography::subtitle(text(
@@ -657,8 +661,7 @@ pub fn PeopleApp(props: PeopleAppProps, cx: Scope<PeopleAppEvent>) -> impl IntoE
                                             )
                                             .child(
                                                 view()
-                                                    .p(px(tokens::SPACE_3))
-                                                    .bg(move || t.surface())
+                                                    .py(px(tokens::SPACE_2))
                                                     .flex_row()
                                                     .items_center()
                                                     .justify_between()
@@ -668,7 +671,7 @@ pub fn PeopleApp(props: PeopleAppProps, cx: Scope<PeopleAppEvent>) -> impl IntoE
                                                             .min_w(px(0.0))
                                                             .flex_col()
                                                             .child(
-                                                                typography::kicker(text("EMAIL"))
+                                                                typography::caption(text("email"))
                                                                     .text_color(move || t.accent()),
                                                             )
                                                             .child(
@@ -694,12 +697,6 @@ pub fn PeopleApp(props: PeopleAppProps, cx: Scope<PeopleAppEvent>) -> impl IntoE
                     )
                     .child(
                         application_bar()
-                            .child(
-                                app_bar_button()
-                                    .icon(Some(IconName::ArrowLeft))
-                                    .label("back")
-                                    .on_press(move || selected_contact_id.set(None)),
-                            )
                             .child(
                                 app_bar_button()
                                     .icon(Some(IconName::Pin))
@@ -768,7 +765,7 @@ pub fn PeopleApp(props: PeopleAppProps, cx: Scope<PeopleAppEvent>) -> impl IntoE
                                                 .w_full()
                                                 .h(px(44.0))
                                                 .px(px(tokens::SPACE_3))
-                                                .bg(move || t.surface())
+                                                .bg(move || t.input_idle())
                                                 .border_2()
                                                 .border_color(move || t.control_border())
                                                 .flex_row()
@@ -777,7 +774,7 @@ pub fn PeopleApp(props: PeopleAppProps, cx: Scope<PeopleAppEvent>) -> impl IntoE
                                                 .child(
                                                     icon(IconName::Search)
                                                         .size(px(18.0))
-                                                        .text_color(move || t.subtle()),
+                                                        .text_color(move || t.input_fg()),
                                                 )
                                                 .child(
                                                     nsh_core::element::input()
@@ -787,7 +784,7 @@ pub fn PeopleApp(props: PeopleAppProps, cx: Scope<PeopleAppEvent>) -> impl IntoE
                                                             search_query.get().to_string()
                                                         })
                                                         .placeholder("search contacts")
-                                                        .text_color(move || t.foreground())
+                                                        .text_color(move || t.input_fg())
                                                         .placeholder_color(move || match t.mode() {
                                                             ThemeMode::Dark => t.subtle().dark,
                                                             ThemeMode::Light => t.subtle().light,
@@ -813,7 +810,7 @@ pub fn PeopleApp(props: PeopleAppProps, cx: Scope<PeopleAppEvent>) -> impl IntoE
                                                                 icon(IconName::Close)
                                                                     .size(px(14.0))
                                                                     .text_color(move || {
-                                                                        t.foreground()
+                                                                        t.input_fg()
                                                                     }),
                                                             )
                                                     },
@@ -922,8 +919,7 @@ pub fn PeopleApp(props: PeopleAppProps, cx: Scope<PeopleAppEvent>) -> impl IntoE
                                             let k_c = k_rec.clone();
                                             let c_call = c.clone();
                                             view()
-                                                .p(px(tokens::SPACE_2))
-                                                .bg(move || t.surface())
+                                                .py(px(tokens::SPACE_1))
                                                 .flex_row()
                                                 .items_center()
                                                 .justify_between()
@@ -968,8 +964,7 @@ pub fn PeopleApp(props: PeopleAppProps, cx: Scope<PeopleAppEvent>) -> impl IntoE
                                 view().flex_col().gap(px(tokens::SPACE_3)).children(
                                     WHATS_NEW_FEED.iter().map(move |post| {
                                         view()
-                                            .p(px(tokens::SPACE_3))
-                                            .bg(move || t.surface())
+                                            .pl(px(tokens::SPACE_3))
                                             .border_l(px(tokens::ACCENT_BAR))
                                             .border_color(move || t.accent())
                                             .flex_col()
@@ -1006,14 +1001,11 @@ pub fn PeopleApp(props: PeopleAppProps, cx: Scope<PeopleAppEvent>) -> impl IntoE
                                                 .role(AccessibilityRole::Button)
                                                 .label(room.name)
                                                 .cursor_pointer()
-                                                .p(px(tokens::SPACE_3))
-                                                .bg(move || t.surface())
-                                                .border_2()
-                                                .border_color(move || t.border())
+                                                .py(px(tokens::SPACE_2))
                                                 .flex_row()
                                                 .items_center()
                                                 .gap(px(tokens::SPACE_3))
-                                                .hover(move |s| s.border_color(move || t.accent()))
+                                                .hover(move |s| s.bg(move || t.foreground().opacity(0.05)))
                                                 .active(|s| press_tilt(s, || false))
                                                 .on_press(move || {
                                                     let _ = k_rm.launch(
@@ -1057,19 +1049,12 @@ pub fn PeopleApp(props: PeopleAppProps, cx: Scope<PeopleAppEvent>) -> impl IntoE
                             )),
                     )
                     .child(
-                        application_bar()
-                            .child(
-                                app_bar_button()
-                                    .icon(Some(IconName::Add))
-                                    .label("new")
-                                    .on_press(move || open_new_form()),
-                            )
-                            .child(
-                                app_bar_button()
-                                    .icon(Some(IconName::Close))
-                                    .label("close")
-                                    .on_press(move || cx.emit(PeopleAppEvent::Close)),
-                            ),
+                        application_bar().child(
+                            app_bar_button()
+                                .icon(Some(IconName::Add))
+                                .label("new")
+                                .on_press(move || open_new_form()),
+                        ),
                     )
                     .into_element()
             }

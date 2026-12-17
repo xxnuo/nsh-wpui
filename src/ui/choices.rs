@@ -218,9 +218,11 @@ const SWITCH_TRACK_W: f32 = 76.0;
 const SWITCH_TRACK_H: f32 = 30.0;
 const SWITCH_CAVITY_W: f32 = SWITCH_TRACK_W - tokens::BORDER * 2.0;
 const SWITCH_CAVITY_H: f32 = SWITCH_TRACK_H - tokens::BORDER * 2.0;
-const SWITCH_THUMB_W: f32 = 14.0;
-const SWITCH_THUMB_H: f32 = SWITCH_CAVITY_H;
-const SWITCH_TRAVEL: f32 = SWITCH_CAVITY_W - SWITCH_THUMB_W;
+const SWITCH_FILL_INSET: f32 = 3.0;
+const SWITCH_FILL_W: f32 = 46.0;
+const SWITCH_FILL_H: f32 = SWITCH_CAVITY_H - SWITCH_FILL_INSET * 2.0;
+const SWITCH_THUMB_W: f32 = 20.0;
+const SWITCH_TRAVEL: f32 = SWITCH_TRACK_W - SWITCH_THUMB_W;
 
 /// Props for [`Switch`] (`ToggleSwitch`).
 #[derive(Debug, Clone, PartialEq, Props)]
@@ -228,6 +230,8 @@ pub struct SwitchProps {
     /// Optional header / setting title displayed above or beside the switch.
     #[prop(default)]
     pub label: Prop<SharedString>,
+    /// Optional subtle description text rendered below the toggle row.
+    pub description: Prop<Option<SharedString>>,
     /// Controlled checked state (`true` = On, `false` = Off).
     pub checked: Prop<Option<bool>>,
     /// Initial checked state when uncontrolled (default `false`).
@@ -293,19 +297,11 @@ pub fn Switch(props: SwitchProps, cx: Scope<CheckedEvent>) -> impl IntoElement {
     let thumb = motion::transition_colors(
         view()
             .absolute()
-            .top_0()
-            .left_0()
+            .top(px(-tokens::BORDER))
+            .left(px(-tokens::BORDER))
             .w(px(SWITCH_THUMB_W))
-            .h(px(SWITCH_THUMB_H))
+            .h(px(SWITCH_TRACK_H))
             .rounded(px(tokens::RADIUS))
-            .border(px(tokens::BORDER))
-            .border_color(move || {
-                if disabled.get() {
-                    AdaptiveColor::TRANSPARENT
-                } else {
-                    t.background()
-                }
-            })
             .bg(move || {
                 if disabled.get() {
                     t.disabled()
@@ -315,6 +311,28 @@ pub fn Switch(props: SwitchProps, cx: Scope<CheckedEvent>) -> impl IntoElement {
             }),
     )
     .bind_translate_x(&thumb_x);
+
+    let fill_bar = motion::transition_colors(
+        view()
+            .absolute()
+            .top(px(SWITCH_FILL_INSET))
+            .left(px(SWITCH_FILL_INSET))
+            .h(px(SWITCH_FILL_H))
+            .w(move || {
+                if !disabled.get() && checked() {
+                    px(SWITCH_FILL_W)
+                } else {
+                    px(0.0)
+                }
+            })
+            .bg(move || {
+                if disabled.get() {
+                    AdaptiveColor::TRANSPARENT
+                } else {
+                    t.accent()
+                }
+            }),
+    );
 
     let track = motion::transition_colors(
         view()
@@ -331,21 +349,14 @@ pub fn Switch(props: SwitchProps, cx: Scope<CheckedEvent>) -> impl IntoElement {
                     t.control_border()
                 }
             })
-            .bg(move || {
-                if disabled.get() {
-                    AdaptiveColor::TRANSPARENT
-                } else if checked() {
-                    t.accent()
-                } else {
-                    t.background()
-                }
-            }),
+            .bg(move || t.background()),
     )
     .child(
         view()
             .relative()
             .w(px(SWITCH_CAVITY_W))
             .h(px(SWITCH_CAVITY_H))
+            .child(fill_bar)
             .child(thumb),
     );
 
@@ -388,9 +399,10 @@ pub fn Switch(props: SwitchProps, cx: Scope<CheckedEvent>) -> impl IntoElement {
                     props.off_label.get()
                 }
             })
-            .font_family(tokens::font_body())
-            .text_size(px(tokens::TYPE_SUBTITLE))
-            .line_height(px(24.0))
+            .font_family(crate::foundation::typography::FONT_DISPLAY)
+            .font_weight(FontWeight::LIGHT)
+            .text_size(px(30.0))
+            .line_height(px(34.0))
             .text_color(move || {
                 if disabled.get() {
                     t.disabled()
@@ -411,18 +423,28 @@ pub fn Switch(props: SwitchProps, cx: Scope<CheckedEvent>) -> impl IntoElement {
             move || {
                 text(move || props.label.get())
                     .font_family(tokens::font_body())
-                    .text_size(px(tokens::TYPE_BODY))
-                    .line_height(px(20.0))
+                    .text_size(px(tokens::TYPE_SUBTITLE))
+                    .line_height(px(22.0))
                     .text_color(move || {
                         if disabled.get() {
                             t.disabled()
                         } else {
-                            t.subtle()
+                            t.foreground()
                         }
                     })
             },
         ))
         .child(toggle)
+        .child(dynamic(move || {
+            props.description.get().map(|desc| {
+                text(desc)
+                    .font_family(tokens::font_body())
+                    .text_size(px(tokens::TYPE_CAPTION))
+                    .line_height(px(18.0))
+                    .text_color(move || t.subtle())
+                    .into_element()
+            })
+        }))
 }
 
 /// Rust alias for [`Switch`] (Windows Phone `ToggleSwitch`).
@@ -1321,23 +1343,21 @@ mod tests {
             .iter()
             .find(|n| {
                 n.parent == cavity_node.id
-                    && (n.bounds.size.width.0 - 14.0).abs() < 0.5
-                    && (n.bounds.size.height.0 - 26.0).abs() < 0.5
+                    && (n.bounds.size.width.0 - 20.0).abs() < 0.5
+                    && (n.bounds.size.height.0 - 30.0).abs() < 0.5
             })
-            .expect("Switch 14x26 thumb missing");
+            .expect("Switch 20x30 thumb missing");
         assert!(
-            (thumb_node.bounds.origin.x.0 - (track_node.bounds.origin.x.0 + tokens::BORDER)).abs()
-                < 0.5,
-            "Thumb layout left {} should be track.x + 2 ({})",
+            (thumb_node.bounds.origin.x.0 - track_node.bounds.origin.x.0).abs() < 0.5,
+            "Thumb layout left {} should align with track.x ({})",
             thumb_node.bounds.origin.x.0,
-            track_node.bounds.origin.x.0 + tokens::BORDER
+            track_node.bounds.origin.x.0
         );
         assert!(
-            (thumb_node.bounds.origin.y.0 - (track_node.bounds.origin.y.0 + tokens::BORDER)).abs()
-                < 0.5,
-            "Thumb layout top {} should be track.y + 2 ({})",
+            (thumb_node.bounds.origin.y.0 - track_node.bounds.origin.y.0).abs() < 0.5,
+            "Thumb layout top {} should align with track.y ({})",
             thumb_node.bounds.origin.y.0,
-            track_node.bounds.origin.y.0 + tokens::BORDER
+            track_node.bounds.origin.y.0
         );
 
         // Toggle switch on and verify state updates cleanly.

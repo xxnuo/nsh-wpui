@@ -245,6 +245,18 @@ pub fn AlarmsApp(props: AlarmsAppProps, cx: Scope<AlarmsAppEvent>) -> impl IntoE
     let ringtone_open = signal(false);
     let editing_alarm_id = signal(None::<u32>);
 
+    kernel.use_back_handler(move || {
+        if ringtone_open.get_untracked() {
+            ringtone_open.set(false);
+            true
+        } else if add_open.get_untracked() {
+            add_open.set(false);
+            true
+        } else {
+            false
+        }
+    });
+
     // Timer state
     let timer_duration = signal(300_u32);
     let timer_remaining = signal(300_u32);
@@ -351,13 +363,11 @@ pub fn AlarmsApp(props: AlarmsAppProps, cx: Scope<AlarmsAppEvent>) -> impl IntoE
                         view()
                             .w_full()
                             .p(px(tokens::SPACE_3))
-                            .bg(move || t.surface())
-                            .border_2()
-                            .border_color(move || t.accent())
+                            .bg(move || t.chrome())
                             .flex_col()
                             .gap(px(tokens::SPACE_3))
                             .child(
-                                typography::kicker(text("ADD ALARM"))
+                                typography::caption(text("add alarm"))
                                     .text_color(move || t.accent()),
                             )
                             .child(
@@ -466,14 +476,14 @@ pub fn AlarmsApp(props: AlarmsAppProps, cx: Scope<AlarmsAppEvent>) -> impl IntoE
                             transition_colors(
                                 view()
                                     .w_full()
-                                    .p(px(tokens::SPACE_3))
-                                    .bg(move || t.surface())
-                                    .border(px(tokens::BORDER))
+                                    .py(px(tokens::SPACE_2))
+                                    .pl(px(tokens::SPACE_3))
+                                    .border_l(px(tokens::ACCENT_BAR))
                                     .border_color(move || {
                                         if alarm.enabled {
                                             t.accent()
                                         } else {
-                                            t.border()
+                                            AdaptiveColor::TRANSPARENT
                                         }
                                     })
                                     .flex_col()
@@ -493,6 +503,8 @@ pub fn AlarmsApp(props: AlarmsAppProps, cx: Scope<AlarmsAppEvent>) -> impl IntoE
                                             .flex_col()
                                             .child(
                                                 typography::header(text(time_str))
+                                                    .text_size(px(54.0))
+                                                    .line_height(px(58.0))
                                                     .tabular_nums()
                                                     .text_color(move || {
                                                         if alarm.enabled {
@@ -574,17 +586,7 @@ pub fn AlarmsApp(props: AlarmsAppProps, cx: Scope<AlarmsAppEvent>) -> impl IntoE
                 .child(
                     view()
                         .w_full()
-                        .px(px(tokens::SPACE_4))
-                        .py(px(tokens::SPACE_6))
-                        .bg(move || t.surface())
-                        .border_2()
-                        .border_color(move || {
-                            if timer_running.get() {
-                                t.accent()
-                            } else {
-                                t.border()
-                            }
-                        })
+                        .py(px(tokens::SPACE_4))
                         .flex_col()
                         .items_center()
                         .gap(px(tokens::SPACE_3))
@@ -592,6 +594,8 @@ pub fn AlarmsApp(props: AlarmsAppProps, cx: Scope<AlarmsAppEvent>) -> impl IntoE
                             typography::panorama_title(text(move || {
                                 format_timer_mm_ss(timer_remaining.get())
                             }))
+                            .text_size(px(76.0))
+                            .line_height(px(80.0))
                             .tabular_nums()
                             .text_color(move || t.foreground()),
                         )
@@ -683,17 +687,7 @@ pub fn AlarmsApp(props: AlarmsAppProps, cx: Scope<AlarmsAppEvent>) -> impl IntoE
                 .child(
                     view()
                         .w_full()
-                        .px(px(tokens::SPACE_4))
-                        .py(px(tokens::SPACE_6))
-                        .bg(move || t.surface())
-                        .border_2()
-                        .border_color(move || {
-                            if sw_running.get() {
-                                t.accent()
-                            } else {
-                                t.border()
-                            }
-                        })
+                        .py(px(tokens::SPACE_4))
                         .flex_col()
                         .items_center()
                         .gap(px(tokens::SPACE_3))
@@ -701,6 +695,8 @@ pub fn AlarmsApp(props: AlarmsAppProps, cx: Scope<AlarmsAppEvent>) -> impl IntoE
                             typography::header(text(move || {
                                 format_stopwatch_ms(sw_elapsed_ms.get())
                             }))
+                            .text_size(px(76.0))
+                            .line_height(px(80.0))
                             .tabular_nums()
                             .text_color(move || t.foreground()),
                         )
@@ -751,10 +747,7 @@ pub fn AlarmsApp(props: AlarmsAppProps, cx: Scope<AlarmsAppEvent>) -> impl IntoE
                         .children(laps.into_iter().map(move |(idx, split, total)| {
                             view()
                                 .w_full()
-                                .p(px(tokens::SPACE_3))
-                                .bg(move || t.surface())
-                                .border_1()
-                                .border_color(move || t.border())
+                                .py(px(tokens::SPACE_2))
                                 .flex_row()
                                 .items_center()
                                 .justify_between()
@@ -792,8 +785,7 @@ pub fn AlarmsApp(props: AlarmsAppProps, cx: Scope<AlarmsAppEvent>) -> impl IntoE
                     .child(
                         view()
                             .w_full()
-                            .p(px(tokens::SPACE_3))
-                            .bg(move || t.surface())
+                            .pl(px(tokens::SPACE_3))
                             .border_l(px(tokens::ACCENT_BAR))
                             .border_color(move || t.accent())
                             .flex_row()
@@ -803,7 +795,7 @@ pub fn AlarmsApp(props: AlarmsAppProps, cx: Scope<AlarmsAppEvent>) -> impl IntoE
                                 view()
                                     .flex_col()
                                     .child(
-                                        typography::kicker(text("LOCAL TIME"))
+                                        typography::caption(text("local time"))
                                             .text_color(move || t.accent()),
                                     )
                                     .child(
@@ -859,10 +851,7 @@ pub fn AlarmsApp(props: AlarmsAppProps, cx: Scope<AlarmsAppEvent>) -> impl IntoE
                                             format_city_time(city.utc_offset_mins, h24);
                                         view()
                                             .w_full()
-                                            .p(px(tokens::SPACE_3))
-                                            .bg(move || t.surface())
-                                            .border(px(tokens::BORDER))
-                                            .border_color(move || t.border())
+                                            .py(px(tokens::SPACE_2))
                                             .flex_row()
                                             .items_center()
                                             .justify_between()

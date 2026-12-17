@@ -301,20 +301,15 @@ pub fn MusicVideoApp(props: MusicVideoAppProps, cx: Scope<MusicVideoAppEvent>) -
                                 .label(format!("Play {}", track.title))
                                 .cursor_pointer()
                                 .w_full()
-                                .p(px(tokens::SPACE_3))
-                                .bg(move || {
-                                    if is_cur {
-                                        t.accent().opacity(0.18)
-                                    } else {
-                                        t.surface()
-                                    }
-                                })
-                                .border(px(tokens::BORDER))
-                                .border_color(move || if is_cur { t.accent() } else { t.border() })
+                                .py(px(tokens::SPACE_2))
+                                .pl(px(tokens::SPACE_3))
+                                .border_l(px(tokens::ACCENT_BAR))
+                                .border_color(move || if is_cur { t.accent() } else { AdaptiveColor::TRANSPARENT })
                                 .flex_row()
                                 .items_center()
                                 .justify_between()
                                 .gap(px(tokens::SPACE_2))
+                                .hover(|s| s.bg(move || t.foreground().opacity(0.05)))
                                 .active(|s| press_tilt(s, || false))
                                 .on_press(move || {
                                     play_sound(WpSound::Tap);
@@ -419,10 +414,7 @@ pub fn MusicVideoApp(props: MusicVideoAppProps, cx: Scope<MusicVideoAppEvent>) -
             .child(
                 view()
                     .w_full()
-                    .p(px(tokens::SPACE_3))
-                    .bg(move || t.surface())
-                    .border_1()
-                    .border_color(move || t.border())
+                    .py(px(tokens::SPACE_2))
                     .flex_row()
                     .items_center()
                     .justify_between()
@@ -460,34 +452,28 @@ pub fn MusicVideoApp(props: MusicVideoAppProps, cx: Scope<MusicVideoAppEvent>) -
                 .map(move |(name, desc)| {
                     let pl_name = SharedString::from(name);
                     let pl_click = pl_name.clone();
-                    let pl_bg = pl_name.clone();
-                    let pl_bd = pl_name;
                     let pl_select = pl_select.clone();
+                    let pl_cur = pl_name;
                     transition_colors(
                         view()
                             .role(AccessibilityRole::Button)
                             .label(name)
                             .cursor_pointer()
                             .w_full()
-                            .p(px(tokens::SPACE_3))
-                            .bg(move || {
-                                if active_playlist.get() == pl_bg {
-                                    t.accent().opacity(0.18)
-                                } else {
-                                    t.surface()
-                                }
-                            })
-                            .border(px(tokens::BORDER))
+                            .py(px(tokens::SPACE_2))
+                            .pl(px(tokens::SPACE_3))
+                            .border_l(px(tokens::ACCENT_BAR))
                             .border_color(move || {
-                                if active_playlist.get() == pl_bd {
+                                if active_playlist.get() == pl_cur {
                                     t.accent()
                                 } else {
-                                    t.border()
+                                    AdaptiveColor::TRANSPARENT
                                 }
                             })
                             .flex_row()
                             .items_center()
                             .gap(px(tokens::SPACE_3))
+                            .hover(|s| s.bg(move || t.foreground().opacity(0.05)))
                             .active(|s| press_tilt(s, || false))
                             .on_press(move || {
                                 play_sound(WpSound::Tap);
@@ -561,14 +547,11 @@ pub fn MusicVideoApp(props: MusicVideoAppProps, cx: Scope<MusicVideoAppEvent>) -
                         .label(format!("Play video {}", vid.title))
                         .cursor_pointer()
                         .w_full()
-                        .p(px(tokens::SPACE_3))
-                        .bg(move || t.surface())
-                        .border(px(tokens::BORDER))
-                        .border_color(move || t.border())
+                        .py(px(tokens::SPACE_2))
                         .flex_row()
                         .items_center()
                         .gap(px(tokens::SPACE_3))
-                        .hover(|s| s.border_color(move || t.accent()))
+                        .hover(|s| s.bg(move || t.foreground().opacity(0.05)))
                         .active(|s| press_tilt(s, || false))
                         .on_press(move || {
                             play_sound(WpSound::Tap);
@@ -827,7 +810,7 @@ pub fn FmRadioApp(props: FmRadioAppProps, cx: Scope<FmRadioAppEvent>) -> impl In
                                     .flex_col()
                                     .child(
                                         typography::kicker(text("FM RADIO"))
-                                            .text_color(move || t.accent()),
+                                            .text_color(move || t.foreground()),
                                     )
                                     .child(
                                         typography::header(text("radio"))
@@ -885,16 +868,7 @@ pub fn FmRadioApp(props: FmRadioAppProps, cx: Scope<FmRadioAppEvent>) -> impl In
                     .child(
                         view()
                             .w_full()
-                            .p(px(tokens::SPACE_4))
-                            .bg(move || t.surface())
-                            .border_2()
-                            .border_color(move || {
-                                if powered.get() {
-                                    t.accent()
-                                } else {
-                                    t.border()
-                                }
-                            })
+                            .py(px(tokens::SPACE_2))
                             .flex_col()
                             .gap(px(tokens::SPACE_2))
                             .child(
@@ -911,6 +885,8 @@ pub fn FmRadioApp(props: FmRadioAppProps, cx: Scope<FmRadioAppEvent>) -> impl In
                                                 typography::panorama_title(text(move || {
                                                     format!("{:.1}", frequency.get())
                                                 }))
+                                                .text_size(px(88.0))
+                                                .line_height(px(92.0))
                                                 .tabular_nums()
                                                 .text_color(move || {
                                                     if powered.get() {
@@ -966,8 +942,6 @@ pub fn FmRadioApp(props: FmRadioAppProps, cx: Scope<FmRadioAppEvent>) -> impl In
                             .child(
                                 view()
                                     .w_full()
-                                    .border_1()
-                                    .border_color(move || t.border())
                                     .on_layout(move |b: &Bounds<Points>| {
                                         dial_width.set(b.size.width.0.max(120.0));
                                     })
@@ -1025,10 +999,7 @@ pub fn FmRadioApp(props: FmRadioAppProps, cx: Scope<FmRadioAppEvent>) -> impl In
                     .child(
                         view()
                             .w_full()
-                            .p(px(tokens::SPACE_3))
-                            .bg(move || t.surface())
-                            .border_1()
-                            .border_color(move || t.border())
+                            .py(px(tokens::SPACE_2))
                             .flex_col()
                             .gap(px(tokens::SPACE_2))
                             .child(
@@ -1111,21 +1082,20 @@ pub fn FmRadioApp(props: FmRadioAppProps, cx: Scope<FmRadioAppEvent>) -> impl In
                                                     ))
                                                     .cursor_pointer()
                                                     .w_full()
-                                                    .p(px(tokens::SPACE_3))
-                                                    .bg(move || {
-                                                        if is_cur {
-                                                            t.accent().opacity(0.18)
-                                                        } else {
-                                                            t.surface()
-                                                        }
-                                                    })
-                                                    .border(px(tokens::BORDER))
+                                                    .py(px(tokens::SPACE_2))
+                                                    .pl(px(tokens::SPACE_3))
+                                                    .border_l(px(tokens::ACCENT_BAR))
                                                     .border_color(move || {
-                                                        if is_cur { t.accent() } else { t.border() }
+                                                        if is_cur {
+                                                            t.accent()
+                                                        } else {
+                                                            AdaptiveColor::TRANSPARENT
+                                                        }
                                                     })
                                                     .flex_row()
                                                     .items_center()
                                                     .justify_between()
+                                                    .hover(|s| s.bg(move || t.foreground().opacity(0.05)))
                                                     .on_press(move || {
                                                         play_sound(WpSound::Tap);
                                                         powered.set(true);

@@ -127,6 +127,7 @@ pub struct KernelState {
     pub incoming_call: Option<IncomingCallInfo>,
     /// Currently active full-screen phone call metadata, if any.
     pub active_call: Option<ActiveCallInfo>,
+    back_handlers: Vec<(u64, Rc<dyn Fn() -> bool>)>,
     version: u64,
     pending_notify: bool,
     next_id: u64,
@@ -218,6 +219,7 @@ impl AppKernel {
             oobe_open,
             incoming_call: None,
             active_call: None,
+            back_handlers: Vec::new(),
             version: 0,
             pending_notify: false,
             next_id: 1,
@@ -445,7 +447,52 @@ impl AppKernel {
         self.lifecycle().go_home();
     }
 
-    /// Pops overlays/pickers or the foreground app along the WP8.1 backstack.
+    /// Registers an in-app back handler and returns its registration id.
+    ///
+    /// Handlers are dispatched in LIFO order by [`AppKernel::dispatch_back_handlers`]
+    /// and [`AppKernel::go_back`] before closing the foreground app.
+    pub fn push_back_handler(&self, handler: impl Fn() -> bool + 'static) -> u64 {
+        let mut state = self.inner.borrow_mut();
+        let id = state.next_id;
+        state.next_id += 1;
+        state.back_handlers.push((id, Rc::new(handler)));
+        id
+    }
+
+    /// Unregisters a previously registered back handler id.
+    pub fn remove_back_handler(&self, id: u64) {
+        self.inner.borrow_mut().back_handlers.retain(|(i, _)| *i != id);
+    }
+
+    /// Registers an in-app back handler within the current reactive component scope
+    /// and removes it automatically when that component unmounts.
+    pub fn use_back_handler(&self, handler: impl Fn() -> bool + 'static) {
+        let id = self.push_back_handler(handler);
+        let kernel = self.clone();
+        cleanup(move || kernel.remove_back_handler(id));
+    }
+
+    /// Dispatches registered in-app back handlers in LIFO order.
+    ///
+    /// Returns `true` if a handler consumed the back press.
+    pub fn dispatch_back_handlers(&self) -> bool {
+        let handlers: Vec<Rc<dyn Fn() -> bool>> = self
+            .inner
+            .borrow()
+            .back_handlers
+            .iter()
+            .rev()
+            .map(|(_, cb)| cb.clone())
+            .collect();
+        for cb in handlers {
+            if cb() {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Pops overlays/pickers, in-app back handlers, or the foreground app along the WP8.1 backstack.
     pub fn go_back(&self) -> bool {
         if self.active_picker().is_some() {
             self.set_active_picker(None);
@@ -461,6 +508,9 @@ impl AppKernel {
         }
         if self.volume_open() {
             self.set_volume_open(false);
+            return true;
+        }
+        if self.lifecycle().foreground_id().is_some() && self.dispatch_back_handlers() {
             return true;
         }
         self.lifecycle().go_back()

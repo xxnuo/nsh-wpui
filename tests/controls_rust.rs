@@ -602,7 +602,7 @@ fn whole_system_shell_interactions() {
     // ActionCenter open + Clear all + dismiss via Close Action Center handle
     app.press("role:button[OpenAC]").unwrap();
     app.wait_for("text:Design Spec").unwrap();
-    app.press("text:CLEAR ALL").unwrap();
+    app.press("text:clear all").unwrap();
     app.wait_for_gone("text:Design Spec", Duration::from_millis(500)).unwrap();
     app.press("label:Close Action Center").unwrap();
     app.wait_for("text:ac=false").unwrap();
@@ -2057,6 +2057,7 @@ fn DeepLockAndStartScreenHarness() -> impl IntoElement {
                 .child(
                     view().flex_1().child(
                         wp::start_screen()
+                            .show_header(true)
                             .more_tiles(move || more_tiles.get())
                             .wallpaper_preset(Some(WpWallpaperPreset::LumiaPrism))
                             .transparent_tiles(true)

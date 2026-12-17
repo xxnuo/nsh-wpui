@@ -127,7 +127,7 @@ describe("nsh-wpui gallery catalog", () => {
     await app.press("role:button[actions]");
     await app.waitFor("text:Windows Phone Design Review");
     await app.press("text:bluetooth >> nth=1");
-    await app.press("text:CLEAR ALL");
+    await app.press("text:clear all");
     await app.waitFor("text:no new notifications");
     await app.press("label:Close Action Center");
     await app.waitFor("text:no new notifications", { state: "gone" });
@@ -142,11 +142,11 @@ describe("nsh-wpui gallery catalog", () => {
 
     // SystemNavBar Search (Cortana) & Start keys
     await app.press("label:Search");
-    await app.waitFor("text:CORTANA");
+    await app.waitFor("text:cortana");
     await app.press("label:Close Cortana");
-    await app.waitFor("text:CORTANA", { state: "gone" });
+    await app.waitFor("text:cortana", { state: "gone" });
     await app.press("label:Start");
-    await app.waitFor("text:START");
+    await app.waitFor("label:All apps");
     await app.press("text:WPUI Controls");
     await app.waitFor("text:Buttons & IconButton");
 
@@ -340,7 +340,7 @@ describe("nsh-wpui gallery catalog", () => {
     await app.press("text:start >> nth=0");
     await app.waitFor("role:button[return to wp8.1 start]");
     await app.press("role:button[return to wp8.1 start]");
-    await app.waitFor("text:START");
+    await app.waitFor("label:All apps");
     await app.press("label:Open Controls Catalog");
     await app.waitFor("text:StartScreen & AppList");
   });

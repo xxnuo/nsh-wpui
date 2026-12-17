@@ -168,6 +168,21 @@ pub fn PhotosApp(props: PhotosAppProps, cx: Scope<PhotosAppEvent>) -> impl IntoE
     )]));
     let share_open = signal(false);
 
+    kernel.use_back_handler(move || {
+        if share_open.get_untracked() {
+            share_open.set(false);
+            true
+        } else if selected_photo.get_untracked().is_some() {
+            selected_photo.set(None);
+            true
+        } else if selected_album.get_untracked().is_some() {
+            selected_album.set(None);
+            true
+        } else {
+            false
+        }
+    });
+
     let k_all = kernel.clone();
     let all_photos = computed(move || {
         let _ = ver.get();
@@ -189,19 +204,16 @@ pub fn PhotosApp(props: PhotosAppProps, cx: Scope<PhotosAppEvent>) -> impl IntoE
             let c = Theme::dark(photo.accent).on_accent;
             AdaptiveColor::new(c, c)
         };
-        let w = if compact { 136.0 } else { 140.0 };
-        let h = if compact { 104.0 } else { 120.0 };
+        let h = if compact { 82.0 } else { 88.0 };
         transition_colors(
             view()
                 .role(AccessibilityRole::Button)
                 .label(photo.scene.clone())
                 .cursor_pointer()
                 .relative()
-                .w(px(w))
+                .w_full()
                 .h(px(h))
                 .bg(accent_bg)
-                .border(px(tokens::BORDER))
-                .border_color(move || t.border())
                 .overflow_hidden()
                 .flex_col()
                 .justify_between()
@@ -275,9 +287,9 @@ pub fn PhotosApp(props: PhotosAppProps, cx: Scope<PhotosAppEvent>) -> impl IntoE
                 }
                 view()
                     .w_full()
-                    .flex_row()
-                    .flex_wrap()
-                    .gap(px(tokens::SPACE_2))
+                    .grid()
+                    .grid_cols(4)
+                    .gap(px(tokens::SPACE_1))
                     .children(
                         list.into_iter()
                             .map(|p| render_photo_tile(p, false).into_element())
@@ -348,14 +360,11 @@ pub fn PhotosApp(props: PhotosAppProps, cx: Scope<PhotosAppEvent>) -> impl IntoE
                         .label(alb.clone())
                         .cursor_pointer()
                         .w_full()
-                        .p(px(tokens::SPACE_3))
-                        .bg(move || t.surface())
-                        .border(px(tokens::BORDER))
-                        .border_color(move || t.border())
+                        .py(px(tokens::SPACE_2))
                         .flex_row()
                         .items_center()
                         .justify_between()
-                        .hover(|s| s.border_color(move || t.accent()))
+                        .hover(|s| s.bg(move || t.foreground().opacity(0.05)))
                         .on_press(move || {
                             play_sound(WpSound::Tap);
                             selected_album.set(Some(alb_click.clone()));
@@ -368,7 +377,7 @@ pub fn PhotosApp(props: PhotosAppProps, cx: Scope<PhotosAppEvent>) -> impl IntoE
                         .gap(px(tokens::SPACE_3))
                         .child(
                             view()
-                                .size(px(44.0))
+                                .size(px(46.0))
                                 .bg(move || t.accent())
                                 .items_center()
                                 .justify_center()
@@ -383,6 +392,7 @@ pub fn PhotosApp(props: PhotosAppProps, cx: Scope<PhotosAppEvent>) -> impl IntoE
                                 .flex_col()
                                 .child(
                                     typography::subtitle(text(alb))
+                                        .text_size(px(19.0))
                                         .text_color(move || t.foreground()),
                                 )
                                 .child(
@@ -391,11 +401,6 @@ pub fn PhotosApp(props: PhotosAppProps, cx: Scope<PhotosAppEvent>) -> impl IntoE
                                         .text_color(move || t.subtle()),
                                 ),
                         ),
-                )
-                .child(
-                    icon(IconName::ChevronRight)
-                        .size(px(16.0))
-                        .text_color(move || t.subtle()),
                 )
                 .into_element()
             }))
@@ -489,7 +494,7 @@ pub fn PhotosApp(props: PhotosAppProps, cx: Scope<PhotosAppEvent>) -> impl IntoE
                                     .flex_col()
                                     .child(
                                         typography::kicker(text(photo.album.clone()))
-                                            .text_color(move || t.accent()),
+                                            .text_color(move || t.foreground()),
                                     )
                                     .child(
                                         typography::title(text(photo.scene.clone()))
@@ -529,8 +534,6 @@ pub fn PhotosApp(props: PhotosAppProps, cx: Scope<PhotosAppEvent>) -> impl IntoE
                             .flex_1()
                             .min_h(px(160.0))
                             .bg(accent_bg)
-                            .border_2()
-                            .border_color(move || t.border())
                             .p(px(tokens::SPACE_4))
                             .flex_col()
                             .justify_between()
@@ -770,7 +773,7 @@ pub fn CameraApp(props: CameraAppProps, cx: Scope<CameraAppEvent>) -> impl IntoE
                                         .flex_col()
                                         .child(
                                             typography::kicker(text("LUMIA CAMERA"))
-                                                .text_color(move || t.accent()),
+                                                .text_color(move || t.foreground()),
                                         )
                                         .child(
                                             typography::title(text("pureview pro"))
@@ -867,8 +870,7 @@ pub fn CameraApp(props: CameraAppProps, cx: Scope<CameraAppEvent>) -> impl IntoE
                             last_saved.get().map(|path| {
                                 view()
                                     .w_full()
-                                    .p(px(tokens::SPACE_3))
-                                    .bg(move || t.surface())
+                                    .pl(px(tokens::SPACE_3))
                                     .border_l(px(tokens::ACCENT_BAR))
                                     .border_color(move || t.accent())
                                     .flex_row()
