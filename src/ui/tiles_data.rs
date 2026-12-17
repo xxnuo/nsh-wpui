@@ -617,6 +617,198 @@ pub fn TileGrid(props: TileGridProps, _cx: Scope<NoEvent>) -> impl IntoElement {
 }
 
 // ============================================================================
+// BannerTile (Full-Width Metro Callout / Hub Launcher Banner)
+// ============================================================================
+
+/// Visual framing variant for [`BannerTile`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PropEnum)]
+#[non_exhaustive]
+pub enum BannerTileVariant {
+    /// Full `PhoneAccentBrush` fill with high-contrast `on_accent` title, subtitle, and trailing icon.
+    #[default]
+    Accent,
+    /// Elevated `surface` fill with a `1px` border and a `4pt` leading `PhoneAccentBrush` bar.
+    AccentBar,
+    /// Transparent Metro surface with a `2px` `control_border` outline.
+    Outline,
+}
+
+/// Props of [`BannerTile`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct BannerTileProps {
+    /// Primary `20pt` Metro banner title.
+    pub title: Prop<SharedString>,
+    /// Optional secondary `12pt` caption line below `title`.
+    pub subtitle: Prop<Option<SharedString>>,
+    /// Optional trailing Windows Phone icon.
+    pub icon: Prop<Option<IconName>>,
+    /// Visual framing variant (`"accent"`, `"accentBar"`, `"outline"`).
+    #[prop(default)]
+    pub variant: Prop<BannerTileVariant>,
+    /// Optional Windows Phone accent override for this banner.
+    pub accent: Prop<Option<WpAccent>>,
+    /// Disables presses and dims content when `true`.
+    #[prop(default)]
+    pub disabled: Prop<bool>,
+    /// Accessible label overriding `title`.
+    pub accessibility_label: Prop<Option<SharedString>>,
+}
+
+/// Events emitted by [`BannerTile`].
+#[derive(Debug, Clone, PartialEq, Event)]
+pub enum BannerTileEvent {
+    /// Banner tile was activated.
+    Press,
+}
+
+/// Full-width Windows Phone Metro callout / hub launcher banner tile supporting
+/// `Accent`, `AccentBar`, and `Outline` framing with [`press_tilt`] feedback.
+#[component]
+pub fn BannerTile(props: BannerTileProps, cx: Scope<BannerTileEvent>) -> impl IntoElement {
+    let t = scoped_theme();
+    let is_disabled = move || props.disabled.get();
+
+    let accent_color = move || match props.accent.get() {
+        Some(a) => {
+            let h = Theme::dark(a).accent;
+            AdaptiveColor::new(h, h)
+        }
+        None => t.accent(),
+    };
+    let on_accent_color = move || match props.accent.get() {
+        Some(a) => {
+            let h = Theme::dark(a).on_accent;
+            AdaptiveColor::new(h, h)
+        }
+        None => t.on_accent(),
+    };
+
+    let variant = props.variant;
+
+    transition_colors(
+        view()
+            .role(AccessibilityRole::Button)
+            .label(move || {
+                props
+                    .accessibility_label
+                    .get()
+                    .unwrap_or_else(|| props.title.get())
+            })
+            .focusable(move || !is_disabled())
+            .disabled(is_disabled)
+            .cursor_pointer()
+            .w_full()
+            .flex_row()
+            .items_stretch()
+            .bg(move || match variant.get() {
+                BannerTileVariant::Accent => accent_color(),
+                BannerTileVariant::AccentBar => t.surface(),
+                BannerTileVariant::Outline => AdaptiveColor::TRANSPARENT,
+            })
+            .style_when(
+                move || matches!(variant.get(), BannerTileVariant::AccentBar),
+                move |s| s.border_1().border_color(move || t.border()),
+            )
+            .style_when(
+                move || matches!(variant.get(), BannerTileVariant::Outline),
+                move |s| s.border_2().border_color(move || t.control_border()),
+            )
+            .hover(move |s| {
+                s.style_when(
+                    move || matches!(variant.get(), BannerTileVariant::Outline),
+                    move |h| h.border_color(accent_color),
+                )
+            })
+            .active(move |s| press_tilt(s, is_disabled))
+            .focus_visible(move |s| {
+                s.outline(px(tokens::BORDER))
+                    .outline_color(accent_color)
+            })
+            .on_press(move || {
+                if !is_disabled() {
+                    cx.emit(BannerTileEvent::Press);
+                }
+            }),
+    )
+    .child(when(
+        move || matches!(variant.get(), BannerTileVariant::AccentBar),
+        move || view().w(px(4.0)).flex_shrink_0().bg(accent_color),
+    ))
+    .child(
+        view()
+            .flex_1()
+            .min_w(px(0.0))
+            .p(px(tokens::SPACE_4))
+            .flex_row()
+            .items_center()
+            .justify_between()
+            .gap(px(tokens::SPACE_3))
+            .child(
+                view()
+                    .flex_1()
+                    .min_w(px(0.0))
+                    .flex_col()
+                    .gap(px(2.0))
+                    .child(
+                        typography::subtitle(text(move || props.title.get()))
+                            .font_weight(FontWeight::NORMAL)
+                            .style_when(
+                                move || matches!(variant.get(), BannerTileVariant::Accent),
+                                |s| s.font_weight(FontWeight::SEMIBOLD),
+                            )
+                            .text_color(move || {
+                                if is_disabled() {
+                                    t.disabled()
+                                } else {
+                                    match variant.get() {
+                                        BannerTileVariant::Accent => on_accent_color(),
+                                        _ => t.foreground(),
+                                    }
+                                }
+                            }),
+                    )
+                    .child(dynamic(move || {
+                        props.subtitle.get().map(|sub| {
+                            typography::caption(text(sub))
+                                .text_color(move || {
+                                    if is_disabled() {
+                                        t.disabled()
+                                    } else {
+                                        match variant.get() {
+                                            BannerTileVariant::Accent => on_accent_color(),
+                                            _ => t.subtle(),
+                                        }
+                                    }
+                                })
+                                .into_element()
+                        })
+                    })),
+            )
+            .child(dynamic(move || {
+                props.icon.get().map(|ic| {
+                    let sz = match variant.get() {
+                        BannerTileVariant::Accent => 26.0,
+                        _ => 24.0,
+                    };
+                    icon(ic)
+                        .size(px(sz))
+                        .text_color(move || {
+                            if is_disabled() {
+                                t.disabled()
+                            } else {
+                                match variant.get() {
+                                    BannerTileVariant::Accent => on_accent_color(),
+                                    _ => accent_color(),
+                                }
+                            }
+                        })
+                        .into_element()
+                })
+            })),
+    )
+}
+
+// ============================================================================
 // JumpList & JumpListGroup (WP LongListSelector)
 // ============================================================================
 
@@ -964,6 +1156,32 @@ pub fn JumpListGroup(props: JumpListGroupProps, _cx: Scope<NoEvent>) -> impl Int
                 })),
         )
         .child(view().flex_col().gap(px(tokens::SPACE_1)).child(props.children))
+}
+
+/// Rust alias for [`JumpList`] (Windows Phone `LongListSelector`).
+pub type LongListSelector = JumpList;
+/// Rust alias for [`JumpListProps`].
+pub type LongListSelectorProps = JumpListProps;
+/// Rust alias for [`JumpListEvent`].
+pub type LongListSelectorEvent = JumpListEvent;
+/// Rust alias for [`JumpListElement`].
+pub type LongListSelectorElement = JumpListElement;
+
+/// Creates a [`LongListSelector`] element (alias for [`jump_list`]).
+pub fn long_list_selector() -> LongListSelectorElement {
+    jump_list()
+}
+
+/// Rust alias for [`JumpListGroup`].
+pub type LongListSelectorGroup = JumpListGroup;
+/// Rust alias for [`JumpListGroupProps`].
+pub type LongListSelectorGroupProps = JumpListGroupProps;
+/// Rust alias for [`JumpListGroupElement`].
+pub type LongListSelectorGroupElement = JumpListGroupElement;
+
+/// Creates a [`LongListSelectorGroup`] element (alias for [`jump_list_group`]).
+pub fn long_list_selector_group() -> LongListSelectorGroupElement {
+    jump_list_group()
 }
 
 // ============================================================================
@@ -5085,6 +5303,7 @@ pub(crate) fn register(registry: &mut Registry) {
     registry
         .register::<Tile>()
         .register::<TileGrid>()
+        .register::<BannerTile>()
         .register::<JumpList>()
         .register::<JumpListGroup>()
         .register::<ListItem>()

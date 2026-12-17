@@ -465,14 +465,29 @@ pub struct PageHeaderProps {
     /// Applies `24pt` horizontal page margins (default `true`).
     #[prop(default = true)]
     pub padded: Prop<bool>,
+    /// Optional inline back action label rendered on the trailing edge of the top kicker row (e.g. `"← gallery"`).
+    pub back_label: Prop<Option<SharedString>>,
+    /// Accessible label for the inline back button (defaults to `back_label` or `"Back"`).
+    pub back_accessibility_label: Prop<Option<SharedString>>,
+    /// Uses compact `34pt` Light subheader typography instead of `46pt` hero page title (default `false`).
+    #[prop(default)]
+    pub compact: Prop<bool>,
     /// Optional trailing or subtitle content in the header panel.
     pub children: Prop<Children>,
 }
 
+/// Events emitted by [`PageHeader`].
+#[derive(Debug, Clone, PartialEq, Event)]
+pub enum PageHeaderEvent {
+    /// User activated the inline `back_label` button in the header kicker row.
+    Back,
+}
+
 /// Windows Phone `TitlePanel`: uppercase `APPLICATION TITLE` kicker paired with a
-/// `46pt` Light `page title` and `24pt` horizontal page margins.
+/// `46pt` Light `page title`, optional compact `34pt` subheader mode, optional
+/// inline back action, and `24pt` horizontal page margins.
 #[component]
-pub fn PageHeader(props: PageHeaderProps, _cx: Scope<NoEvent>) -> impl IntoElement {
+pub fn PageHeader(props: PageHeaderProps, cx: Scope<PageHeaderEvent>) -> impl IntoElement {
     let t = scoped_theme();
     view()
         .w_full()
@@ -485,11 +500,47 @@ pub fn PageHeader(props: PageHeaderProps, _cx: Scope<NoEvent>) -> impl IntoEleme
         .flex_col()
         .gap(px(tokens::SPACE_1))
         .child(dynamic(move || {
-            props.app_title.get().map(|kicker_text| {
-                typography::kicker(text(kicker_text))
-                    .text_color(move || t.foreground())
-                    .into_element()
-            })
+            let app_title = props.app_title.get();
+            let back_label = props.back_label.get();
+            if app_title.is_none() && back_label.is_none() {
+                return None;
+            }
+            Some(
+                view()
+                    .w_full()
+                    .flex_row()
+                    .items_center()
+                    .justify_between()
+                    .gap(px(tokens::SPACE_2))
+                    .child(match app_title {
+                        Some(kicker_text) => typography::kicker(text(kicker_text))
+                            .text_color(move || t.foreground())
+                            .into_element(),
+                        None => view().into_element(),
+                    })
+                    .child(back_label.map(|back_txt| {
+                        let a11y = props
+                            .back_accessibility_label
+                            .get()
+                            .unwrap_or_else(|| back_txt.clone());
+                        view()
+                            .role(AccessibilityRole::Button)
+                            .label(a11y)
+                            .focusable(true)
+                            .cursor_pointer()
+                            .px(px(tokens::SPACE_2))
+                            .py(px(2.0))
+                            .active(|s| press_tilt(s, || false))
+                            .on_press(move || cx.emit(PageHeaderEvent::Back))
+                            .child(
+                                typography::caption(text(back_txt))
+                                    .font_weight(FontWeight::BOLD)
+                                    .text_color(move || t.accent()),
+                            )
+                            .into_element()
+                    }))
+                    .into_element(),
+            )
         }))
         .child(
             view()
@@ -497,19 +548,27 @@ pub fn PageHeader(props: PageHeaderProps, _cx: Scope<NoEvent>) -> impl IntoEleme
                 .items_end()
                 .justify_between()
                 .gap(px(tokens::SPACE_3))
-                .child(
-                    typography::header(text(move || {
-                        let raw = props.title.get();
-                        if props.preserve_case.get() {
-                            raw
-                        } else {
-                            raw.to_lowercase().into()
-                        }
-                    }))
-                    .text_color(move || t.foreground())
-                    .flex_1()
-                    .min_w(px(0.0)),
-                )
+                .child(dynamic(move || {
+                    let raw = props.title.get();
+                    let formatted: SharedString = if props.preserve_case.get() {
+                        raw
+                    } else {
+                        raw.to_lowercase().into()
+                    };
+                    if props.compact.get() {
+                        typography::subheader(text(formatted))
+                            .text_color(move || t.foreground())
+                            .flex_1()
+                            .min_w(px(0.0))
+                            .into_element()
+                    } else {
+                        typography::header(text(formatted))
+                            .text_color(move || t.foreground())
+                            .flex_1()
+                            .min_w(px(0.0))
+                            .into_element()
+                    }
+                }))
                 .child(props.children),
         )
 }

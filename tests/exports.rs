@@ -73,6 +73,7 @@ fn every_control_family_from_controls_md_is_exported_in_tsx() {
         "Markdown",
         // #13 Icon
         "Icon",
+        "IconCatalog",
         // #14 Badge & Chip
         "Badge",
         "FilterChip",
@@ -96,6 +97,7 @@ fn every_control_family_from_controls_md_is_exported_in_tsx() {
         "Panel",
         "Surface",
         "ImageCard",
+        "MetroSection",
         // #18 AspectRatio & Marquee
         "AspectRatio",
         "Marquee",
@@ -219,6 +221,7 @@ fn every_control_family_from_controls_md_is_exported_in_tsx() {
         // #35 LiveTile & TileGrid
         "Tile",
         "TileGrid",
+        "BannerTile",
         // #36 LongListSelector / JumpList
         "JumpList",
         "JumpListGroup",

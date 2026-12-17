@@ -15,7 +15,7 @@ use nsh_wpui::{
     PickerPhotoItem, SeriesData, SharePayload, ThemeMode, WpAccent, tokens,
 };
 
-use crate::cat_basic::{row, section};
+use crate::cat_basic::row;
 
 /// Live controls for the single root `StatusBar` and `ApplicationBar` (zero nested mini-bars).
 #[derive(Clone)]
@@ -70,194 +70,219 @@ pub fn cat_navigation_bars(bars: RootBarsState) -> AnyElement {
         .flex_col()
         .gap(px(tokens::SPACE_6))
         .pb(px(tokens::SPACE_6))
-        .child(section(
-            "live root StatusBar",
-            "Controls the real StatusBar docked at the top of the window — no fake miniature bars.",
-            view()
-                .w_full()
-                .flex_col()
-                .gap(px(tokens::SPACE_3))
-                .child(
-                    row()
-                        .child(wp::button("cycle network").small().on_press(move || {
-                            bars.network.update(|n| {
-                                *n = match *n {
-                                    NetworkType::Lte => NetworkType::HspaPlus,
-                                    NetworkType::HspaPlus => NetworkType::ThreeG,
-                                    NetworkType::ThreeG => NetworkType::Edge,
-                                    NetworkType::Edge => NetworkType::None,
-                                    NetworkType::None => NetworkType::Lte,
-                                    _ => NetworkType::Lte,
-                                };
-                            });
-                        }))
-                        .child(wp::button("signal +").small().on_press(move || {
-                            bars.signal_bars.update(|s| *s = (*s + 1) % 6);
-                        }))
-                        .child(wp::button("battery -10%").small().on_press(move || {
-                            bars.battery.update(|b| {
-                                *b = if *b <= 15 { 100 } else { *b - 10 };
-                            });
-                        })),
+        .child(
+            wp::metro_section()
+                .title("live root StatusBar")
+                .description(
+                    "Controls the real StatusBar docked at the top of the window — no fake miniature bars.",
                 )
-                .child(
-                    row()
-                        .child(
-                            wp::button(move || {
-                                if bars.airplane.get() {
-                                    SharedString::from("airplane: on")
-                                } else {
-                                    SharedString::from("airplane: off")
-                                }
-                            })
-                            .small()
-                            .on_press(move || bars.airplane.update(|v| *v = !*v)),
-                        )
-                        .child(
-                            wp::button(move || {
-                                if bars.roaming.get() {
-                                    SharedString::from("roaming: on")
-                                } else {
-                                    SharedString::from("roaming: off")
-                                }
-                            })
-                            .small()
-                            .on_press(move || bars.roaming.update(|v| *v = !*v)),
-                        )
-                        .child(
-                            wp::button(move || {
-                                if bars.vibrate.get() {
-                                    SharedString::from("vibrate: on")
-                                } else {
-                                    SharedString::from("vibrate: off")
-                                }
-                            })
-                            .small()
-                            .on_press(move || bars.vibrate.update(|v| *v = !*v)),
-                        )
-                        .child(
-                            wp::button(move || {
-                                if bars.alarm.get() {
-                                    SharedString::from("quiet hours: on")
-                                } else {
-                                    SharedString::from("quiet hours: off")
-                                }
-                            })
-                            .small()
-                            .on_press(move || bars.alarm.update(|v| *v = !*v)),
-                        )
-                        .child(
-                            wp::button(move || {
-                                if bars.charging.get() {
-                                    SharedString::from("charging: on")
-                                } else {
-                                    SharedString::from("charging: off")
-                                }
-                            })
-                            .small()
-                            .on_press(move || bars.charging.update(|v| *v = !*v)),
-                        ),
-                ),
-        ))
-        .child(section(
-            "live root ApplicationBar",
-            "Controls the real ApplicationBar anchored above the SystemNavBar.",
-            row()
-                .child(wp::button("default bar").small().on_press(move || {
-                    bars.appbar_mode.set(AppBarMode::Default);
-                }))
-                .child(wp::button("mini bar").small().on_press(move || {
-                    bars.appbar_mode.set(AppBarMode::Mini);
-                }))
-                .child(
-                    wp::button(move || {
-                        if bars.appbar_open.get() {
-                            SharedString::from("collapse drawer")
-                        } else {
-                            SharedString::from("expand drawer")
-                        }
-                    })
-                    .small()
-                    .primary()
-                    .on_press(move || bars.appbar_open.update(|v| *v = !*v)),
-                ),
-        ))
-        .child(section(
-            "theme & WP8.1 accent",
-            "Live global Dark/Light theme and official Windows Phone 8.1 accent palette.",
-            view()
-                .w_full()
-                .flex_col()
-                .gap(px(tokens::SPACE_3))
-                .child(
-                    row()
-                        .child(wp::button("dark (OLED)").small().on_press(move || {
-                            wp::set_mode(ThemeMode::Dark);
-                            cur_mode_label.set("Dark".into());
-                        }))
-                        .child(wp::button("light").small().on_press(move || {
-                            wp::set_mode(ThemeMode::Light);
-                            cur_mode_label.set("Light".into());
-                        }))
-                        .child(wp::caption(move || format!("Mode: {}", cur_mode_label.get()))),
-                )
-                .child(row().children(ACCENT_SWATCHES.iter().map(|(label, accent)| {
-                    let a = *accent;
-                    let lbl = *label;
-                    wp::button(lbl).small().on_press(move || {
-                        wp::set_accent(a);
-                        wp::toast(format!("Accent: {lbl}"));
-                    })
-                }))),
-        ))
-        .child(section(
-            "ThemeScope (local override)",
-            "Scoped subtree using Light + Emerald without altering the global Dark shell.",
-            wp::theme_scope()
-                .mode(Some(ThemeMode::Light))
-                .accent(Some(WpAccent::Emerald))
                 .child(
                     view()
                         .w_full()
-                        .p(px(tokens::SPACE_4))
-                        .gap(px(tokens::SPACE_2))
-                        .bg(move || tokens::background())
-                        .border_1()
-                        .border_color(move || tokens::border())
-                        .child(wp::subtitle("scoped light + emerald"))
+                        .flex_col()
+                        .gap(px(tokens::SPACE_3))
                         .child(
                             row()
-                                .child(wp::button("scoped primary").primary())
-                                .child(wp::badge("emerald").variant(BadgeVariant::Accent)),
+                                .child(wp::button("cycle network").small().on_press(move || {
+                                    bars.network.update(|n| {
+                                        *n = match *n {
+                                            NetworkType::Lte => NetworkType::HspaPlus,
+                                            NetworkType::HspaPlus => NetworkType::ThreeG,
+                                            NetworkType::ThreeG => NetworkType::Edge,
+                                            NetworkType::Edge => NetworkType::None,
+                                            NetworkType::None => NetworkType::Lte,
+                                            _ => NetworkType::Lte,
+                                        };
+                                    });
+                                }))
+                                .child(wp::button("signal +").small().on_press(move || {
+                                    bars.signal_bars.update(|s| *s = (*s + 1) % 6);
+                                }))
+                                .child(wp::button("battery -10%").small().on_press(move || {
+                                    bars.battery.update(|b| {
+                                        *b = if *b <= 15 { 100 } else { *b - 10 };
+                                    });
+                                })),
+                        )
+                        .child(
+                            row()
+                                .child(
+                                    wp::button(move || {
+                                        if bars.airplane.get() {
+                                            SharedString::from("airplane: on")
+                                        } else {
+                                            SharedString::from("airplane: off")
+                                        }
+                                    })
+                                    .small()
+                                    .on_press(move || bars.airplane.update(|v| *v = !*v)),
+                                )
+                                .child(
+                                    wp::button(move || {
+                                        if bars.roaming.get() {
+                                            SharedString::from("roaming: on")
+                                        } else {
+                                            SharedString::from("roaming: off")
+                                        }
+                                    })
+                                    .small()
+                                    .on_press(move || bars.roaming.update(|v| *v = !*v)),
+                                )
+                                .child(
+                                    wp::button(move || {
+                                        if bars.vibrate.get() {
+                                            SharedString::from("vibrate: on")
+                                        } else {
+                                            SharedString::from("vibrate: off")
+                                        }
+                                    })
+                                    .small()
+                                    .on_press(move || bars.vibrate.update(|v| *v = !*v)),
+                                )
+                                .child(
+                                    wp::button(move || {
+                                        if bars.alarm.get() {
+                                            SharedString::from("quiet hours: on")
+                                        } else {
+                                            SharedString::from("quiet hours: off")
+                                        }
+                                    })
+                                    .small()
+                                    .on_press(move || bars.alarm.update(|v| *v = !*v)),
+                                )
+                                .child(
+                                    wp::button(move || {
+                                        if bars.charging.get() {
+                                            SharedString::from("charging: on")
+                                        } else {
+                                            SharedString::from("charging: off")
+                                        }
+                                    })
+                                    .small()
+                                    .on_press(move || bars.charging.update(|v| *v = !*v)),
+                                ),
                         ),
                 ),
-        ))
-        .child(section(
-            "Pivot",
-            "Standalone WP8.1 Pivot with light typography headers and swipeable content.",
-            wp::pivot()
-                .default_active("all")
+        )
+        .child(
+            wp::metro_section()
+                .title("live root ApplicationBar")
+                .description("Controls the real ApplicationBar anchored above the SystemNavBar.")
                 .child(
-                    wp::pivot_item()
-                        .value("all")
-                        .header("all")
-                        .child(wp::body(
-                            "All recent items across Mail, People, and OneDrive.",
-                        )),
-                )
-                .child(
-                    wp::pivot_item()
-                        .value("unread")
-                        .header("unread")
-                        .child(wp::body("4 unread conversations awaiting reply.")),
-                )
-                .child(
-                    wp::pivot_item()
-                        .value("flagged")
-                        .header("flagged")
-                        .child(wp::body("2 flagged specifications for Windows Phone 8.1.")),
+                    row()
+                        .child(wp::button("default bar").small().on_press(move || {
+                            bars.appbar_mode.set(AppBarMode::Default);
+                        }))
+                        .child(wp::button("mini bar").small().on_press(move || {
+                            bars.appbar_mode.set(AppBarMode::Mini);
+                        }))
+                        .child(
+                            wp::button(move || {
+                                if bars.appbar_open.get() {
+                                    SharedString::from("collapse drawer")
+                                } else {
+                                    SharedString::from("expand drawer")
+                                }
+                            })
+                            .small()
+                            .primary()
+                            .on_press(move || bars.appbar_open.update(|v| *v = !*v)),
+                        ),
                 ),
-        ))
+        )
+        .child(
+            wp::metro_section()
+                .title("theme & WP8.1 accent")
+                .description("Live global Dark/Light theme and official Windows Phone 8.1 accent palette.")
+                .child(
+                    view()
+                        .w_full()
+                        .flex_col()
+                        .gap(px(tokens::SPACE_3))
+                        .child(
+                            row()
+                                .child(wp::button("dark (OLED)").small().on_press(move || {
+                                    wp::set_mode(ThemeMode::Dark);
+                                    cur_mode_label.set("Dark".into());
+                                }))
+                                .child(wp::button("light").small().on_press(move || {
+                                    wp::set_mode(ThemeMode::Light);
+                                    cur_mode_label.set("Light".into());
+                                }))
+                                .child(wp::caption(move || {
+                                    format!("Mode: {}", cur_mode_label.get())
+                                })),
+                        )
+                        .child(row().children(ACCENT_SWATCHES.iter().map(|(label, accent)| {
+                            let a = *accent;
+                            let lbl = *label;
+                            wp::button(lbl).small().on_press(move || {
+                                wp::set_accent(a);
+                                wp::toast(format!("Accent: {lbl}"));
+                            })
+                        }))),
+                ),
+        )
+        .child(
+            wp::metro_section()
+                .title("ThemeScope (local override)")
+                .description(
+                    "Scoped subtree using Light + Emerald without altering the global Dark shell.",
+                )
+                .child(
+                    wp::theme_scope()
+                        .mode(Some(ThemeMode::Light))
+                        .accent(Some(WpAccent::Emerald))
+                        .child(
+                            view()
+                                .w_full()
+                                .p(px(tokens::SPACE_4))
+                                .gap(px(tokens::SPACE_2))
+                                .bg(move || tokens::background())
+                                .border_1()
+                                .border_color(move || tokens::border())
+                                .child(wp::subtitle("scoped light + emerald"))
+                                .child(
+                                    row()
+                                        .child(wp::button("scoped primary").primary())
+                                        .child(
+                                            wp::badge("emerald").variant(BadgeVariant::Accent),
+                                        ),
+                                ),
+                        ),
+                ),
+        )
+        .child(
+            wp::metro_section()
+                .title("Pivot")
+                .description(
+                    "Standalone WP8.1 Pivot with light typography headers and swipeable content.",
+                )
+                .child(
+                    wp::pivot()
+                        .default_active("all")
+                        .child(
+                            wp::pivot_item()
+                                .value("all")
+                                .header("all")
+                                .child(wp::body(
+                                    "All recent items across Mail, People, and OneDrive.",
+                                )),
+                        )
+                        .child(
+                            wp::pivot_item()
+                                .value("unread")
+                                .header("unread")
+                                .child(wp::body("4 unread conversations awaiting reply.")),
+                        )
+                        .child(
+                            wp::pivot_item()
+                                .value("flagged")
+                                .header("flagged")
+                                .child(wp::body("2 flagged specifications for Windows Phone 8.1.")),
+                        ),
+                ),
+        )
         .into_element()
 }
 
@@ -274,145 +299,163 @@ pub fn cat_dialogs_progress() -> AnyElement {
         .flex_col()
         .gap(px(tokens::SPACE_6))
         .pb(px(tokens::SPACE_6))
-        .child(section(
-            "MessageBox & Dialog",
-            "Full-width WP8.1 MessageBox confirmation band and modal ContentDialog.",
-            view()
-                .w_full()
-                .flex_col()
-                .gap(px(tokens::SPACE_3))
-                .child(
-                    row()
-                        .child(
-                            wp::button("open MessageBox")
-                                .primary()
-                                .on_press(move || msg_open.set(true)),
-                        )
-                        .child(wp::button("open Dialog").on_press(move || dialog_open.set(true)))
-                        .child(wp::button("show Toast").on_press(|| {
-                            wp::toast("Outlook Mail · 2 new messages");
-                        })),
+        .child(
+            wp::metro_section()
+                .title("MessageBox & Dialog")
+                .description(
+                    "Full-width WP8.1 MessageBox confirmation band and modal ContentDialog.",
                 )
-                .child(wp::caption(move || {
-                    format!("Dialog result: {}", msg_result.get())
-                }))
                 .child(
-                    wp::message_box()
-                        .open(move || Some(msg_open.get()))
-                        .on_open_change(move |v: &bool| msg_open.set(*v))
+                    view()
+                        .w_full()
+                        .flex_col()
+                        .gap(px(tokens::SPACE_3))
                         .child(
-                            wp::alert_dialog_content()
+                            row()
                                 .child(
-                                    wp::alert_dialog_header()
-                                        .child(wp::alert_dialog_title().text("delete draft?"))
-                                        .child(wp::alert_dialog_description().text(
-                                            "This action removes the unsaved message from your Lumia.",
-                                        )),
+                                    wp::button("open MessageBox")
+                                        .primary()
+                                        .on_press(move || msg_open.set(true)),
                                 )
                                 .child(
-                                    wp::alert_dialog_footer()
+                                    wp::button("open Dialog")
+                                        .on_press(move || dialog_open.set(true)),
+                                )
+                                .child(wp::button("show Toast").on_press(|| {
+                                    wp::toast("Outlook Mail · 2 new messages");
+                                })),
+                        )
+                        .child(wp::caption(move || {
+                            format!("Dialog result: {}", msg_result.get())
+                        }))
+                        .child(
+                            wp::message_box()
+                                .open(move || Some(msg_open.get()))
+                                .on_open_change(move |v: &bool| msg_open.set(*v))
+                                .child(
+                                    wp::alert_dialog_content()
                                         .child(
-                                            wp::alert_dialog_cancel()
-                                                .label("cancel")
-                                                .on_press(move || {
-                                                    msg_result.set("Cancelled".into());
-                                                }),
+                                            wp::alert_dialog_header()
+                                                .child(wp::alert_dialog_title().text("delete draft?"))
+                                                .child(wp::alert_dialog_description().text(
+                                                    "This action removes the unsaved message from your Lumia.",
+                                                )),
                                         )
                                         .child(
-                                            wp::alert_dialog_action()
-                                                .label("delete")
-                                                .variant(ButtonVariant::Danger)
-                                                .on_press(move || {
-                                                    msg_result.set("Confirmed delete".into());
-                                                    wp::toast("Draft deleted");
-                                                }),
+                                            wp::alert_dialog_footer()
+                                                .child(
+                                                    wp::alert_dialog_cancel()
+                                                        .label("cancel")
+                                                        .on_press(move || {
+                                                            msg_result.set("Cancelled".into());
+                                                        }),
+                                                )
+                                                .child(
+                                                    wp::alert_dialog_action()
+                                                        .label("delete")
+                                                        .variant(ButtonVariant::Danger)
+                                                        .on_press(move || {
+                                                            msg_result.set(
+                                                                "Confirmed delete".into(),
+                                                            );
+                                                            wp::toast("Draft deleted");
+                                                        }),
+                                                ),
+                                        ),
+                                ),
+                        )
+                        .child(
+                            wp::dialog()
+                                .open(move || Some(dialog_open.get()))
+                                .on_open_change(move |v: &bool| dialog_open.set(*v))
+                                .child(
+                                    wp::dialog_content()
+                                        .child(
+                                            wp::dialog_header()
+                                                .child(wp::dialog_title().text("sync account"))
+                                                .child(wp::dialog_description().text(
+                                                    "Connect your Microsoft account to sync Start tiles and settings.",
+                                                )),
+                                        )
+                                        .child(
+                                            wp::dialog_footer()
+                                                .child(wp::button("sync now").primary().on_press(
+                                                    move || {
+                                                        msg_result.set("Sync started".into());
+                                                        dialog_open.set(false);
+                                                    },
+                                                ))
+                                                .child(wp::button("later").on_press(move || {
+                                                    msg_result.set("Deferred".into());
+                                                    dialog_open.set(false);
+                                                })),
                                         ),
                                 ),
                         ),
+                ),
+        )
+        .child(
+            wp::metro_section()
+                .title("progress indicators")
+                .description(
+                    "Determinate Progress, WP8.1 flying-dot PerformanceProgressBar, and ProgressRing.",
                 )
                 .child(
-                    wp::dialog()
-                        .open(move || Some(dialog_open.get()))
-                        .on_open_change(move |v: &bool| dialog_open.set(*v))
+                    view()
+                        .w_full()
+                        .flex_col()
+                        .gap(px(tokens::SPACE_3))
+                        .child(wp::progress(64.0).value(move || progress_val.get()))
                         .child(
-                            wp::dialog_content()
-                                .child(
-                                    wp::dialog_header()
-                                        .child(wp::dialog_title().text("sync account"))
-                                        .child(wp::dialog_description().text(
-                                            "Connect your Microsoft account to sync Start tiles and settings.",
-                                        )),
-                                )
-                                .child(
-                                    wp::dialog_footer()
-                                        .child(wp::button("sync now").primary().on_press(
-                                            move || {
-                                                msg_result.set("Sync started".into());
-                                                dialog_open.set(false);
-                                            },
-                                        ))
-                                        .child(wp::button("later").on_press(move || {
-                                            msg_result.set("Deferred".into());
-                                            dialog_open.set(false);
-                                        })),
-                                ),
+                            row()
+                                .child(wp::button("-20%").small().on_press(move || {
+                                    progress_val.update(|v| *v = (*v - 20.0).max(0.0));
+                                }))
+                                .child(wp::button("+20%").small().on_press(move || {
+                                    progress_val.update(|v| *v = (*v + 20.0).min(100.0));
+                                }))
+                                .child(wp::caption(move || format!("{:.0}%", progress_val.get()))),
+                        )
+                        .child(wp::performance_progress_bar().active(true))
+                        .child(
+                            row()
+                                .child(wp::spinner().active(true))
+                                .child(wp::caption("Indeterminate ProgressRing")),
                         ),
                 ),
-        ))
-        .child(section(
-            "progress indicators",
-            "Determinate Progress, WP8.1 flying-dot PerformanceProgressBar, and ProgressRing.",
-            view()
-                .w_full()
-                .flex_col()
-                .gap(px(tokens::SPACE_3))
-                .child(wp::progress(64.0).value(move || progress_val.get()))
+        )
+        .child(
+            wp::metro_section()
+                .title("alerts & ErrorBar")
+                .description("Inline Metro alert banners and dismissible ErrorBar.")
                 .child(
-                    row()
-                        .child(wp::button("-20%").small().on_press(move || {
-                            progress_val.update(|v| *v = (*v - 20.0).max(0.0));
-                        }))
-                        .child(wp::button("+20%").small().on_press(move || {
-                            progress_val.update(|v| *v = (*v + 20.0).min(100.0));
-                        }))
-                        .child(wp::caption(move || format!("{:.0}%", progress_val.get()))),
-                )
-                .child(wp::performance_progress_bar().active(true))
-                .child(
-                    row()
-                        .child(wp::spinner().active(true))
-                        .child(wp::caption("Indeterminate ProgressRing")),
-                ),
-        ))
-        .child(section(
-            "alerts & ErrorBar",
-            "Inline Metro alert banners and dismissible ErrorBar.",
-            view()
-                .w_full()
-                .flex_col()
-                .gap(px(tokens::SPACE_3))
-                .child(
-                    wp::alert()
-                        .info()
-                        .child(wp::alert_title("Software update ready"))
-                        .child(wp::alert_description(
-                            "Windows Phone 8.1 Update 1 is ready to install.",
+                    view()
+                        .w_full()
+                        .flex_col()
+                        .gap(px(tokens::SPACE_3))
+                        .child(
+                            wp::alert()
+                                .info()
+                                .child(wp::alert_title("Software update ready"))
+                                .child(wp::alert_description(
+                                    "Windows Phone 8.1 Update 1 is ready to install.",
+                                )),
+                        )
+                        .child(
+                            wp::error_bar("No cellular data connection.")
+                                .open(move || Some(show_error.get()))
+                                .on_open_change(move |v: &bool| show_error.set(*v)),
+                        )
+                        .child(when(
+                            move || !show_error.get(),
+                            move || {
+                                wp::button("restore ErrorBar")
+                                    .small()
+                                    .on_press(move || show_error.set(true))
+                            },
                         )),
-                )
-                .child(
-                    wp::error_bar("No cellular data connection.")
-                        .open(move || Some(show_error.get()))
-                        .on_open_change(move |v: &bool| show_error.set(*v)),
-                )
-                .child(when(
-                    move || !show_error.get(),
-                    move || {
-                        wp::button("restore ErrorBar")
-                            .small()
-                            .on_press(move || show_error.set(true))
-                    },
-                )),
-        ))
+                ),
+        )
         .into_element()
 }
 
@@ -442,34 +485,60 @@ pub fn cat_contract_pickers() -> AnyElement {
         .flex_col()
         .gap(px(tokens::SPACE_6))
         .pb(px(tokens::SPACE_6))
-        .child(section(
-            "9 WP8.1 contract pickers",
-            "Full-screen system picker contracts returning typed results to the calling app.",
-            view()
-                .w_full()
-                .flex_col()
-                .gap(px(tokens::SPACE_3))
-                .child(wp::caption(move || format!("Result: {}", last_result.get())))
+        .child(
+            wp::metro_section()
+                .title("9 WP8.1 contract pickers")
+                .description(
+                    "Full-screen system picker contracts returning typed results to the calling app.",
+                )
                 .child(
-                    row()
-                        .child(wp::button("FileOpenPicker").on_press(move || open_file.set(true)))
-                        .child(wp::button("FileSavePicker").on_press(move || save_file.set(true)))
-                        .child(wp::button("FolderPicker").on_press(move || folder_open.set(true)))
-                        .child(wp::button("SharePicker").on_press(move || share_open.set(true)))
-                        .child(wp::button("OpenWithPicker").on_press(move || open_with.set(true)))
-                        .child(wp::button("PhotoChooser").on_press(move || photo_open.set(true)))
-                        .child(wp::button("ContactPicker").on_press(move || contact_open.set(true)))
+                    view()
+                        .w_full()
+                        .flex_col()
+                        .gap(px(tokens::SPACE_3))
+                        .child(wp::caption(move || format!("Result: {}", last_result.get())))
                         .child(
-                            wp::button("PhoneNumberChooser")
-                                .on_press(move || phone_open.set(true)),
-                        )
-                        .child(
-                            wp::button("RingtoneChooser")
-                                .primary()
-                                .on_press(move || ringtone_open.set(true)),
+                            row()
+                                .child(
+                                    wp::button("FileOpenPicker")
+                                        .on_press(move || open_file.set(true)),
+                                )
+                                .child(
+                                    wp::button("FileSavePicker")
+                                        .on_press(move || save_file.set(true)),
+                                )
+                                .child(
+                                    wp::button("FolderPicker")
+                                        .on_press(move || folder_open.set(true)),
+                                )
+                                .child(
+                                    wp::button("SharePicker")
+                                        .on_press(move || share_open.set(true)),
+                                )
+                                .child(
+                                    wp::button("OpenWithPicker")
+                                        .on_press(move || open_with.set(true)),
+                                )
+                                .child(
+                                    wp::button("PhotoChooser")
+                                        .on_press(move || photo_open.set(true)),
+                                )
+                                .child(
+                                    wp::button("ContactPicker")
+                                        .on_press(move || contact_open.set(true)),
+                                )
+                                .child(
+                                    wp::button("PhoneNumberChooser")
+                                        .on_press(move || phone_open.set(true)),
+                                )
+                                .child(
+                                    wp::button("RingtoneChooser")
+                                        .primary()
+                                        .on_press(move || ringtone_open.set(true)),
+                                ),
                         ),
                 ),
-        ))
+        )
         .child(
             wp::file_open_picker()
                 .open(move || Some(open_file.get()))
@@ -637,66 +706,77 @@ pub fn cat_media_maps_charts() -> AnyElement {
                             .flex_col()
                             .gap(px(tokens::SPACE_6))
                             .pb(px(tokens::SPACE_6))
-                            .child(section(
-                                "MediaPlayer (Zune)",
-                                "Zune audio/video transport with timeline scrubber, visualizer, and compact bar.",
-                                view()
-                                    .w_full()
-                                    .flex_col()
-                                    .gap(px(tokens::SPACE_3))
-                                    .child(
-                                        row()
-                                            .child(
-                                                wp::button(move || {
-                                                    if compact_player.get() {
-                                                        SharedString::from("full player")
-                                                    } else {
-                                                        SharedString::from("compact bar")
-                                                    }
-                                                })
-                                                .small()
-                                                .on_press(move || {
-                                                    compact_player.update(|c| *c = !*c)
-                                                }),
-                                            )
-                                            .child(wp::caption(move || media_status.get())),
+                            .child(
+                                wp::metro_section()
+                                    .title("MediaPlayer (Zune)")
+                                    .description(
+                                        "Zune audio/video transport with timeline scrubber, visualizer, and compact bar.",
                                     )
                                     .child(
-                                        wp::media_player()
-                                            .title(Some("Lumia Horizon".into()))
-                                            .artist(Some("Zune Pass".into()))
-                                            .album(Some("Metro Sessions".into()))
-                                            .duration(215.0)
-                                            .compact(move || compact_player.get())
-                                            .show_visualizer(true)
-                                            .on_play_change(move |p: &bool| {
-                                                media_status.set(
-                                                    if *p { "Playing" } else { "Paused" }.into(),
-                                                );
-                                            }),
-                                    ),
-                            ))
-                            .child(section(
-                                "InkPresenter",
-                                "Freehand Metro ink canvas with color roles, stroke width, undo, and clear.",
-                                view()
-                                    .w_full()
-                                    .flex_col()
-                                    .gap(px(tokens::SPACE_2))
-                                    .child(wp::caption(move || {
-                                        format!("Ink strokes: {}", ink_count.get())
-                                    }))
-                                    .child(
-                                        wp::ink_presenter()
-                                            .height(210.0)
-                                            .color(InkColorRole::Accent)
-                                            .on_strokes_change(
-                                                move |strokes: &Vec<wp::InkStroke>| {
-                                                    ink_count.set(strokes.len());
-                                                },
+                                        view()
+                                            .w_full()
+                                            .flex_col()
+                                            .gap(px(tokens::SPACE_3))
+                                            .child(
+                                                row()
+                                                    .child(
+                                                        wp::button(move || {
+                                                            if compact_player.get() {
+                                                                SharedString::from("full player")
+                                                            } else {
+                                                                SharedString::from("compact bar")
+                                                            }
+                                                        })
+                                                        .small()
+                                                        .on_press(move || {
+                                                            compact_player.update(|c| *c = !*c)
+                                                        }),
+                                                    )
+                                                    .child(wp::caption(move || media_status.get())),
+                                            )
+                                            .child(
+                                                wp::media_player()
+                                                    .title(Some("Lumia Horizon".into()))
+                                                    .artist(Some("Zune Pass".into()))
+                                                    .album(Some("Metro Sessions".into()))
+                                                    .duration(215.0)
+                                                    .compact(move || compact_player.get())
+                                                    .show_visualizer(true)
+                                                    .on_play_change(move |p: &bool| {
+                                                        media_status.set(
+                                                            if *p { "Playing" } else { "Paused" }
+                                                                .into(),
+                                                        );
+                                                    }),
                                             ),
                                     ),
-                            )),
+                            )
+                            .child(
+                                wp::metro_section()
+                                    .title("InkPresenter")
+                                    .description(
+                                        "Freehand Metro ink canvas with color roles, stroke width, undo, and clear.",
+                                    )
+                                    .child(
+                                        view()
+                                            .w_full()
+                                            .flex_col()
+                                            .gap(px(tokens::SPACE_2))
+                                            .child(wp::caption(move || {
+                                                format!("Ink strokes: {}", ink_count.get())
+                                            }))
+                                            .child(
+                                                wp::ink_presenter()
+                                                    .height(210.0)
+                                                    .color(InkColorRole::Accent)
+                                                    .on_strokes_change(
+                                                        move |strokes: &Vec<wp::InkStroke>| {
+                                                            ink_count.set(strokes.len());
+                                                        },
+                                                    ),
+                                            ),
+                                    ),
+                            ),
                     ),
                 ),
         )
@@ -711,97 +791,137 @@ pub fn cat_media_maps_charts() -> AnyElement {
                             .flex_col()
                             .gap(px(tokens::SPACE_6))
                             .pb(px(tokens::SPACE_6))
-                            .child(section(
-                                "HERE Maps control",
-                                "Interactive map canvas with Road/Transit/Aerial/Dark layers, pushpins, and route.",
-                                view()
-                                    .w_full()
-                                    .flex_col()
-                                    .gap(px(tokens::SPACE_3))
-                                    .child(
-                                        row()
-                                            .child(wp::button("road").small().on_press(move || {
-                                                map_layer.set(MapLayer::Road);
-                                                map_status.set("Seattle · Road".into());
-                                            }))
-                                            .child(wp::button("transit").small().on_press(
-                                                move || {
-                                                    map_layer.set(MapLayer::Transit);
-                                                    map_status.set("Seattle · Transit".into());
-                                                },
-                                            ))
-                                            .child(wp::button("aerial").small().on_press(move || {
-                                                map_layer.set(MapLayer::Aerial);
-                                                map_status.set("Seattle · Aerial".into());
-                                            }))
-                                            .child(wp::button("dark").small().on_press(move || {
-                                                map_layer.set(MapLayer::Dark);
-                                                map_status.set("Seattle · Dark".into());
-                                            })),
-                                    )
-                                    .child(wp::caption(move || map_status.get()))
-                                    .child(
-                                        wp::wp_map()
-                                            .center(MapCoord::new(47.6205, -122.3493))
-                                            .zoom(move || map_zoom.get())
-                                            .layer(move || map_layer.get())
-                                            .pushpins(pushpins)
-                                            .routes(routes)
-                                            .height(230.0)
-                                            .on_zoom_change(move |z: &f32| map_zoom.set(*z))
-                                            .on_pushpin_press(move |id: &SharedString| {
-                                                map_status.set(format!("Selected pin: {id}").into());
-                                            }),
-                                    ),
-                            ))
-                            .child(section(
-                                "CameraViewfinder & Lens",
-                                "Lumia Pro viewfinder with grid overlays, lens selector, and shutter capture.",
-                                view()
-                                    .w_full()
-                                    .flex_col()
-                                    .gap(px(tokens::SPACE_3))
-                                    .child(
-                                        row()
-                                            .child(wp::button("thirds").small().on_press(move || {
-                                                cam_grid.set(CameraGridMode::Thirds);
-                                            }))
-                                            .child(wp::button("golden").small().on_press(move || {
-                                                cam_grid.set(CameraGridMode::Golden);
-                                            }))
-                                            .child(wp::button("crosshair").small().on_press(
-                                                move || {
-                                                    cam_grid.set(CameraGridMode::Crosshair);
-                                                },
-                                            )),
-                                    )
-                                    .child(wp::caption(move || cam_status.get()))
-                                    .child(
-                                        wp::lens()
-                                            .items(lenses.clone())
-                                            .selected(move || selected_lens.get())
-                                            .on_select(move |item: &CameraLensItem| {
-                                                selected_lens.set(Some(item.id.clone()));
-                                                cam_status.set(format!("Lens: {}", item.name).into());
-                                            }),
+                            .child(
+                                wp::metro_section()
+                                    .title("HERE Maps control")
+                                    .description(
+                                        "Interactive map canvas with Road/Transit/Aerial/Dark layers, pushpins, and route.",
                                     )
                                     .child(
-                                        wp::camera_viewfinder()
-                                            .lenses(lenses)
-                                            .grid(move || Some(cam_grid.get()))
-                                            .height(230.0)
-                                            .on_capture(move |res: &CameraCaptureResult| {
-                                                cam_status.set(
-                                                    format!(
-                                                        "Captured ISO {} · {}",
-                                                        res.iso, res.shutter_label
+                                        view()
+                                            .w_full()
+                                            .flex_col()
+                                            .gap(px(tokens::SPACE_3))
+                                            .child(
+                                                row()
+                                                    .child(wp::button("road").small().on_press(
+                                                        move || {
+                                                            map_layer.set(MapLayer::Road);
+                                                            map_status
+                                                                .set("Seattle · Road".into());
+                                                        },
+                                                    ))
+                                                    .child(
+                                                        wp::button("transit").small().on_press(
+                                                            move || {
+                                                                map_layer.set(MapLayer::Transit);
+                                                                map_status.set(
+                                                                    "Seattle · Transit".into(),
+                                                                );
+                                                            },
+                                                        ),
                                                     )
-                                                    .into(),
-                                                );
-                                                wp::toast("Photo saved to Camera Roll");
-                                            }),
+                                                    .child(wp::button("aerial").small().on_press(
+                                                        move || {
+                                                            map_layer.set(MapLayer::Aerial);
+                                                            map_status
+                                                                .set("Seattle · Aerial".into());
+                                                        },
+                                                    ))
+                                                    .child(wp::button("dark").small().on_press(
+                                                        move || {
+                                                            map_layer.set(MapLayer::Dark);
+                                                            map_status
+                                                                .set("Seattle · Dark".into());
+                                                        },
+                                                    )),
+                                            )
+                                            .child(wp::caption(move || map_status.get()))
+                                            .child(
+                                                wp::wp_map()
+                                                    .center(MapCoord::new(47.6205, -122.3493))
+                                                    .zoom(move || map_zoom.get())
+                                                    .layer(move || map_layer.get())
+                                                    .pushpins(pushpins)
+                                                    .routes(routes)
+                                                    .height(230.0)
+                                                    .on_zoom_change(move |z: &f32| {
+                                                        map_zoom.set(*z)
+                                                    })
+                                                    .on_pushpin_press(
+                                                        move |id: &SharedString| {
+                                                            map_status.set(
+                                                                format!("Selected pin: {id}")
+                                                                    .into(),
+                                                            );
+                                                        },
+                                                    ),
+                                            ),
                                     ),
-                            )),
+                            )
+                            .child(
+                                wp::metro_section()
+                                    .title("CameraViewfinder & Lens")
+                                    .description(
+                                        "Lumia Pro viewfinder with grid overlays, lens selector, and shutter capture.",
+                                    )
+                                    .child(
+                                        view()
+                                            .w_full()
+                                            .flex_col()
+                                            .gap(px(tokens::SPACE_3))
+                                            .child(
+                                                row()
+                                                    .child(wp::button("thirds").small().on_press(
+                                                        move || {
+                                                            cam_grid.set(CameraGridMode::Thirds);
+                                                        },
+                                                    ))
+                                                    .child(wp::button("golden").small().on_press(
+                                                        move || {
+                                                            cam_grid.set(CameraGridMode::Golden);
+                                                        },
+                                                    ))
+                                                    .child(
+                                                        wp::button("crosshair").small().on_press(
+                                                            move || {
+                                                                cam_grid
+                                                                    .set(CameraGridMode::Crosshair);
+                                                            },
+                                                        ),
+                                                    ),
+                                            )
+                                            .child(wp::caption(move || cam_status.get()))
+                                            .child(
+                                                wp::lens()
+                                                    .items(lenses.clone())
+                                                    .selected(move || selected_lens.get())
+                                                    .on_select(move |item: &CameraLensItem| {
+                                                        selected_lens.set(Some(item.id.clone()));
+                                                        cam_status
+                                                            .set(format!("Lens: {}", item.name).into());
+                                                    }),
+                                            )
+                                            .child(
+                                                wp::camera_viewfinder()
+                                                    .lenses(lenses)
+                                                    .grid(move || Some(cam_grid.get()))
+                                                    .height(230.0)
+                                                    .on_capture(
+                                                        move |res: &CameraCaptureResult| {
+                                                            cam_status.set(
+                                                                format!(
+                                                                    "Captured ISO {} · {}",
+                                                                    res.iso, res.shutter_label
+                                                                )
+                                                                .into(),
+                                                            );
+                                                            wp::toast("Photo saved to Camera Roll");
+                                                        },
+                                                    ),
+                                            ),
+                                    ),
+                            ),
                     ),
                 ),
         )
@@ -816,36 +936,49 @@ pub fn cat_media_maps_charts() -> AnyElement {
                             .flex_col()
                             .gap(px(tokens::SPACE_6))
                             .pb(px(tokens::SPACE_6))
-                            .child(section(
-                                "BarChart",
-                                "Sharp 0px Metro bar chart using the active 5-color series palette.",
-                                wp::bar_chart()
-                                    .data(bar_data)
-                                    .name(Some("Active minutes".into()))
-                                    .series(vec![SeriesData::new(
-                                        "Goal",
-                                        vec![60.0, 60.0, 60.0, 60.0, 60.0],
-                                    )])
-                                    .height(190.0),
-                            ))
-                            .child(section(
-                                "AreaChart",
-                                "Battery discharge curve with Metro accent area fill.",
-                                wp::area_chart()
-                                    .data(area_data)
-                                    .name(Some("Battery %".into()))
-                                    .unit(Some("%".into()))
-                                    .height(180.0),
-                            ))
-                            .child(section(
-                                "PieChart (Storage Sense)",
-                                "Storage breakdown donut chart.",
-                                wp::pie_chart()
-                                    .data(pie_data)
-                                    .donut(0.52)
-                                    .unit(Some("%".into()))
-                                    .size(170.0),
-                            )),
+                            .child(
+                                wp::metro_section()
+                                    .title("BarChart")
+                                    .description(
+                                        "Sharp 0px Metro bar chart using the active 5-color series palette.",
+                                    )
+                                    .child(
+                                        wp::bar_chart()
+                                            .data(bar_data)
+                                            .name(Some("Active minutes".into()))
+                                            .series(vec![SeriesData::new(
+                                                "Goal",
+                                                vec![60.0, 60.0, 60.0, 60.0, 60.0],
+                                            )])
+                                            .height(190.0),
+                                    ),
+                            )
+                            .child(
+                                wp::metro_section()
+                                    .title("AreaChart")
+                                    .description(
+                                        "Battery discharge curve with Metro accent area fill.",
+                                    )
+                                    .child(
+                                        wp::area_chart()
+                                            .data(area_data)
+                                            .name(Some("Battery %".into()))
+                                            .unit(Some("%".into()))
+                                            .height(180.0),
+                                    ),
+                            )
+                            .child(
+                                wp::metro_section()
+                                    .title("PieChart (Storage Sense)")
+                                    .description("Storage breakdown donut chart.")
+                                    .child(
+                                        wp::pie_chart()
+                                            .data(pie_data)
+                                            .donut(0.52)
+                                            .unit(Some("%".into()))
+                                            .size(170.0),
+                                    ),
+                            ),
                     ),
                 ),
         )
@@ -872,51 +1005,64 @@ pub fn cat_system_overlays_hud(hud: RootOverlayLaunchers) -> AnyElement {
         .flex_col()
         .gap(px(tokens::SPACE_6))
         .pb(px(tokens::SPACE_6))
-        .child(section(
-            "shell curtains",
-            "Full-viewport WP8.1 shell curtains mounted on the single root WpShell.",
-            row()
-                .child(
-                    wp::button("ActionCenter")
-                        .primary()
-                        .on_press(move || ac()),
+        .child(
+            wp::metro_section()
+                .title("shell curtains")
+                .description(
+                    "Full-viewport WP8.1 shell curtains mounted on the single root WpShell.",
                 )
-                .child(wp::button("LockScreen").on_press(move || ls()))
-                .child(wp::button("TaskSwitcher").on_press(move || ts())),
-        ))
-        .child(section(
-            "system HUD overlays",
-            "Global WP8.1 hardware & assistant HUDs.",
-            row()
-                .child(wp::button("VolumeOverlay").on_press(move || vol()))
-                .child(wp::button("CortanaOverlay").on_press(move || cor()))
-                .child(wp::button("PowerOffCurtain").on_press(move || pwr()))
-                .child(wp::button("IncomingCallBanner").on_press(move || inc()))
-                .child(wp::button("PhoneCallScreen").on_press(move || cal()))
-                .child(wp::button("OobeWizard").on_press(move || oob())),
-        ))
-        .child(section(
-            "MetroGridHelper (25×25+12)",
-            "Toggle the official Windows Phone 25px alignment grid overlay across the viewport.",
-            view()
-                .w_full()
-                .flex_col()
-                .gap(px(tokens::SPACE_2))
                 .child(
-                    row().child(
-                        wp::button(move || {
-                            if grid_active.get() {
-                                SharedString::from("metro grid: on")
-                            } else {
-                                SharedString::from("metro grid: off")
-                            }
-                        })
-                        .on_press(move || grd()),
-                    ),
+                    row()
+                        .child(
+                            wp::button("ActionCenter")
+                                .primary()
+                                .on_press(move || ac()),
+                        )
+                        .child(wp::button("LockScreen").on_press(move || ls()))
+                        .child(wp::button("TaskSwitcher").on_press(move || ts())),
+                ),
+        )
+        .child(
+            wp::metro_section()
+                .title("system HUD overlays")
+                .description("Global WP8.1 hardware & assistant HUDs.")
+                .child(
+                    row()
+                        .child(wp::button("VolumeOverlay").on_press(move || vol()))
+                        .child(wp::button("CortanaOverlay").on_press(move || cor()))
+                        .child(wp::button("PowerOffCurtain").on_press(move || pwr()))
+                        .child(wp::button("IncomingCallBanner").on_press(move || inc()))
+                        .child(wp::button("PhoneCallScreen").on_press(move || cal()))
+                        .child(wp::button("OobeWizard").on_press(move || oob())),
+                ),
+        )
+        .child(
+            wp::metro_section()
+                .title("MetroGridHelper (25×25+12)")
+                .description(
+                    "Toggle the official Windows Phone 25px alignment grid overlay across the viewport.",
                 )
-                .child(wp::caption(move || {
-                    format!("Last overlay event: {}", last_event.get())
-                })),
-        ))
+                .child(
+                    view()
+                        .w_full()
+                        .flex_col()
+                        .gap(px(tokens::SPACE_2))
+                        .child(
+                            row().child(
+                                wp::button(move || {
+                                    if grid_active.get() {
+                                        SharedString::from("metro grid: on")
+                                    } else {
+                                        SharedString::from("metro grid: off")
+                                    }
+                                })
+                                .on_press(move || grd()),
+                            ),
+                        )
+                        .child(wp::caption(move || {
+                            format!("Last overlay event: {}", last_event.get())
+                        })),
+                ),
+        )
         .into_element()
 }

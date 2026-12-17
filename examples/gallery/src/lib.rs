@@ -8,8 +8,9 @@ use std::rc::Rc;
 
 use nsh_core::{Size as WindowSize, element::desktop::window as app_window, prelude::*};
 use nsh_wpui::{
-    self as wp, AppBarMode, IconName, LockBadge, NetworkType, NotificationItem, OobeWizardEvent,
-    PhoneCallState, QuickActionItem, TaskCard, ThemeMode, WpAccent, active_theme, tokens,
+    self as wp, AppBarMode, BannerTileVariant, IconName, LockBadge, NetworkType, NotificationItem,
+    OobeWizardEvent, PhoneCallState, QuickActionItem, TaskCard, ThemeMode, WpAccent, active_theme,
+    tokens,
 };
 
 use crate::{
@@ -607,24 +608,13 @@ fn catalog_home(mode: Signal<RootMode>, active_cat: Signal<Option<Category>>) ->
                 .w_full()
                 .flex_col()
                 .px(px(tokens::SPACE_4))
-                .pt(px(tokens::SPACE_3))
                 .pb(px(tokens::SPACE_6))
                 .gap(px(tokens::SPACE_4))
                 .child(
-                    view()
-                        .w_full()
-                        .flex_col()
-                        .gap(px(2.0))
-                        .child(
-                            wp::caption("NSH-WPUI · PURE RUST")
-                                .font_weight(FontWeight::BOLD)
-                                .text_color(move || tokens::foreground()),
-                        )
-                        .child(
-                            wp::heading("gallery")
-                                .text_size(px(46.0))
-                                .font_weight(FontWeight::LIGHT),
-                        ),
+                    wp::page_header()
+                        .app_title("NSH-WPUI · PURE RUST")
+                        .title("gallery")
+                        .padded(false),
                 )
                 .child(
                     view()
@@ -632,80 +622,20 @@ fn catalog_home(mode: Signal<RootMode>, active_cat: Signal<Option<Category>>) ->
                         .flex_col()
                         .gap(px(tokens::SPACE_2))
                         .child(
-                            view()
-                                .role(AccessibilityRole::Button)
-                                .label("WP8.1 Full System")
-                                .focusable(true)
-                                .cursor_pointer()
-                                .w_full()
-                                .p(px(tokens::SPACE_4))
-                                .bg(move || tokens::accent())
-                                .flex_row()
-                                .items_center()
-                                .justify_between()
-                                .on_press(move || mode.set(RootMode::Os))
-                                .child(
-                                    view()
-                                        .flex_col()
-                                        .gap(px(2.0))
-                                        .child(
-                                            wp::subtitle("WP8.1 Full System")
-                                                .font_weight(FontWeight::SEMIBOLD)
-                                                .text_color(move || tokens::on_accent()),
-                                        )
-                                        .child(
-                                            wp::caption(
-                                                "Start Screen · 21 Built-in Apps · Hardware Strip",
-                                            )
-                                            .text_color(move || tokens::on_accent()),
-                                        ),
-                                )
-                                .child(
-                                    wp::wp_icon(IconName::Phone)
-                                        .size(26.0)
-                                        .text_color(move || tokens::on_accent()),
-                                ),
+                            wp::banner_tile()
+                                .title("WP8.1 Full System")
+                                .subtitle("Start Screen · 21 Built-in Apps · Hardware Strip")
+                                .icon(IconName::Phone)
+                                .variant(BannerTileVariant::Accent)
+                                .on_press(move || mode.set(RootMode::Os)),
                         )
                         .child(
-                            view()
-                                .role(AccessibilityRole::Button)
-                                .label("Panorama Hub Demo")
-                                .focusable(true)
-                                .cursor_pointer()
-                                .w_full()
-                                .bg(move || tokens::surface())
-                                .border_1()
-                                .border_color(move || tokens::border())
-                                .flex_row()
-                                .items_stretch()
-                                .on_press(move || mode.set(RootMode::Panorama))
-                                .child(view().w(px(4.0)).bg(move || tokens::accent()))
-                                .child(
-                                    view()
-                                        .flex_1()
-                                        .p(px(tokens::SPACE_4))
-                                        .flex_row()
-                                        .items_center()
-                                        .justify_between()
-                                        .child(
-                                            view()
-                                                .flex_col()
-                                                .gap(px(2.0))
-                                                .child(
-                                                    wp::subtitle("Panorama Hub Demo")
-                                                        .font_weight(FontWeight::NORMAL)
-                                                        .text_color(move || tokens::foreground()),
-                                                )
-                                                .child(wp::caption(
-                                                    "Full-bleed horizontal Parallax Panorama",
-                                                )),
-                                        )
-                                        .child(
-                                            wp::wp_icon(IconName::Grid)
-                                                .size(24.0)
-                                                .text_color(move || tokens::accent()),
-                                        ),
-                                ),
+                            wp::banner_tile()
+                                .title("Panorama Hub Demo")
+                                .subtitle("Full-bleed horizontal Parallax Panorama")
+                                .icon(IconName::Grid)
+                                .variant(BannerTileVariant::AccentBar)
+                                .on_press(move || mode.set(RootMode::Panorama)),
                         ),
                 )
                 .child(
@@ -720,27 +650,10 @@ fn catalog_home(mode: Signal<RootMode>, active_cat: Signal<Option<Category>>) ->
                                 .text_color(move || tokens::accent()),
                         )
                         .children(Category::ALL.into_iter().map(move |cat| {
-                            view()
-                                .role(AccessibilityRole::Button)
-                                .label(cat.title())
-                                .focusable(true)
-                                .cursor_pointer()
-                                .w_full()
-                                .py(px(tokens::SPACE_3))
-                                .flex_col()
-                                .gap(px(2.0))
-                                .hover(|s| s.bg(move || tokens::surface()))
+                            wp::list_item()
+                                .title(cat.title())
+                                .subtitle(cat.subtitle())
                                 .on_press(move || active_cat.set(Some(cat)))
-                                .child(
-                                    wp::title(cat.title())
-                                        .text_size(px(25.0))
-                                        .font_weight(FontWeight::LIGHT)
-                                        .text_color(move || tokens::foreground()),
-                                )
-                                .child(
-                                    wp::caption(cat.subtitle())
-                                        .text_color(move || tokens::subtle()),
-                                )
                         })),
                 ),
         )
@@ -757,41 +670,15 @@ fn catalog_detail(
         .w_full()
         .flex_shrink_0()
         .px(px(tokens::SPACE_4))
-        .pt(px(tokens::SPACE_3))
-        .pb(px(tokens::SPACE_2))
-        .flex_col()
-        .gap(px(2.0))
         .child(
-            view()
-                .w_full()
-                .flex_row()
-                .items_center()
-                .justify_between()
-                .child(
-                    wp::caption("NSH-WPUI GALLERY")
-                        .font_weight(FontWeight::BOLD)
-                        .text_color(move || tokens::foreground()),
-                )
-                .child(
-                    view()
-                        .role(AccessibilityRole::Button)
-                        .label("Back to Gallery")
-                        .focusable(true)
-                        .cursor_pointer()
-                        .px(px(tokens::SPACE_2))
-                        .py(px(2.0))
-                        .on_press(move || active_cat.set(None))
-                        .child(
-                            wp::caption("← gallery")
-                                .font_weight(FontWeight::BOLD)
-                                .text_color(move || tokens::accent()),
-                        ),
-                ),
-        )
-        .child(
-            wp::subheader(cat.title())
-                .text_size(px(34.0))
-                .font_weight(FontWeight::LIGHT),
+            wp::page_header()
+                .app_title("NSH-WPUI GALLERY")
+                .title(cat.title())
+                .compact(true)
+                .padded(false)
+                .back_label(Some("← gallery".into()))
+                .back_accessibility_label(Some("Back to Gallery".into()))
+                .on_back(move || active_cat.set(None)),
         );
 
     let body: AnyElement = match cat {

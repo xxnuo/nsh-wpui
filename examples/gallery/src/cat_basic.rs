@@ -22,45 +22,8 @@ pub(crate) fn row() -> View {
         .gap(px(tokens::SPACE_3))
 }
 
-pub(crate) fn section(
-    label: &'static str,
-    description: &'static str,
-    content: impl IntoElement,
-) -> AnyElement {
-    view()
-        .w_full()
-        .flex_col()
-        .gap(px(tokens::SPACE_2))
-        .child(
-            view()
-                .w_full()
-                .flex_col()
-                .gap(px(2.0))
-                .child(
-                    wp::subtitle(label)
-                        .text_color(move || tokens::accent())
-                        .font_weight(FontWeight::NORMAL),
-                )
-                .child(wp::caption(description)),
-        )
-        .child(
-            view()
-                .w_full()
-                .flex_col()
-                .gap(px(tokens::SPACE_3))
-                .pt(px(tokens::SPACE_1))
-                .pb(px(tokens::SPACE_3))
-                .border_b_1()
-                .border_color(move || tokens::border())
-                .child(content),
-        )
-        .into_element()
-}
-
 /// Category 1: Typography, display primitives, and live 1,263 WindowsIcons search.
 pub fn cat_typography_icons() -> AnyElement {
-    let query = signal(SharedString::from(""));
-    let selected_icon = signal(SharedString::from("Home"));
     let filter_unread = signal(true);
     let filter_pinned = signal(false);
 
@@ -69,136 +32,76 @@ pub fn cat_typography_icons() -> AnyElement {
         .flex_col()
         .gap(px(tokens::SPACE_6))
         .pb(px(tokens::SPACE_6))
-        .child(section(
-            "type ramp",
-            "WP8.1 Metro hierarchy: light headers, semibold titles, crisp uppercase captions.",
-            view()
-                .w_full()
-                .flex_col()
-                .gap(px(tokens::SPACE_2))
-                .child(wp::heading("heading 46pt"))
-                .child(wp::subheader("subheader 34pt"))
-                .child(wp::title("title 24pt"))
-                .child(wp::subtitle("subtitle 20pt"))
-                .child(wp::body(
-                    "Body 15pt — authentic Metro content without chrome bloat.",
-                ))
-                .child(wp::caption("CAPTION 12PT · SUBTLE"))
-                .child(wp::code("nsh_wpui::init()")),
-        ))
-        .child(section(
-            "badges, chips & avatars",
-            "Status indicators, filter chips, keyboard shortcuts, and contact avatars.",
-            view()
-                .w_full()
-                .flex_col()
-                .gap(px(tokens::SPACE_3))
-                .child(
-                    row()
-                        .child(wp::badge("live").variant(BadgeVariant::Accent))
-                        .child(wp::badge("new"))
-                        .child(wp::badge("offline"))
-                        .child(
-                            wp::filter_chip("unread")
-                                .selected(move || Some(filter_unread.get()))
-                                .on_change(move |v: &bool| filter_unread.set(*v)),
-                        )
-                        .child(
-                            wp::filter_chip("pinned")
-                                .selected(move || Some(filter_pinned.get()))
-                                .on_change(move |v: &bool| filter_pinned.set(*v)),
-                        ),
+        .child(
+            wp::metro_section()
+                .title("type ramp")
+                .description(
+                    "WP8.1 Metro hierarchy: light headers, semibold titles, crisp uppercase captions.",
                 )
                 .child(
-                    row()
-                        .child(
-                            wp::avatar("Alex Morgan")
-                                .child(wp::avatar_badge(AvatarBadgeStatus::Online)),
-                        )
-                        .child(
-                            wp::avatar("Mina Sato")
-                                .child(wp::avatar_badge(AvatarBadgeStatus::Away)),
-                        )
-                        .child(wp::kbd_group().child(wp::kbd("Win")).child(wp::kbd("S")))
-                        .child(wp::shortcut("Alt+Left")),
+                    view()
+                        .w_full()
+                        .flex_col()
+                        .gap(px(tokens::SPACE_2))
+                        .child(wp::heading("heading 46pt"))
+                        .child(wp::subheader("subheader 34pt"))
+                        .child(wp::title("title 24pt"))
+                        .child(wp::subtitle("subtitle 20pt"))
+                        .child(wp::body(
+                            "Body 15pt — authentic Metro content without chrome bloat.",
+                        ))
+                        .child(wp::caption("CAPTION 12PT · SUBTLE"))
+                        .child(wp::code("nsh_wpui::init()")),
                 ),
-        ))
-        .child(section(
-            "WindowsIcons browser (1,263 glyphs)",
-            "Search the full Segoe MDL2 / Windows Phone icon catalog by name.",
-            view()
-                .w_full()
-                .flex_col()
-                .gap(px(tokens::SPACE_3))
-                .child(
-                    wp::field().label("search icons").child(
-                        wp::input()
-                            .placeholder("try: camera, wifi, mail, battery, music...")
-                            .value(move || Some(query.get()))
-                            .on_change(move |v: &SharedString| query.set(v.clone())),
-                    ),
+        )
+        .child(
+            wp::metro_section()
+                .title("badges, chips & avatars")
+                .description(
+                    "Status indicators, filter chips, keyboard shortcuts, and contact avatars.",
                 )
-                .child(wp::caption(move || {
-                    let q = query.get();
-                    let matches = IconName::search(q.as_ref());
-                    format!(
-                        "{} matches · selected: {}",
-                        matches.len(),
-                        selected_icon.get()
-                    )
-                }))
-                .child(dynamic(move || {
-                    let q = query.get();
-                    let matches = IconName::search(q.as_ref());
-                    if matches.is_empty() {
-                        return wp::empty_state("no matching icons").into_element();
-                    }
-                    let mut grid = view().w_full().flex_row().flex_wrap().gap(px(tokens::SPACE_2));
-                    for ic in matches.into_iter().take(24) {
-                        let name: SharedString = format!("{ic:?}").into();
-                        let name_press = name.clone();
-                        let name_cmp = name.clone();
-                        let is_sel = move || selected_icon.get() == name_cmp;
-                        grid = grid.child(
-                            view()
-                                .role(AccessibilityRole::Button)
-                                .label(name_press.clone())
-                                .focusable(true)
-                                .cursor_pointer()
-                                .w(px(86.0))
-                                .py(px(tokens::SPACE_2))
-                                .px(px(tokens::SPACE_1))
-                                .bg(move || tokens::surface())
-                                .border_1()
-                                .border_color(move || {
-                                    if is_sel() {
-                                        tokens::accent()
-                                    } else {
-                                        tokens::border()
-                                    }
-                                })
-                                .flex_col()
-                                .items_center()
-                                .gap(px(4.0))
-                                .on_press(move || {
-                                    wp::play_sound(WpSound::Tap);
-                                    selected_icon.set(name_press.clone());
-                                })
+                .child(
+                    view()
+                        .w_full()
+                        .flex_col()
+                        .gap(px(tokens::SPACE_3))
+                        .child(
+                            row()
+                                .child(wp::badge("live").variant(BadgeVariant::Accent))
+                                .child(wp::badge("new"))
+                                .child(wp::badge("offline"))
                                 .child(
-                                    wp::wp_icon(ic)
-                                        .size(20.0)
-                                        .text_color(move || tokens::foreground()),
+                                    wp::filter_chip("unread")
+                                        .selected(move || Some(filter_unread.get()))
+                                        .on_change(move |v: &bool| filter_unread.set(*v)),
                                 )
                                 .child(
-                                    wp::caption(name.clone())
-                                        .text_size(px(11.0))
-                                        .number_of_lines(1),
+                                    wp::filter_chip("pinned")
+                                        .selected(move || Some(filter_pinned.get()))
+                                        .on_change(move |v: &bool| filter_pinned.set(*v)),
                                 ),
-                        );
-                    }
-                    grid.into_element()
-                })),
-        ))
+                        )
+                        .child(
+                            row()
+                                .child(
+                                    wp::avatar("Alex Morgan")
+                                        .child(wp::avatar_badge(AvatarBadgeStatus::Online)),
+                                )
+                                .child(
+                                    wp::avatar("Mina Sato")
+                                        .child(wp::avatar_badge(AvatarBadgeStatus::Away)),
+                                )
+                                .child(wp::kbd_group().child(wp::kbd("Win")).child(wp::kbd("S")))
+                                .child(wp::shortcut("Alt+Left")),
+                        ),
+                ),
+        )
+        .child(
+            wp::metro_section()
+                .title("WindowsIcons browser (1,263 glyphs)")
+                .description("Search the full Segoe MDL2 / Windows Phone icon catalog by name.")
+                .child(wp::icon_catalog()),
+        )
         .into_element()
 }
 
@@ -214,120 +117,134 @@ pub fn cat_buttons_actions() -> AnyElement {
         .flex_col()
         .gap(px(tokens::SPACE_6))
         .pb(px(tokens::SPACE_6))
-        .child(section(
-            "buttons & variants",
-            "2px high-contrast WP8.1 buttons with tilt press feedback.",
-            view()
-                .w_full()
-                .flex_col()
-                .gap(px(tokens::SPACE_3))
+        .child(
+            wp::metro_section()
+                .title("buttons & variants")
+                .description("2px high-contrast WP8.1 buttons with tilt press feedback.")
                 .child(
-                    row()
-                        .child(wp::button("default").on_press(move || presses.update(|n| *n += 1)))
+                    view()
+                        .w_full()
+                        .flex_col()
+                        .gap(px(tokens::SPACE_3))
                         .child(
-                            wp::button("primary")
-                                .primary()
-                                .on_press(move || presses.update(|n| *n += 1)),
+                            row()
+                                .child(
+                                    wp::button("default")
+                                        .on_press(move || presses.update(|n| *n += 1)),
+                                )
+                                .child(
+                                    wp::button("primary")
+                                        .primary()
+                                        .on_press(move || presses.update(|n| *n += 1)),
+                                )
+                                .child(
+                                    wp::button("secondary")
+                                        .secondary()
+                                        .on_press(move || presses.update(|n| *n += 1)),
+                                )
+                                .child(wp::button("ghost").ghost())
+                                .child(wp::button("danger").danger())
+                                .child(wp::button("disabled").disabled(true)),
                         )
-                        .child(
-                            wp::button("secondary")
-                                .secondary()
-                                .on_press(move || presses.update(|n| *n += 1)),
-                        )
-                        .child(wp::button("ghost").ghost())
-                        .child(wp::button("danger").danger())
-                        .child(wp::button("disabled").disabled(true)),
-                )
-                .child(wp::caption(move || {
-                    format!("Activations: {}", presses.get())
-                })),
-        ))
-        .child(section(
-            "icon buttons, toggles & hyperlinks",
-            "Circular AppBar-style icon buttons, stateful toggles, and Metro hyperlinks.",
-            view()
-                .w_full()
-                .flex_col()
-                .gap(px(tokens::SPACE_3))
-                .child(
-                    row()
-                        .child(wp::icon_button(IconName::Add, "Add").on_press(move || {
-                            presses.update(|n| *n += 1);
-                        }))
-                        .child(wp::icon_button(IconName::Check, "Accept").primary())
-                        .child(wp::icon_button(IconName::Share, "Share"))
-                        .child(wp::icon_button(IconName::Pin, "Pin to Start")),
-                )
-                .child(
-                    row()
-                        .child(
-                            wp::toggle("favorite")
-                                .pressed(move || Some(fav.get()))
-                                .on_change(move |v: &bool| fav.set(*v)),
-                        )
-                        .child(
-                            wp::toggle_group()
-                                .value(move || Some(style_choice.get()))
-                                .on_change(move |v: &Vec<SharedString>| {
-                                    style_choice.set(v.clone())
-                                })
-                                .child(wp::toggle_group_item("bold", "B"))
-                                .child(wp::toggle_group_item("italic", "I"))
-                                .child(wp::toggle_group_item("underline", "U")),
-                        ),
-                )
-                .child(
-                    row().child(wp::hyperlink_button(
-                        "windows phone design guidelines",
-                        "https://learn.microsoft.com",
-                    )),
+                        .child(wp::caption(move || {
+                            format!("Activations: {}", presses.get())
+                        })),
                 ),
-        ))
-        .child(section(
-            "dropdown & context menus",
-            "High-contrast Metro popup menus triggered by buttons or long-press targets.",
-            view()
-                .w_full()
-                .flex_col()
-                .gap(px(tokens::SPACE_2))
-                .child(
-                    row().child(
-                        wp::dropdown_menu()
-                            .trigger(wp::button("tile actions"))
-                            .child(
-                                wp::dropdown_menu_item()
-                                    .label("pin to start")
-                                    .icon(IconName::Pin)
-                                    .on_select(move || {
-                                        menu_choice.set("pin to start".into());
-                                        wp::toast("Pinned to Start");
-                                    }),
-                            )
-                            .child(
-                                wp::dropdown_menu_item()
-                                    .label("rate and review")
-                                    .icon(IconName::Star)
-                                    .on_select(move || {
-                                        menu_choice.set("rate and review".into());
-                                        wp::toast("Opening Store review");
-                                    }),
-                            )
-                            .child(wp::dropdown_menu_separator())
-                            .child(
-                                wp::dropdown_menu_item()
-                                    .label("uninstall")
-                                    .icon(IconName::Delete)
-                                    .on_select(move || {
-                                        menu_choice.set("uninstall".into());
-                                        wp::toast("Uninstall requested");
-                                    }),
-                            ),
-                    ),
+        )
+        .child(
+            wp::metro_section()
+                .title("icon buttons, toggles & hyperlinks")
+                .description(
+                    "Circular AppBar-style icon buttons, stateful toggles, and Metro hyperlinks.",
                 )
-                .child(wp::caption(move || {
-                    format!("Last menu action: {}", menu_choice.get())
-                })),
-        ))
+                .child(
+                    view()
+                        .w_full()
+                        .flex_col()
+                        .gap(px(tokens::SPACE_3))
+                        .child(
+                            row()
+                                .child(wp::icon_button(IconName::Add, "Add").on_press(move || {
+                                    presses.update(|n| *n += 1);
+                                }))
+                                .child(wp::icon_button(IconName::Check, "Accept").primary())
+                                .child(wp::icon_button(IconName::Share, "Share"))
+                                .child(wp::icon_button(IconName::Pin, "Pin to Start")),
+                        )
+                        .child(
+                            row()
+                                .child(
+                                    wp::toggle("favorite")
+                                        .pressed(move || Some(fav.get()))
+                                        .on_change(move |v: &bool| fav.set(*v)),
+                                )
+                                .child(
+                                    wp::toggle_group()
+                                        .value(move || Some(style_choice.get()))
+                                        .on_change(move |v: &Vec<SharedString>| {
+                                            style_choice.set(v.clone())
+                                        })
+                                        .child(wp::toggle_group_item("bold", "B"))
+                                        .child(wp::toggle_group_item("italic", "I"))
+                                        .child(wp::toggle_group_item("underline", "U")),
+                                ),
+                        )
+                        .child(row().child(wp::hyperlink_button(
+                            "windows phone design guidelines",
+                            "https://learn.microsoft.com",
+                        ))),
+                ),
+        )
+        .child(
+            wp::metro_section()
+                .title("dropdown & context menus")
+                .description(
+                    "High-contrast Metro popup menus triggered by buttons or long-press targets.",
+                )
+                .child(
+                    view()
+                        .w_full()
+                        .flex_col()
+                        .gap(px(tokens::SPACE_2))
+                        .child(
+                            row().child(
+                                wp::dropdown_menu()
+                                    .trigger(wp::button("tile actions"))
+                                    .child(
+                                        wp::dropdown_menu_item()
+                                            .label("pin to start")
+                                            .icon(IconName::Pin)
+                                            .on_select(move || {
+                                                menu_choice.set("pin to start".into());
+                                                wp::toast("Pinned to Start");
+                                            }),
+                                    )
+                                    .child(
+                                        wp::dropdown_menu_item()
+                                            .label("rate and review")
+                                            .icon(IconName::Star)
+                                            .on_select(move || {
+                                                menu_choice.set("rate and review".into());
+                                                wp::toast("Opening Store review");
+                                            }),
+                                    )
+                                    .child(wp::dropdown_menu_separator())
+                                    .child(
+                                        wp::dropdown_menu_item()
+                                            .label("uninstall")
+                                            .icon(IconName::Delete)
+                                            .on_select(move || {
+                                                menu_choice.set("uninstall".into());
+                                                wp::toast("Uninstall requested");
+                                            }),
+                                    ),
+                            ),
+                        )
+                        .child(wp::caption(move || {
+                            format!("Last menu action: {}", menu_choice.get())
+                        })),
+                ),
+        )
         .into_element()
 }
 
@@ -350,149 +267,168 @@ pub fn cat_inputs_keyboards() -> AnyElement {
         .flex_col()
         .gap(px(tokens::SPACE_6))
         .pb(px(tokens::SPACE_6))
-        .child(section(
-            "text fields & passcodes",
-            "WP8.1 input boxes, multiline text area, masked password box, and 4-digit OTP.",
-            view()
-                .w_full()
-                .flex_col()
-                .gap(px(tokens::SPACE_3))
-                .child(
-                    wp::field().label("display name").child(
-                        wp::input()
-                            .placeholder("enter name")
-                            .value(move || Some(name_val.get()))
-                            .on_change(move |v: &SharedString| name_val.set(v.clone())),
-                    ),
+        .child(
+            wp::metro_section()
+                .title("text fields & passcodes")
+                .description(
+                    "WP8.1 input boxes, multiline text area, masked password box, and 4-digit OTP.",
                 )
                 .child(
-                    wp::field().label("bio").child(
-                        wp::textarea()
-                            .rows(2)
-                            .placeholder("about you")
-                            .value(move || Some(bio_val.get()))
-                            .on_change(move |v: &SharedString| bio_val.set(v.clone())),
-                    ),
-                )
-                .child(
-                    wp::field().label("microsoft account password").child(
-                        wp::password_box()
-                            .placeholder("password")
-                            .value(move || Some(pwd_val.get()))
-                            .on_change(move |v: &SharedString| pwd_val.set(v.clone())),
-                    ),
-                )
-                .child(
-                    wp::otp_input()
-                        .length(4)
-                        .value(move || Some(otp_val.get()))
-                        .on_change(move |v: &SharedString| otp_val.set(v.clone())),
+                    view()
+                        .w_full()
+                        .flex_col()
+                        .gap(px(tokens::SPACE_3))
+                        .child(
+                            wp::field().label("display name").child(
+                                wp::input()
+                                    .placeholder("enter name")
+                                    .value(move || Some(name_val.get()))
+                                    .on_change(move |v: &SharedString| name_val.set(v.clone())),
+                            ),
+                        )
+                        .child(
+                            wp::field().label("bio").child(
+                                wp::textarea()
+                                    .rows(2)
+                                    .placeholder("about you")
+                                    .value(move || Some(bio_val.get()))
+                                    .on_change(move |v: &SharedString| bio_val.set(v.clone())),
+                            ),
+                        )
+                        .child(
+                            wp::field().label("microsoft account password").child(
+                                wp::password_box()
+                                    .placeholder("password")
+                                    .value(move || Some(pwd_val.get()))
+                                    .on_change(move |v: &SharedString| pwd_val.set(v.clone())),
+                            ),
+                        )
+                        .child(
+                            wp::otp_input()
+                                .length(4)
+                                .value(move || Some(otp_val.get()))
+                                .on_change(move |v: &SharedString| otp_val.set(v.clone())),
+                        ),
                 ),
-        ))
-        .child(section(
-            "WordFlow keyboard",
-            "WP8.1 QWERTY software keyboard with suggestion strip and commit events.",
-            view()
-                .w_full()
-                .flex_col()
-                .gap(px(tokens::SPACE_2))
-                .child(wp::caption(move || {
-                    let s = wf_text.get();
-                    if s.is_empty() {
-                        SharedString::from("Tap keys below to compose text")
-                    } else {
-                        format!("Composed: {s}").into()
-                    }
-                }))
-                .child(
-                    wp::word_flow_keyboard()
-                        .value(move || Some(wf_text.get()))
-                        .on_change(move |v: &SharedString| wf_text.set(v.clone()))
-                        .on_submit(move |v: &SharedString| {
-                            wp::toast(format!("Submitted: {v}"));
-                        }),
-                ),
-        ))
-        .child(section(
-            "phone dialer & PIN pad",
-            "T9 DTMF dialer pad and lock-screen style numeric PIN keypad.",
-            view()
-                .w_full()
-                .flex_col()
-                .gap(px(tokens::SPACE_4))
-                .child(wp::caption(move || dial_status.get()))
-                .child(
-                    wp::phone_dialer_pad()
-                        .value(move || Some(dial_num.get()))
-                        .on_change(move |v: &SharedString| dial_num.set(v.clone()))
-                        .on_call(move |num: &SharedString| {
-                            dial_status.set(format!("Dialing {num}...").into());
-                            wp::toast(format!("Calling {num}"));
-                        }),
+        )
+        .child(
+            wp::metro_section()
+                .title("WordFlow keyboard")
+                .description(
+                    "WP8.1 QWERTY software keyboard with suggestion strip and commit events.",
                 )
-                .child(wp::separator())
-                .child(wp::caption(move || pin_status.get()))
                 .child(
-                    wp::pin_pad()
-                        .min_length(4)
-                        .max_length(6)
-                        .title("enter device PIN")
-                        .error(move || pin_error.get())
-                        .on_submit(move |code: &SharedString| {
-                            if code.as_ref() == "1234" {
-                                pin_error.set(None);
-                                pin_status.set("PIN accepted (1234)".into());
-                                wp::toast("PIN accepted");
+                    view()
+                        .w_full()
+                        .flex_col()
+                        .gap(px(tokens::SPACE_2))
+                        .child(wp::caption(move || {
+                            let s = wf_text.get();
+                            if s.is_empty() {
+                                SharedString::from("Tap keys below to compose text")
                             } else {
-                                pin_error.set(Some("Wrong PIN (try 1234)".into()));
-                                pin_status.set(format!("Entered {code} (try 1234)").into());
+                                format!("Composed: {s}").into()
                             }
-                        }),
+                        }))
+                        .child(
+                            wp::word_flow_keyboard()
+                                .value(move || Some(wf_text.get()))
+                                .on_change(move |v: &SharedString| wf_text.set(v.clone()))
+                                .on_submit(move |v: &SharedString| {
+                                    wp::toast(format!("Submitted: {v}"));
+                                }),
+                        ),
                 ),
-        ))
-        .child(section(
-            "WP audio & haptic feedback",
-            "System UI clicks, camera shutter, notifications, DTMF tones, and haptics.",
-            view()
-                .w_full()
-                .flex_col()
-                .gap(px(tokens::SPACE_3))
+        )
+        .child(
+            wp::metro_section()
+                .title("phone dialer & PIN pad")
+                .description("T9 DTMF dialer pad and lock-screen style numeric PIN keypad.")
                 .child(
-                    wp::toggle_switch("UI Sounds")
-                        .checked(move || Some(sounds_on.get()))
-                        .on_change(move |s: &bool| {
-                            sounds_on.set(*s);
-                            wp::set_feedback_prefs(*s, vibrate_on.get_untracked());
-                        }),
+                    view()
+                        .w_full()
+                        .flex_col()
+                        .gap(px(tokens::SPACE_4))
+                        .child(wp::caption(move || dial_status.get()))
+                        .child(
+                            wp::phone_dialer_pad()
+                                .value(move || Some(dial_num.get()))
+                                .on_change(move |v: &SharedString| dial_num.set(v.clone()))
+                                .on_call(move |num: &SharedString| {
+                                    dial_status.set(format!("Dialing {num}...").into());
+                                    wp::toast(format!("Calling {num}"));
+                                }),
+                        )
+                        .child(wp::separator())
+                        .child(wp::caption(move || pin_status.get()))
+                        .child(
+                            wp::pin_pad()
+                                .min_length(4)
+                                .max_length(6)
+                                .title("enter device PIN")
+                                .error(move || pin_error.get())
+                                .on_submit(move |code: &SharedString| {
+                                    if code.as_ref() == "1234" {
+                                        pin_error.set(None);
+                                        pin_status.set("PIN accepted (1234)".into());
+                                        wp::toast("PIN accepted");
+                                    } else {
+                                        pin_error.set(Some("Wrong PIN (try 1234)".into()));
+                                        pin_status
+                                            .set(format!("Entered {code} (try 1234)").into());
+                                    }
+                                }),
+                        ),
+                ),
+        )
+        .child(
+            wp::metro_section()
+                .title("WP audio & haptic feedback")
+                .description(
+                    "System UI clicks, camera shutter, notifications, DTMF tones, and haptics.",
                 )
                 .child(
-                    wp::toggle_switch("Haptics")
-                        .checked(move || Some(vibrate_on.get()))
-                        .on_change(move |v: &bool| {
-                            vibrate_on.set(*v);
-                            wp::set_feedback_prefs(sounds_on.get_untracked(), *v);
-                        }),
-                )
-                .child(
-                    row()
-                        .child(wp::button("tap").small().on_press(|| {
-                            wp::play_sound(WpSound::Tap);
-                            wp::trigger_haptic(WpHaptic::Light);
-                        }))
-                        .child(wp::button("shutter").small().on_press(|| {
-                            wp::play_sound(WpSound::Shutter);
-                            wp::trigger_haptic(WpHaptic::Medium);
-                        }))
-                        .child(wp::button("notify").small().on_press(|| {
-                            wp::play_sound(WpSound::Notify);
-                            wp::trigger_haptic(WpHaptic::Success);
-                        }))
-                        .child(wp::button("dtmf 5").small().on_press(|| {
-                            wp::play_dtmf('5');
-                            wp::trigger_haptic(WpHaptic::Selection);
-                        })),
+                    view()
+                        .w_full()
+                        .flex_col()
+                        .gap(px(tokens::SPACE_3))
+                        .child(
+                            wp::toggle_switch("UI Sounds")
+                                .checked(move || Some(sounds_on.get()))
+                                .on_change(move |s: &bool| {
+                                    sounds_on.set(*s);
+                                    wp::set_feedback_prefs(*s, vibrate_on.get_untracked());
+                                }),
+                        )
+                        .child(
+                            wp::toggle_switch("Haptics")
+                                .checked(move || Some(vibrate_on.get()))
+                                .on_change(move |v: &bool| {
+                                    vibrate_on.set(*v);
+                                    wp::set_feedback_prefs(sounds_on.get_untracked(), *v);
+                                }),
+                        )
+                        .child(
+                            row()
+                                .child(wp::button("tap").small().on_press(|| {
+                                    wp::play_sound(WpSound::Tap);
+                                    wp::trigger_haptic(WpHaptic::Light);
+                                }))
+                                .child(wp::button("shutter").small().on_press(|| {
+                                    wp::play_sound(WpSound::Shutter);
+                                    wp::trigger_haptic(WpHaptic::Medium);
+                                }))
+                                .child(wp::button("notify").small().on_press(|| {
+                                    wp::play_sound(WpSound::Notify);
+                                    wp::trigger_haptic(WpHaptic::Success);
+                                }))
+                                .child(wp::button("dtmf 5").small().on_press(|| {
+                                    wp::play_dtmf('5');
+                                    wp::trigger_haptic(WpHaptic::Selection);
+                                })),
+                        ),
                 ),
-        ))
+        )
         .into_element()
 }
 
@@ -523,106 +459,119 @@ pub fn cat_toggles_pickers() -> AnyElement {
         .flex_col()
         .gap(px(tokens::SPACE_6))
         .pb(px(tokens::SPACE_6))
-        .child(section(
-            "toggle switches",
-            "Authentic WP8.1 rectangular bar switches with On/Off state readout.",
-            view()
-                .w_full()
-                .flex_col()
-                .gap(px(tokens::SPACE_3))
+        .child(
+            wp::metro_section()
+                .title("toggle switches")
+                .description("Authentic WP8.1 rectangular bar switches with On/Off state readout.")
                 .child(
-                    wp::toggle_switch("Wi-Fi networking")
-                        .checked(move || Some(wifi_on.get()))
-                        .show_state_label(true)
-                        .on_change(move |v: &bool| wifi_on.set(*v)),
-                )
-                .child(
-                    wp::toggle_switch("Bluetooth")
-                        .checked(move || Some(bt_on.get()))
-                        .show_state_label(true)
-                        .on_change(move |v: &bool| bt_on.set(*v)),
-                )
-                .child(wp::caption(move || {
-                    format!(
-                        "Wi-Fi: {} · Bluetooth: {}",
-                        if wifi_on.get() { "On" } else { "Off" },
-                        if bt_on.get() { "On" } else { "Off" }
-                    )
-                })),
-        ))
-        .child(section(
-            "checkboxes, radio & slider",
-            "Selection controls and continuous Metro range slider.",
-            view()
-                .w_full()
-                .flex_col()
-                .gap(px(tokens::SPACE_3))
-                .child(
-                    wp::checkbox()
-                        .label("Sync settings over OneDrive")
-                        .checked(move || Some(chk_sync.get()))
-                        .on_change(move |v: &bool| chk_sync.set(*v)),
-                )
-                .child(
-                    wp::checkbox()
-                        .label("Back up SMS & app list")
-                        .checked(move || Some(chk_backup.get()))
-                        .on_change(move |v: &bool| chk_backup.set(*v)),
-                )
-                .child(
-                    wp::radio_group()
-                        .value(move || Some(ring_mode.get()))
-                        .on_change(move |v: &SharedString| ring_mode.set(v.clone()))
-                        .child(wp::radio().value("ring").label("ring + vibrate"))
-                        .child(wp::radio().value("vibrate").label("vibrate only"))
-                        .child(wp::radio().value("silent").label("silent")),
-                )
-                .child(
-                    wp::slider()
-                        .min(0.0)
-                        .max(100.0)
-                        .value(move || Some(slider_val.get()))
-                        .on_change(move |v: &SliderValue| slider_val.set(*v)),
-                )
-                .child(wp::caption(move || match slider_val.get() {
-                    SliderValue::Single(v) => format!("Brightness level: {:.0}%", v),
-                    SliderValue::Range(a, b) => format!("Range: {:.0}%–{:.0}%", a, b),
-                })),
-        ))
-        .child(section(
-            "ListPicker, DatePicker & TimePicker",
-            "Full WP8.1 expanding ListPicker and looping wheel date/time pickers.",
-            view()
-                .w_full()
-                .flex_col()
-                .gap(px(tokens::SPACE_4))
-                .child(
-                    wp::list_picker(timeout_items)
-                        .label("screen times out after")
-                        .value(move || timeout_val.get())
-                        .on_change(move |v: &Option<SharedString>| timeout_val.set(v.clone())),
-                )
-                .child(wp::caption(move || {
-                    format!(
-                        "Selected timeout: {}",
-                        timeout_val.get().as_deref().unwrap_or("none")
-                    )
-                }))
-                .child(
-                    wp::date_picker()
-                        .label("release date")
-                        .value(move || date_val.get())
-                        .on_change(move |next: &PickedDate| {
-                            date_val.set(DatePickerValue::Controlled(next.value));
-                        }),
-                )
-                .child(
-                    wp::time_picker()
-                        .label("morning alarm")
-                        .value(move || Some(time_val.get()))
-                        .on_change(move |next: &TimeOfDay| time_val.set(*next)),
+                    view()
+                        .w_full()
+                        .flex_col()
+                        .gap(px(tokens::SPACE_3))
+                        .child(
+                            wp::toggle_switch("Wi-Fi networking")
+                                .checked(move || Some(wifi_on.get()))
+                                .show_state_label(true)
+                                .on_change(move |v: &bool| wifi_on.set(*v)),
+                        )
+                        .child(
+                            wp::toggle_switch("Bluetooth")
+                                .checked(move || Some(bt_on.get()))
+                                .show_state_label(true)
+                                .on_change(move |v: &bool| bt_on.set(*v)),
+                        )
+                        .child(wp::caption(move || {
+                            format!(
+                                "Wi-Fi: {} · Bluetooth: {}",
+                                if wifi_on.get() { "On" } else { "Off" },
+                                if bt_on.get() { "On" } else { "Off" }
+                            )
+                        })),
                 ),
-        ))
+        )
+        .child(
+            wp::metro_section()
+                .title("checkboxes, radio & slider")
+                .description("Selection controls and continuous Metro range slider.")
+                .child(
+                    view()
+                        .w_full()
+                        .flex_col()
+                        .gap(px(tokens::SPACE_3))
+                        .child(
+                            wp::checkbox()
+                                .label("Sync settings over OneDrive")
+                                .checked(move || Some(chk_sync.get()))
+                                .on_change(move |v: &bool| chk_sync.set(*v)),
+                        )
+                        .child(
+                            wp::checkbox()
+                                .label("Back up SMS & app list")
+                                .checked(move || Some(chk_backup.get()))
+                                .on_change(move |v: &bool| chk_backup.set(*v)),
+                        )
+                        .child(
+                            wp::radio_group()
+                                .value(move || Some(ring_mode.get()))
+                                .on_change(move |v: &SharedString| ring_mode.set(v.clone()))
+                                .child(wp::radio().value("ring").label("ring + vibrate"))
+                                .child(wp::radio().value("vibrate").label("vibrate only"))
+                                .child(wp::radio().value("silent").label("silent")),
+                        )
+                        .child(
+                            wp::slider()
+                                .min(0.0)
+                                .max(100.0)
+                                .value(move || Some(slider_val.get()))
+                                .on_change(move |v: &SliderValue| slider_val.set(*v)),
+                        )
+                        .child(wp::caption(move || match slider_val.get() {
+                            SliderValue::Single(v) => format!("Brightness level: {:.0}%", v),
+                            SliderValue::Range(a, b) => format!("Range: {:.0}%–{:.0}%", a, b),
+                        })),
+                ),
+        )
+        .child(
+            wp::metro_section()
+                .title("ListPicker, DatePicker & TimePicker")
+                .description(
+                    "Full WP8.1 expanding ListPicker and looping wheel date/time pickers.",
+                )
+                .child(
+                    view()
+                        .w_full()
+                        .flex_col()
+                        .gap(px(tokens::SPACE_4))
+                        .child(
+                            wp::list_picker(timeout_items)
+                                .label("screen times out after")
+                                .value(move || timeout_val.get())
+                                .on_change(move |v: &Option<SharedString>| {
+                                    timeout_val.set(v.clone())
+                                }),
+                        )
+                        .child(wp::caption(move || {
+                            format!(
+                                "Selected timeout: {}",
+                                timeout_val.get().as_deref().unwrap_or("none")
+                            )
+                        }))
+                        .child(
+                            wp::date_picker()
+                                .label("release date")
+                                .value(move || date_val.get())
+                                .on_change(move |next: &PickedDate| {
+                                    date_val.set(DatePickerValue::Controlled(next.value));
+                                }),
+                        )
+                        .child(
+                            wp::time_picker()
+                                .label("morning alarm")
+                                .value(move || Some(time_val.get()))
+                                .on_change(move |next: &TimeOfDay| time_val.set(*next)),
+                        ),
+                ),
+        )
         .into_element()
 }
 
@@ -662,118 +611,144 @@ pub fn cat_tiles_lists_data() -> AnyElement {
         .flex_col()
         .gap(px(tokens::SPACE_6))
         .pb(px(tokens::SPACE_6))
-        .child(section(
-            "live tiles (standalone showcase)",
-            "Standard, Wide, and Flip Live Tiles with crisp 0px corners and accent colors.",
-            view()
-                .w_full()
-                .flex_col()
-                .gap(px(tokens::SPACE_3))
-                .child(
-                    wp::tile_grid()
-                        .columns(2)
-                        .child(
-                            wp::tile()
-                                .title("Outlook Mail")
-                                .icon(IconName::Mail)
-                                .count(4)
-                                .accent(WpAccent::Cyan)
-                                .on_press(move || last_tile.set("Outlook Mail".into())),
-                        )
-                        .child(
-                            wp::tile()
-                                .title("People")
-                                .icon(IconName::People)
-                                .accent(WpAccent::Emerald)
-                                .on_press(move || last_tile.set("People".into())),
-                        )
-                        .child(
-                            wp::live_tile()
-                                .title("Calendar")
-                                .subtitle("Design Review · 14:00")
-                                .back_title("Studio 4")
-                                .back_content("WP8.1 gallery verification")
-                                .icon(IconName::Calendar)
-                                .size(TileSize::Wide)
-                                .accent(WpAccent::Cobalt)
-                                .on_press(move || last_tile.set("Calendar LiveTile".into())),
-                        ),
+        .child(
+            wp::metro_section()
+                .title("live tiles (standalone showcase)")
+                .description(
+                    "Standard, Wide, and Flip Live Tiles with crisp 0px corners and accent colors.",
                 )
-                .child(wp::caption(move || {
-                    format!("Last tile pressed: {}", last_tile.get())
-                })),
-        ))
-        .child(section(
-            "SemanticZoom",
-            "Tap any accent group header square to zoom out to the A-Z jump grid.",
-            wp::semantic_zoom()
-                .zoomed_out(move || Some(zoomed_out.get()))
-                .on_view_change(move |z: &bool| zoomed_out.set(*z))
-                .zoomed_out_view(
+                .child(
                     view()
                         .w_full()
-                        .flex_row()
-                        .flex_wrap()
-                        .gap(px(tokens::SPACE_2))
-                        .children(sem_groups.iter().map(|(letter, _)| {
-                            let l = *letter;
-                            view()
-                                .role(AccessibilityRole::Button)
-                                .label(format!("Jump to {l}"))
-                                .focusable(true)
-                                .cursor_pointer()
-                                .w(px(64.0))
-                                .h(px(64.0))
-                                .bg(move || tokens::accent())
-                                .items_center()
-                                .justify_center()
-                                .on_press(move || zoomed_out.set(false))
+                        .flex_col()
+                        .gap(px(tokens::SPACE_3))
+                        .child(
+                            wp::tile_grid()
+                                .columns(2)
                                 .child(
-                                    wp::title(l).text_color(move || tokens::on_accent()),
+                                    wp::tile()
+                                        .title("Outlook Mail")
+                                        .icon(IconName::Mail)
+                                        .count(4)
+                                        .accent(WpAccent::Cyan)
+                                        .on_press(move || last_tile.set("Outlook Mail".into())),
                                 )
+                                .child(
+                                    wp::tile()
+                                        .title("People")
+                                        .icon(IconName::People)
+                                        .accent(WpAccent::Emerald)
+                                        .on_press(move || last_tile.set("People".into())),
+                                )
+                                .child(
+                                    wp::live_tile()
+                                        .title("Calendar")
+                                        .subtitle("Design Review · 14:00")
+                                        .back_title("Studio 4")
+                                        .back_content("WP8.1 gallery verification")
+                                        .icon(IconName::Calendar)
+                                        .size(TileSize::Wide)
+                                        .accent(WpAccent::Cobalt)
+                                        .on_press(move || {
+                                            last_tile.set("Calendar LiveTile".into())
+                                        }),
+                                ),
+                        )
+                        .child(wp::caption(move || {
+                            format!("Last tile pressed: {}", last_tile.get())
                         })),
+                ),
+        )
+        .child(
+            wp::metro_section()
+                .title("LongListSelector (JumpList)")
+                .description(
+                    "Built-in WP8.1 grouped list: tap any accent letter square to open the A–Z overlay.",
                 )
-                .child(view().w_full().flex_col().gap(px(tokens::SPACE_2)).children(
-                    sem_groups.iter().map(|(letter, desc)| {
-                        let l = *letter;
-                        view()
-                            .w_full()
-                            .flex_row()
-                            .items_center()
-                            .gap(px(tokens::SPACE_3))
-                            .child(
-                                view()
-                                    .role(AccessibilityRole::Button)
-                                    .label(format!("Group {l}"))
-                                    .focusable(true)
-                                    .cursor_pointer()
-                                    .w(px(36.0))
-                                    .h(px(36.0))
-                                    .bg(move || tokens::accent())
-                                    .items_center()
-                                    .justify_center()
-                                    .on_press(move || zoomed_out.set(true))
-                                    .child(
-                                        wp::subtitle(l)
-                                            .text_color(move || tokens::on_accent()),
-                                    ),
-                            )
-                            .child(wp::body(*desc))
-                    }),
-                )),
-        ))
-        .child(section(
-            "ListView with ReorderMode",
-            "Move items up/down or toggle reorder mode cleanly.",
-            wp::list_view()
-                .items(move || list_items.get())
-                .selection_mode(ListViewSelectionMode::Single)
-                .reorder_mode(move || Some(reorder_on.get()))
-                .on_reorder_mode_change(move |m: &bool| reorder_on.set(*m))
-                .show_reorder_toggle(true)
-                .on_reorder(move |ev: &ListViewReorderEvent| {
-                    list_items.set(ev.items.clone());
-                }),
-        ))
+                .child(
+                    view()
+                        .w_full()
+                        .h(px(260.0))
+                        .flex_col()
+                        .child(
+                            wp::long_list_selector()
+                                .child(
+                                    wp::long_list_selector_group()
+                                        .letter("a")
+                                        .title(Some("Apps & Alarms".into()))
+                                        .child(
+                                            wp::list_item()
+                                                .title("Alarms")
+                                                .subtitle("07:00 weekdays")
+                                                .icon(IconName::Clock),
+                                        ),
+                                )
+                                .child(
+                                    wp::long_list_selector_group()
+                                        .letter("m")
+                                        .title(Some("Media & Maps".into()))
+                                        .child(
+                                            wp::list_item()
+                                                .title("Maps")
+                                                .subtitle("HERE vector offline")
+                                                .icon(IconName::Map),
+                                        ),
+                                )
+                                .child(
+                                    wp::long_list_selector_group()
+                                        .letter("p")
+                                        .title(Some("People & Photos".into()))
+                                        .child(
+                                            wp::list_item()
+                                                .title("People Hub")
+                                                .subtitle("Pinned contacts")
+                                                .icon(IconName::People),
+                                        ),
+                                ),
+                        ),
+                ),
+        )
+        .child(
+            wp::metro_section()
+                .title("SemanticZoom")
+                .description("Tap any row to zoom out to the quick group selector buttons.")
+                .child(
+                    wp::semantic_zoom()
+                        .zoomed_out(move || Some(zoomed_out.get()))
+                        .on_view_change(move |z: &bool| zoomed_out.set(*z))
+                        .zoomed_out_view(row().children(sem_groups.iter().map(|(letter, _)| {
+                            wp::button(*letter)
+                                .primary()
+                                .on_press(move || zoomed_out.set(false))
+                        })))
+                        .child(
+                            view()
+                                .w_full()
+                                .flex_col()
+                                .gap(px(tokens::SPACE_1))
+                                .children(sem_groups.iter().map(|(letter, desc)| {
+                                    wp::list_item()
+                                        .title(format!("{letter} · {desc}"))
+                                        .on_press(move || zoomed_out.set(true))
+                                })),
+                        ),
+                ),
+        )
+        .child(
+            wp::metro_section()
+                .title("ListView with ReorderMode")
+                .description("Move items up/down or toggle reorder mode cleanly.")
+                .child(
+                    wp::list_view()
+                        .items(move || list_items.get())
+                        .selection_mode(ListViewSelectionMode::Single)
+                        .reorder_mode(move || Some(reorder_on.get()))
+                        .on_reorder_mode_change(move |m: &bool| reorder_on.set(*m))
+                        .show_reorder_toggle(true)
+                        .on_reorder(move |ev: &ListViewReorderEvent| {
+                            list_items.set(ev.items.clone());
+                        }),
+                ),
+        )
         .into_element()
 }

@@ -2017,6 +2017,250 @@ mod components {
             .gap(px(tokens::SPACE_2))
             .child(props.children)
     }
+
+    // -----------------------------------------------------------------------
+    // MetroSection (Windows Phone Content / Settings Group)
+    // -----------------------------------------------------------------------
+
+    /// Props of [`MetroSection`].
+    #[derive(Debug, Clone, PartialEq, Props)]
+    pub struct MetroSectionProps {
+        /// Primary `20pt` Metro section title.
+        pub title: Prop<SharedString>,
+        /// Optional `12pt` subtle description below `title`.
+        pub description: Prop<Option<SharedString>>,
+        /// Renders a `1px` bottom border divider below the section body (default `true`).
+        #[prop(default = true)]
+        pub divider: Prop<bool>,
+        /// Optional trailing header action slot.
+        pub action: Prop<Option<Slot>>,
+        /// Section body content.
+        pub children: Prop<Children>,
+    }
+
+    /// Windows Phone 8.1 content / settings group section with accent `20pt` title,
+    /// optional subtle description, trailing action slot, and optional bottom divider.
+    #[component]
+    pub fn MetroSection(props: MetroSectionProps, _cx: Scope<NoEvent>) -> impl IntoElement {
+        let t = crate::theme::scoped_theme();
+        let title = props.title;
+        let description = props.description;
+        let divider = props.divider;
+        let action = props.action;
+
+        view()
+            .w_full()
+            .flex_col()
+            .gap(px(tokens::SPACE_2))
+            .child(
+                view()
+                    .w_full()
+                    .flex_col()
+                    .gap(px(2.0))
+                    .child(
+                        view()
+                            .w_full()
+                            .flex_row()
+                            .items_center()
+                            .justify_between()
+                            .gap(px(tokens::SPACE_2))
+                            .child(
+                                text(move || title.get())
+                                    .role(AccessibilityRole::Header)
+                                    .font_family(FONT_DISPLAY)
+                                    .font_weight(FontWeight::NORMAL)
+                                    .text_size(px(tokens::TYPE_SUBTITLE))
+                                    .line_height(px(24.0))
+                                    .text_color(move || t.accent()),
+                            )
+                            .child(dynamic(move || {
+                                action.get().map(|slot| view().slot(Some(slot), |s| s))
+                            })),
+                    )
+                    .child(dynamic(move || {
+                        description.get().map(|desc| {
+                            text(desc)
+                                .font_family(FONT_BODY)
+                                .text_size(px(tokens::TYPE_CAPTION))
+                                .line_height(px(16.0))
+                                .text_color(move || t.subtle())
+                                .into_element()
+                        })
+                    })),
+            )
+            .child(
+                view()
+                    .w_full()
+                    .flex_col()
+                    .gap(px(tokens::SPACE_3))
+                    .pt(px(tokens::SPACE_1))
+                    .style_when(
+                        move || divider.get(),
+                        move |s| {
+                            s.pb(px(tokens::SPACE_3))
+                                .border_b_1()
+                                .border_color(move || t.border())
+                        },
+                    )
+                    .child(props.children),
+            )
+    }
+
+    // -----------------------------------------------------------------------
+    // IconCatalog (Searchable 1,263 WindowsIcons Browser & Picker)
+    // -----------------------------------------------------------------------
+
+    /// Props of [`IconCatalog`].
+    #[derive(Debug, Clone, PartialEq, Props)]
+    pub struct IconCatalogProps {
+        /// Controlled search query filtering the `WindowsIcons` catalog.
+        pub query: Prop<Option<SharedString>>,
+        /// Initial search query when uncontrolled (default `""`).
+        #[prop(default)]
+        pub default_query: Prop<SharedString>,
+        /// Optional field label above the search input (defaults to `"search icons"`).
+        pub search_label: Prop<Option<SharedString>>,
+        /// Optional placeholder inside the search input.
+        pub placeholder: Prop<Option<SharedString>>,
+        /// Controlled selected icon name.
+        pub selected: Prop<Option<SharedString>>,
+        /// Maximum number of matching glyphs rendered in the grid (default `24`).
+        #[prop(default = 24)]
+        pub limit: Prop<u32>,
+    }
+
+    /// Events emitted by [`IconCatalog`].
+    #[derive(Debug, Clone, PartialEq, Event)]
+    pub enum IconCatalogEvent {
+        /// User selected an icon glyph tile from the catalog grid.
+        #[args(icon)]
+        Select(IconName),
+        /// Search query text changed.
+        #[args(query)]
+        QueryChange(SharedString),
+    }
+
+    /// Searchable Windows Phone (`WindowsIcons` 1,263 glyphs) icon browser and picker grid.
+    #[component]
+    pub fn IconCatalog(props: IconCatalogProps, cx: Scope<IconCatalogEvent>) -> impl IntoElement {
+        let t = crate::theme::scoped_theme();
+        let own_query = signal(props.default_query.get_untracked());
+        let own_selected = signal(SharedString::from("Home"));
+
+        let cur_query = computed(move || props.query.get().unwrap_or_else(|| own_query.get()));
+        let cur_selected =
+            computed(move || props.selected.get().unwrap_or_else(|| own_selected.get()));
+        let limit = props.limit;
+
+        view()
+            .w_full()
+            .flex_col()
+            .gap(px(tokens::SPACE_3))
+            .child(
+                crate::ui::fields::field()
+                    .label(move || {
+                        Some(
+                            props
+                                .search_label
+                                .get()
+                                .unwrap_or_else(|| SharedString::from("search icons")),
+                        )
+                    })
+                    .child(
+                        crate::ui::fields::input()
+                            .placeholder(move || {
+                                Some(props.placeholder.get().unwrap_or_else(|| {
+                                    SharedString::from(
+                                        "try: camera, wifi, mail, battery, music...",
+                                    )
+                                }))
+                            })
+                            .value(move || Some(cur_query.get()))
+                            .on_change(move |v: &SharedString| {
+                                if props.query.get_untracked().is_none() {
+                                    own_query.set(v.clone());
+                                }
+                                cx.emit(IconCatalogEvent::QueryChange(v.clone()));
+                            }),
+                    ),
+            )
+            .child(
+                text(move || {
+                    let q = cur_query.get();
+                    let matches = IconName::search(q.as_ref());
+                    format!(
+                        "{} matches · selected: {}",
+                        matches.len(),
+                        cur_selected.get()
+                    )
+                })
+                .font_family(FONT_BODY)
+                .text_size(px(tokens::TYPE_CAPTION))
+                .line_height(px(16.0))
+                .text_color(move || t.subtle()),
+            )
+            .child(dynamic(move || {
+                let q = cur_query.get();
+                let max_items = limit.get().max(1) as usize;
+                let matches = IconName::search(q.as_ref());
+                if matches.is_empty() {
+                    return super::empty_state("no matching icons").into_element();
+                }
+                let mut grid = view().w_full().flex_row().flex_wrap().gap(px(tokens::SPACE_2));
+                for ic in matches.into_iter().take(max_items) {
+                    let name: SharedString = format!("{ic:?}").into();
+                    let name_press = name.clone();
+                    let name_cmp = name.clone();
+                    let is_sel = move || cur_selected.get() == name_cmp;
+                    grid = grid.child(
+                        view()
+                            .role(AccessibilityRole::Button)
+                            .label(name_press.clone())
+                            .focusable(true)
+                            .cursor_pointer()
+                            .w(px(86.0))
+                            .py(px(tokens::SPACE_2))
+                            .px(px(tokens::SPACE_1))
+                            .bg(move || t.surface())
+                            .border_1()
+                            .border_color(move || {
+                                if is_sel() {
+                                    t.accent()
+                                } else {
+                                    t.border()
+                                }
+                            })
+                            .active(|s| press_tilt(s, || false))
+                            .flex_col()
+                            .items_center()
+                            .gap(px(4.0))
+                            .on_press(move || {
+                                crate::foundation::feedback::play_sound(
+                                    crate::foundation::feedback::WpSound::Tap,
+                                );
+                                if props.selected.get_untracked().is_none() {
+                                    own_selected.set(name_press.clone());
+                                }
+                                cx.emit(IconCatalogEvent::Select(ic));
+                            })
+                            .child(
+                                wp_icon_svg(ic)
+                                    .size(px(20.0))
+                                    .text_color(move || t.foreground()),
+                            )
+                            .child(
+                                text(name.clone())
+                                    .font_family(FONT_BODY)
+                                    .text_size(px(11.0))
+                                    .line_height(px(14.0))
+                                    .number_of_lines(1)
+                                    .text_color(move || t.subtle()),
+                            ),
+                    );
+                }
+                grid.into_element()
+            }))
+    }
 }
 
 pub use components::{
@@ -2031,14 +2275,16 @@ pub use components::{
     EmptyDescriptionProps, EmptyElement, EmptyHeader, EmptyHeaderElement, EmptyMedia,
     EmptyMediaElement, EmptyMediaProps, EmptyPartProps, EmptyProps, EmptyTitle, EmptyTitleElement,
     EmptyTitleProps, FilterChip, FilterChipElement, FilterChipEvent, FilterChipProps, Heading,
-    HeadingElement, Icon, IconElement, IconProps, ImageCard, ImageCardElement, ImageCardProps, Kbd,
-    KbdElement, KbdGroup, KbdGroupElement, KbdGroupProps, KbdProps, Markdown, MarkdownElement,
-    MarkdownEvent, MarkdownProps, Marquee, MarqueeElement, MarqueeProps, Panel, PanelElement,
-    PanelProps, Separator, SeparatorElement, SeparatorProps, Shortcut, ShortcutElement,
-    ShortcutProps, Subheader, SubheaderElement, Subtitle, SubtitleElement, Surface, SurfaceElement,
-    SurfaceProps, Title, TitleElement, TypeProps, avatar_group, card, card_action, card_content,
-    card_footer, card_header, empty, empty_content, empty_header, empty_media, image_card,
-    kbd_group, separator, surface,
+    HeadingElement, Icon, IconCatalog, IconCatalogElement, IconCatalogEvent, IconCatalogProps,
+    IconElement, IconProps, ImageCard, ImageCardElement, ImageCardProps, Kbd, KbdElement,
+    KbdGroup, KbdGroupElement, KbdGroupProps, KbdProps, Markdown, MarkdownElement, MarkdownEvent,
+    MarkdownProps, Marquee, MarqueeElement, MarqueeProps, MetroSection, MetroSectionElement,
+    MetroSectionProps, Panel, PanelElement, PanelProps, Separator, SeparatorElement,
+    SeparatorProps, Shortcut, ShortcutElement, ShortcutProps, Subheader, SubheaderElement,
+    Subtitle, SubtitleElement, Surface, SurfaceElement, SurfaceProps, Title, TitleElement,
+    TypeProps, avatar_group, card, card_action, card_content, card_footer, card_header, empty,
+    empty_content, empty_header, empty_media, icon_catalog, image_card, kbd_group, metro_section,
+    separator, surface,
 };
 
 // ---------------------------------------------------------------------------
@@ -2251,5 +2497,7 @@ pub(crate) fn register(registry: &mut Registry) {
         .register::<EmptyMedia>()
         .register::<EmptyTitle>()
         .register::<EmptyDescription>()
-        .register::<EmptyContent>();
+        .register::<EmptyContent>()
+        .register::<MetroSection>()
+        .register::<IconCatalog>();
 }
