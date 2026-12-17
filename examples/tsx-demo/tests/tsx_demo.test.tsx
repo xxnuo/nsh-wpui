@@ -20,5 +20,17 @@ describe("nsh-wpui TSX demo", () => {
     await app.waitFor("text:Standalone Metro live tiles with zero shell nesting.");
     await app.press("text:Mail >> nth=0");
     await app.waitFor("text:Last pressed: Mail");
+
+    // Switch to toolkit tab and verify WPToolkit & Coding4Fun TSX controls
+    await app.press("text:toolkit >> nth=0");
+    await app.waitFor("text:WPToolkit & Coding4Fun");
+    await app.waitFor("text:All WPToolkit & Coding4Fun controls run in TSX too.");
+    expect(app.shows("text:Volume boost")).toBe(true);
+    await app.press("role:button[favorite]");
+    await app.waitFor("text:Favorite: Off · CustomBox: none");
+    await app.press("role:button[CustomMessageBox]");
+    await app.waitFor("text:sync offline maps?");
+    await app.press("role:button[download]");
+    await app.waitFor("text:Favorite: Off · CustomBox: leftButton");
   });
 });

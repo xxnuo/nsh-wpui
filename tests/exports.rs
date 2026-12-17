@@ -479,11 +479,46 @@ fn every_control_family_from_controls_md_is_exported_in_tsx() {
         "MetroFlow",
         "TileNotification",
         "MemoryCounter",
+        // Newly ported WPToolkit, Maps, Cimbalino & Coding4Fun controls
+        "CustomMessageBox",
+        "HeaderedContentControl",
+        "HeaderedItemsControl",
+        "GestureListener",
+        "PropertyGrid",
+        "Pushpin",
+        "UserLocationMarker",
+        "ChatBubble",
+        "SuperSlider",
+        "ColorSlider",
+        "ColorSpectrumPicker",
+        "ImageTile",
+        "OpacityToggleButton",
+        "RectangularButton",
+        "MessagePrompt",
+        "PasswordInputPrompt",
+        "ToastPrompt",
+        "LockScreenPreview",
+        "WpDateTimeText",
     ];
 
     for name in required_components {
         let decl = format!("export declare const {name}: ((props: {name}Props) => JSX.Element);");
         assert!(ts.contains(&decl), "missing TSX component declaration {decl:?}");
+    }
+
+    for enum_name in [
+        "ComboboxFilterMode",
+        "HubTileSize",
+        "LongListLayoutMode",
+        "CustomMessageBoxResult",
+        "GestureDirection",
+        "PropertyEditorKind",
+        "ImageTileAnimation",
+        "ToastTextOrientation",
+        "WpDateTimeFormat",
+    ] {
+        let decl = format!("export type {enum_name} =");
+        assert!(ts.contains(&decl), "missing TSX enum declaration {decl:?}");
     }
 }
 

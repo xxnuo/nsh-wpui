@@ -241,3 +241,69 @@ fn gallery_wp_toolkit_and_winrt_controls() {
     app.press("role:button[Zune HD]").unwrap();
     app.wait_for("text:MetroFlow active index: 1").unwrap();
 }
+
+#[test]
+fn gallery_new_wptoolkit_maps_cimbalino_and_coding4fun_controls() {
+    let mut app = start_gallery();
+    app.wait_for("text:gallery").unwrap();
+
+    // Open category 11 (`wp toolkit & winrt`)
+    app.drag(
+        "role:button[toggles & pickers]",
+        point(px(0.0), px(-560.0)),
+        DragOptions::default(),
+    )
+    .unwrap();
+    app.wait(Duration::from_millis(80)).unwrap();
+    app.press("role:button[wp toolkit & winrt]").unwrap();
+    app.wait_for("text:PhoneTextBox (WPToolkit)").unwrap();
+
+    // Calibrated HubTile sizes (Large preset) + ExpanderView NonExpandableHeader
+    app.wait_for("text:Weather · Seattle").unwrap();
+
+    // Switch LongListMultiSelector to Grid mode
+    app.press("role:button[Switch to Grid mode]").unwrap();
+    app.wait_for("text:switch to list mode").unwrap();
+
+    // Open and confirm CustomMessageBox
+    app.press("role:button[CustomMessageBox]").unwrap();
+    app.wait_for("text:download offline map?").unwrap();
+    app.press("role:button[download]").unwrap();
+    app.wait_for("text:CustomBox: LeftButton (checked: yes)")
+        .unwrap();
+
+    // Verify HeaderedContentControl, HeaderedItemsControl & GestureListener
+    app.wait_for("text:HeaderedContentControl").unwrap();
+    app.wait_for("text:HeaderedItemsControl").unwrap();
+    app.wait_for("text:Cimbalino.Phone.Toolkit.Controls").unwrap();
+
+    // Verify Cimbalino PropertyGrid & Maps Pushpin
+    app.press("role:button[Space Needle]").unwrap();
+    app.wait_for("text:Tapped: Space Needle").unwrap();
+
+    // Verify Coding4Fun ChatBubble, ImageTile, OpacityToggleButton & RectangularButton
+    app.wait_for("text:Matches ChatBubble.xaml pixel for pixel.")
+        .unwrap();
+    app.press("role:button[People Hub]").unwrap();
+    app.press("role:button[favorite]").unwrap();
+    app.press("role:button[pin tile]").unwrap();
+    app.wait_for("text:ImageTile taps: 1 · Fav: Off · Rect clicks: 1")
+        .unwrap();
+
+    // Verify Coding4Fun MessagePrompt, ToastPrompt, LockScreenPreview & WpDateTimeText
+    app.press("role:button[MessagePrompt]").unwrap();
+    app.wait_for("text:message prompt").unwrap();
+    app.press("role:button[Complete]").unwrap();
+    app.wait_for("text:Message: Completed · Password: none · Toast: idle")
+        .unwrap();
+
+    app.press("role:button[ToastPrompt]").unwrap();
+    app.wait_for("text:ToastPrompt banner ready — tap to dismiss.")
+        .unwrap();
+    app.press("role:button[Dismiss toast]").unwrap();
+    app.wait_for("text:Message: Completed · Password: none · Toast: Dismissed")
+        .unwrap();
+
+    app.wait_for("text:WP8.1 Toolkit Ship").unwrap();
+    app.wait_for("text:WpDateTimeText formats:").unwrap();
+}
