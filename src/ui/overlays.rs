@@ -395,6 +395,7 @@ pub fn AlertDialogContent(props: AlertDialogContentProps) -> impl IntoElement {
             let scrim_state = state.clone();
             base_modal()
                 .role(AccessibilityRole::AlertDialog)
+                .status_bar_translucent(true)
                 .animation(ModalAnimation::None)
                 .pointer_events(move || presence.pointer_events())
                 .label(move || title_sig.get().unwrap_or_default())
@@ -723,6 +724,7 @@ pub fn DialogContent(props: DialogContentProps) -> impl IntoElement {
             let is_center = move || props.placement.get() == DialogPlacement::Center;
             base_modal()
                 .role(AccessibilityRole::Dialog)
+                .status_bar_translucent(true)
                 .animation(ModalAnimation::None)
                 .pointer_events(move || presence.pointer_events())
                 .label(move || title_sig.get().unwrap_or_default())
@@ -810,7 +812,10 @@ pub fn DialogContent(props: DialogContentProps) -> impl IntoElement {
                                     let close_state = close_state.clone();
                                     view()
                                         .absolute()
-                                        .top(px(tokens::SPACE_4))
+                                        .top(move || {
+                                            px(tokens::SPACE_4
+                                                + if is_center() { 0.0 } else { safe_area().top.0 })
+                                        })
                                         .right(px(tokens::SPACE_4))
                                         .child(wp_close_icon_button(t, move || {
                                             close_state.set(false)
@@ -2353,6 +2358,7 @@ pub fn CommandDialog(props: CommandDialogProps, cx: Scope<CommandDialogEvent>) -
             let select_cmd = state.clone();
             base_modal()
                 .role(AccessibilityRole::Dialog)
+                .status_bar_translucent(true)
                 .animation(ModalAnimation::None)
                 .pointer_events(move || presence.pointer_events())
                 .label(move || props.title.get().unwrap_or_else(|| "Command Palette".into()))
@@ -2385,7 +2391,7 @@ pub fn CommandDialog(props: CommandDialogProps, cx: Scope<CommandDialogEvent>) -
                             .flex_col()
                             .items_center()
                             .justify_start()
-                            .pt(px(56.0))
+                            .pt(move || px(56.0 + safe_area().top.0))
                             .px(px(tokens::SPACE_4))
                             .pointer_events(move || {
                                 if presence.closing.get() {
@@ -5081,6 +5087,7 @@ pub fn TaskSwitcher(props: TaskSwitcherProps, cx: Scope<TaskSwitcherEvent>) -> i
 
             base_modal()
                 .role(AccessibilityRole::Dialog)
+                .status_bar_translucent(true)
                 .animation(ModalAnimation::None)
                 .pointer_events(move || presence.pointer_events())
                 .label("Task Switcher")
@@ -5115,7 +5122,9 @@ pub fn TaskSwitcher(props: TaskSwitcherProps, cx: Scope<TaskSwitcherEvent>) -> i
                         .flex_col()
                         .justify_center()
                         .gap(px(tokens::SPACE_4))
-                        .p(px(tokens::SPACE_6))
+                        .px(px(tokens::SPACE_6))
+                        .pt(move || px(tokens::SPACE_6 + safe_area().top.0))
+                        .pb(move || px(tokens::SPACE_6 + safe_area().bottom.0))
                         .pointer_events(move || {
                             if presence.closing.get() {
                                 PointerEvents::None

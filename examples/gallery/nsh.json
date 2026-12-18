@@ -5,6 +5,10 @@
   "build": 1,
   "theme": "../../themes/wpui.json",
   "locales": ["en", "zh-CN"],
+  "window": {
+    "title": "NSH-WPUI Gallery",
+    "defaultSize": { "width": 420, "height": 820 }
+  },
   "rust": ".",
   "root": "Gallery"
 }

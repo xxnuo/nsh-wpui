@@ -2971,6 +2971,7 @@ pub fn InputPrompt(props: InputPromptProps, cx: Scope<InputPromptEvent>) -> impl
                                                         .get()
                                                         .unwrap_or_else(|| crate::wp_text("ok"))
                                                 })
+                                                .w_full()
                                                 .primary()
                                                 .on_press(move || {
                                                     cx.emit(InputPromptEvent::Submit(
@@ -2988,6 +2989,7 @@ pub fn InputPrompt(props: InputPromptProps, cx: Scope<InputPromptEvent>) -> impl
                                                         .get()
                                                         .unwrap_or_else(|| crate::wp_text("cancel"))
                                                 })
+                                                .w_full()
                                                 .on_press(move || {
                                                     cx.emit(InputPromptEvent::Cancel);
                                                     set_open(false);
@@ -3666,6 +3668,7 @@ pub fn CustomMessageBox(
                                 row = row.child(
                                     view().flex_1().child(
                                         button(lbl)
+                                            .w_full()
                                             .disabled(move || props.left_button_disabled.get())
                                             .on_press(move || {
                                                 if !props.left_button_disabled.get_untracked() {
@@ -3679,6 +3682,7 @@ pub fn CustomMessageBox(
                                 row = row.child(
                                     view().flex_1().child(
                                         button(lbl)
+                                            .w_full()
                                             .disabled(move || props.right_button_disabled.get())
                                             .on_press(move || {
                                                 if !props.right_button_disabled.get_untracked() {

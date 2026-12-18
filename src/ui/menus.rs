@@ -708,6 +708,7 @@ pub fn ContextMenuContent(props: ContextMenuContentProps) -> impl IntoElement {
                 play_motion(&anim, swivel_in());
                 base_modal()
                     .role(AccessibilityRole::Menu)
+                    .status_bar_translucent(true)
                     .animation(ModalAnimation::Fade)
                     .label("Context Menu")
                     .close_on_escape(false)
