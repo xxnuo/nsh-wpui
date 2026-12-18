@@ -23,14 +23,21 @@ fn start_gallery() -> Headless {
 fn gallery_home_mouse_drag_scroll_and_categories() {
     let mut app = start_gallery();
 
-    // 1. Clean WP8.1 Gallery Home Directory (zero nested shells)
+    // 1. Clean WP8.1 Component Showcase Home (no fake status bar, no OS simulator hero banner)
     app.wait_for("text:gallery").unwrap();
-    app.wait_for("text:WP8.1 Full System").unwrap();
-    app.wait_for("text:Panorama Hub Demo").unwrap();
+    app.wait_for("text:COMPONENT CATALOG").unwrap();
     app.wait_for("text:typography & icons").unwrap();
     app.wait_for("text:toggles & pickers").unwrap();
     assert!(
-        !app.shows("role:button[contract pickers]"),
+        !app.shows("text:10:24"),
+        "Showcase app must not render a permanent fake OS status bar"
+    );
+    assert!(
+        !app.shows("text:WP8.1 Full System"),
+        "Home screen must focus on component catalog instead of OS simulator banner"
+    );
+    assert!(
+        !app.shows("role:button[shell & overlays]"),
         "lower categories should initially be below the 420x820 fold"
     );
 
@@ -59,6 +66,9 @@ fn gallery_home_mouse_drag_scroll_and_categories() {
     app.wait_for("text:delete draft?").unwrap();
     app.press("role:button[delete]").unwrap();
     app.wait_for("text:Dialog result: Confirmed delete")
+        .unwrap();
+    app.press("role:button[Dismiss notification]").unwrap();
+    app.wait_for_gone("text:Draft deleted", Duration::from_millis(600))
         .unwrap();
     app.press("role:button[Back to Gallery]").unwrap();
     app.wait_for("text:COMPONENT CATALOG").unwrap();
@@ -98,12 +108,18 @@ fn gallery_home_mouse_drag_scroll_and_categories() {
 #[test]
 fn gallery_panorama_mode_mouse_drag_and_exit() {
     let mut app = start_gallery();
-    app.wait_for("text:Panorama Hub Demo").unwrap();
+    app.wait_for("text:navigation & bars").unwrap();
 
-    // Launch peer full-bleed Panorama Hub mode
-    app.press("role:button[Panorama Hub Demo]").unwrap();
+    // Launch Panorama Hub demo from `navigation & bars` (zero fake chrome)
+    app.press("role:button[navigation & bars]").unwrap();
+    app.wait_for("text:ApplicationBar (live bottom bar)").unwrap();
+    app.press("role:button[launch Panorama demo]").unwrap();
     app.wait_for("text:panorama").unwrap();
     app.wait_for("text:whats new").unwrap();
+    assert!(
+        !app.shows("text:10:24"),
+        "Panorama showcase must not glue a fake status bar onto the screen"
+    );
 
     // Mouse-drag left to swipe to next section ("recent")
     app.drag(
@@ -130,10 +146,26 @@ fn gallery_panorama_mode_mouse_drag_and_exit() {
 #[test]
 fn gallery_os_mode_fullscreen_and_clean_exit() {
     let mut app = start_gallery();
-    app.wait_for("text:WP8.1 Full System").unwrap();
+    app.wait_for("text:toggles & pickers").unwrap();
 
-    // Launch peer full-screen WP8.1 OS mode (zero gallery_slot nesting)
-    app.press("role:button[WP8.1 Full System]").unwrap();
+    // Scroll Home down to `shell & overlays` and launch the optional WpOsShell preview on demand
+    app.drag(
+        "role:button[toggles & pickers]",
+        point(px(0.0), px(-560.0)),
+        DragOptions::default(),
+    )
+    .unwrap();
+    app.wait(Duration::from_millis(80)).unwrap();
+    app.press("role:button[shell & overlays]").unwrap();
+    app.wait_for("text:shell curtains").unwrap();
+    app.drag(
+        "text:shell curtains",
+        point(px(0.0), px(-420.0)),
+        DragOptions::default(),
+    )
+    .unwrap();
+    app.wait(Duration::from_millis(80)).unwrap();
+    app.press("role:button[preview WpOsShell]").unwrap();
     app.wait_for("role:button[Exit to Gallery]").unwrap();
     app.wait_for("text:Phone").unwrap();
 

@@ -15,19 +15,12 @@ use nsh_wpui::{
     PickerPhotoItem, SeriesData, SharePayload, ThemeMode, WpAccent, tokens,
 };
 
-/// Live controls for the single root `StatusBar` and `ApplicationBar` (zero nested mini-bars).
+/// Live controls for the single root `ApplicationBar` and Panorama launcher (zero fake top/bottom chrome).
 #[derive(Clone)]
 pub struct RootBarsState {
-    pub network: Signal<NetworkType>,
-    pub signal_bars: Signal<u32>,
-    pub airplane: Signal<bool>,
-    pub roaming: Signal<bool>,
-    pub vibrate: Signal<bool>,
-    pub alarm: Signal<bool>,
-    pub charging: Signal<bool>,
-    pub battery: Signal<u32>,
     pub appbar_mode: Signal<AppBarMode>,
     pub appbar_open: Signal<bool>,
+    pub open_panorama: Rc<dyn Fn()>,
 }
 
 /// Root-level overlay & HUD launchers wired directly to the single root `WpShell`.
@@ -42,6 +35,7 @@ pub struct RootOverlayLaunchers {
     pub open_incoming_call: Rc<dyn Fn()>,
     pub open_phone_call: Rc<dyn Fn()>,
     pub open_oobe: Rc<dyn Fn()>,
+    pub open_os_shell: Rc<dyn Fn()>,
     pub toggle_grid: Rc<dyn Fn()>,
     pub grid_active: ReadSignal<bool>,
     pub last_event: ReadSignal<SharedString>,
@@ -58,10 +52,20 @@ const ACCENT_SWATCHES: [(&str, WpAccent); 8] = [
     ("teal", WpAccent::Teal),
 ];
 
-/// Category 6: Live root StatusBar, live root ApplicationBar, Theme/Accent switching,
-/// ThemeScope, and standalone Pivot demonstration.
+/// Category 6: ApplicationBar, Panorama, Theme/Accent switching, ThemeScope, Pivot, and StatusBar/SystemNavBar previews.
 pub fn cat_navigation_bars(bars: RootBarsState) -> AnyElement {
     let cur_mode_label = signal(SharedString::from("Dark"));
+    let preview_network = signal(NetworkType::Lte);
+    let preview_signal = signal(4_u32);
+    let preview_battery = signal(88_u32);
+    let preview_airplane = signal(false);
+    let preview_roaming = signal(false);
+    let preview_vibrate = signal(false);
+    let preview_quiet = signal(true);
+    let preview_charging = signal(true);
+    let preview_can_back = signal(true);
+    let nav_event = signal(SharedString::from("none"));
+    let open_panorama = bars.open_panorama.clone();
 
     view()
         .w_full()
@@ -70,102 +74,8 @@ pub fn cat_navigation_bars(bars: RootBarsState) -> AnyElement {
         .pb(px(tokens::SPACE_6))
         .child(
             wp::metro_section()
-                .title("live root StatusBar")
-                .description(
-                    "Controls the real StatusBar docked at the top of the window — no fake miniature bars.",
-                )
-                .child(
-                    view()
-                        .w_full()
-                        .flex_col()
-                        .gap(px(tokens::SPACE_3))
-                        .child(
-                            wp::wrap_panel()
-                                .child(wp::button("cycle network").small().on_press(move || {
-                                    bars.network.update(|n| {
-                                        *n = match *n {
-                                            NetworkType::Lte => NetworkType::HspaPlus,
-                                            NetworkType::HspaPlus => NetworkType::ThreeG,
-                                            NetworkType::ThreeG => NetworkType::Edge,
-                                            NetworkType::Edge => NetworkType::None,
-                                            NetworkType::None => NetworkType::Lte,
-                                            _ => NetworkType::Lte,
-                                        };
-                                    });
-                                }))
-                                .child(wp::button("signal +").small().on_press(move || {
-                                    bars.signal_bars.update(|s| *s = (*s + 1) % 6);
-                                }))
-                                .child(wp::button("battery -10%").small().on_press(move || {
-                                    bars.battery.update(|b| {
-                                        *b = if *b <= 15 { 100 } else { *b - 10 };
-                                    });
-                                })),
-                        )
-                        .child(
-                            wp::wrap_panel()
-                                .child(
-                                    wp::button(move || {
-                                        if bars.airplane.get() {
-                                            SharedString::from("airplane: on")
-                                        } else {
-                                            SharedString::from("airplane: off")
-                                        }
-                                    })
-                                    .small()
-                                    .on_press(move || bars.airplane.update(|v| *v = !*v)),
-                                )
-                                .child(
-                                    wp::button(move || {
-                                        if bars.roaming.get() {
-                                            SharedString::from("roaming: on")
-                                        } else {
-                                            SharedString::from("roaming: off")
-                                        }
-                                    })
-                                    .small()
-                                    .on_press(move || bars.roaming.update(|v| *v = !*v)),
-                                )
-                                .child(
-                                    wp::button(move || {
-                                        if bars.vibrate.get() {
-                                            SharedString::from("vibrate: on")
-                                        } else {
-                                            SharedString::from("vibrate: off")
-                                        }
-                                    })
-                                    .small()
-                                    .on_press(move || bars.vibrate.update(|v| *v = !*v)),
-                                )
-                                .child(
-                                    wp::button(move || {
-                                        if bars.alarm.get() {
-                                            SharedString::from("quiet hours: on")
-                                        } else {
-                                            SharedString::from("quiet hours: off")
-                                        }
-                                    })
-                                    .small()
-                                    .on_press(move || bars.alarm.update(|v| *v = !*v)),
-                                )
-                                .child(
-                                    wp::button(move || {
-                                        if bars.charging.get() {
-                                            SharedString::from("charging: on")
-                                        } else {
-                                            SharedString::from("charging: off")
-                                        }
-                                    })
-                                    .small()
-                                    .on_press(move || bars.charging.update(|v| *v = !*v)),
-                                ),
-                        ),
-                ),
-        )
-        .child(
-            wp::metro_section()
-                .title("live root ApplicationBar")
-                .description("Controls the real ApplicationBar anchored above the SystemNavBar.")
+                .title("ApplicationBar (live bottom bar)")
+                .description("Controls the real ApplicationBar anchored at the bottom of the app.")
                 .child(
                     wp::wrap_panel()
                         .child(wp::button("default bar").small().on_press(move || {
@@ -186,6 +96,20 @@ pub fn cat_navigation_bars(bars: RootBarsState) -> AnyElement {
                             .primary()
                             .on_press(move || bars.appbar_open.update(|v| *v = !*v)),
                         ),
+                ),
+        )
+        .child(
+            wp::metro_section()
+                .title("Panorama (full-bleed layout)")
+                .description(
+                    "Launch the full-bleed horizontal parallax Panorama hub showcase without simulator chrome.",
+                )
+                .child(
+                    wp::wrap_panel().child(
+                        wp::button("launch Panorama demo")
+                            .primary()
+                            .on_press(move || open_panorama()),
+                    ),
                 ),
         )
         .child(
@@ -278,6 +202,161 @@ pub fn cat_navigation_bars(bars: RootBarsState) -> AnyElement {
                                 .value("flagged")
                                 .header("flagged")
                                 .child(wp::body("2 flagged specifications for Windows Phone 8.1.")),
+                        ),
+                ),
+        )
+        .child(
+            wp::metro_section()
+                .title("StatusBar (component preview)")
+                .description(
+                    "Interactive StatusBar component preview card (keeps real app chrome clean).",
+                )
+                .child(
+                    view()
+                        .w_full()
+                        .flex_col()
+                        .gap(px(tokens::SPACE_3))
+                        .child(
+                            view()
+                                .w_full()
+                                .border_1()
+                                .border_color(move || tokens::border())
+                                .bg(move || tokens::surface())
+                                .child(
+                                    wp::status_bar()
+                                        .time("10:24")
+                                        .network_type(move || preview_network.get())
+                                        .signal(move || preview_signal.get())
+                                        .airplane(move || preview_airplane.get())
+                                        .roaming(move || preview_roaming.get())
+                                        .vibrate(move || preview_vibrate.get())
+                                        .quiet_hours(move || preview_quiet.get())
+                                        .battery(move || preview_battery.get())
+                                        .charging(move || preview_charging.get()),
+                                ),
+                        )
+                        .child(
+                            wp::wrap_panel()
+                                .child(wp::button("cycle network").small().on_press(move || {
+                                    preview_network.update(|n| {
+                                        *n = match *n {
+                                            NetworkType::Lte => NetworkType::HspaPlus,
+                                            NetworkType::HspaPlus => NetworkType::ThreeG,
+                                            NetworkType::ThreeG => NetworkType::Edge,
+                                            NetworkType::Edge => NetworkType::None,
+                                            NetworkType::None => NetworkType::Lte,
+                                            _ => NetworkType::Lte,
+                                        };
+                                    });
+                                }))
+                                .child(wp::button("signal +").small().on_press(move || {
+                                    preview_signal.update(|s| *s = (*s + 1) % 6);
+                                }))
+                                .child(wp::button("battery -10%").small().on_press(move || {
+                                    preview_battery.update(|b| {
+                                        *b = if *b <= 15 { 100 } else { *b - 10 };
+                                    });
+                                }))
+                                .child(
+                                    wp::button(move || {
+                                        if preview_airplane.get() {
+                                            SharedString::from("airplane: on")
+                                        } else {
+                                            SharedString::from("airplane: off")
+                                        }
+                                    })
+                                    .small()
+                                    .on_press(move || preview_airplane.update(|v| *v = !*v)),
+                                )
+                                .child(
+                                    wp::button(move || {
+                                        if preview_roaming.get() {
+                                            SharedString::from("roaming: on")
+                                        } else {
+                                            SharedString::from("roaming: off")
+                                        }
+                                    })
+                                    .small()
+                                    .on_press(move || preview_roaming.update(|v| *v = !*v)),
+                                )
+                                .child(
+                                    wp::button(move || {
+                                        if preview_vibrate.get() {
+                                            SharedString::from("vibrate: on")
+                                        } else {
+                                            SharedString::from("vibrate: off")
+                                        }
+                                    })
+                                    .small()
+                                    .on_press(move || preview_vibrate.update(|v| *v = !*v)),
+                                )
+                                .child(
+                                    wp::button(move || {
+                                        if preview_quiet.get() {
+                                            SharedString::from("quiet: on")
+                                        } else {
+                                            SharedString::from("quiet: off")
+                                        }
+                                    })
+                                    .small()
+                                    .on_press(move || preview_quiet.update(|v| *v = !*v)),
+                                )
+                                .child(
+                                    wp::button(move || {
+                                        if preview_charging.get() {
+                                            SharedString::from("charging: on")
+                                        } else {
+                                            SharedString::from("charging: off")
+                                        }
+                                    })
+                                    .small()
+                                    .on_press(move || preview_charging.update(|v| *v = !*v)),
+                                ),
+                        ),
+                ),
+        )
+        .child(
+            wp::metro_section()
+                .title("SystemNavBar (component preview)")
+                .description("Sandboxed WP8.1 Back / Start / Search navigation bar preview.")
+                .child(
+                    view()
+                        .w_full()
+                        .flex_col()
+                        .gap(px(tokens::SPACE_3))
+                        .child(
+                            view()
+                                .w_full()
+                                .border_1()
+                                .border_color(move || tokens::border())
+                                .bg(move || tokens::surface())
+                                .child(
+                                    wp::system_nav_bar()
+                                        .can_go_back(move || preview_can_back.get())
+                                        .on_back(move || nav_event.set("Back".into()))
+                                        .on_task_switcher(move || {
+                                            nav_event.set("TaskSwitcher".into())
+                                        })
+                                        .on_start(move || nav_event.set("Start".into()))
+                                        .on_search(move || nav_event.set("Search".into())),
+                                ),
+                        )
+                        .child(
+                            wp::wrap_panel()
+                                .child(
+                                    wp::button(move || {
+                                        if preview_can_back.get() {
+                                            SharedString::from("can_go_back: on")
+                                        } else {
+                                            SharedString::from("can_go_back: off")
+                                        }
+                                    })
+                                    .small()
+                                    .on_press(move || preview_can_back.update(|v| *v = !*v)),
+                                )
+                                .child(wp::caption(move || {
+                                    format!("Last nav key: {}", nav_event.get())
+                                })),
                         ),
                 ),
         )
@@ -983,7 +1062,7 @@ pub fn cat_media_maps_charts() -> AnyElement {
         .into_element()
 }
 
-/// Category 10: Triggers all root-level Windows Phone 8.1 overlays & HUDs on the single root shell.
+/// Category 11: On-demand Windows Phone 8.1 shell overlays, HUDs & optional WpOsShell preview.
 pub fn cat_system_overlays_hud(hud: RootOverlayLaunchers) -> AnyElement {
     let ac = hud.open_action_center.clone();
     let ls = hud.open_lock_screen.clone();
@@ -994,6 +1073,7 @@ pub fn cat_system_overlays_hud(hud: RootOverlayLaunchers) -> AnyElement {
     let inc = hud.open_incoming_call.clone();
     let cal = hud.open_phone_call.clone();
     let oob = hud.open_oobe.clone();
+    let os_shell = hud.open_os_shell.clone();
     let grd = hud.toggle_grid.clone();
     let grid_active = hud.grid_active;
     let last_event = hud.last_event;
@@ -1060,6 +1140,18 @@ pub fn cat_system_overlays_hud(hud: RootOverlayLaunchers) -> AnyElement {
                         .child(wp::caption(move || {
                             format!("Last overlay event: {}", last_event.get())
                         })),
+                ),
+        )
+        .child(
+            wp::metro_section()
+                .title("WpOsShell (optional full shell demo)")
+                .description("Preview the library's full 21-app WpOsShell container on demand.")
+                .child(
+                    wp::wrap_panel().child(
+                        wp::button("preview WpOsShell")
+                            .primary()
+                            .on_press(move || os_shell()),
+                    ),
                 ),
         )
         .into_element()

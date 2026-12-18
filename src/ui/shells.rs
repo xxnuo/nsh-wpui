@@ -5610,7 +5610,13 @@ pub fn WpShell(props: WpShellProps, cx: Scope<WpShellEvent>) -> impl IntoElement
         .h_full()
         .flex_col()
         .overflow_hidden()
-        .bg(move || t.chrome())
+        .bg(move || {
+            if props.status_bar.get() || props.system_nav_bar.get() {
+                t.chrome()
+            } else {
+                t.background()
+            }
+        })
         .text_color(move || t.foreground())
         .pt(move || {
             if props.safe_area.get() {

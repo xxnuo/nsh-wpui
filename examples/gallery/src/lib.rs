@@ -9,9 +9,8 @@ use std::rc::Rc;
 
 use nsh_core::{Size as WindowSize, element::desktop::window as app_window, prelude::*};
 use nsh_wpui::{
-    self as wp, AppBarMode, BannerTileVariant, IconName, LockBadge, NetworkType, NotificationItem,
-    OobeWizardEvent, PhoneCallState, QuickActionItem, TaskCard, ThemeMode, WpAccent, active_theme,
-    tokens,
+    self as wp, AppBarMode, IconName, LockBadge, NotificationItem, OobeWizardEvent, PhoneCallState,
+    QuickActionItem, TaskCard, ThemeMode, WpAccent, active_theme, tokens,
 };
 
 use crate::{
@@ -57,10 +56,10 @@ impl Category {
         Category::TilesListsData,
         Category::NavigationBars,
         Category::DialogsProgress,
-        Category::ContractPickers,
-        Category::MediaMapsCharts,
-        Category::SystemOverlaysHud,
         Category::WpToolkitWinRt,
+        Category::MediaMapsCharts,
+        Category::ContractPickers,
+        Category::SystemOverlaysHud,
     ];
 
     fn title(self) -> &'static str {
@@ -72,10 +71,10 @@ impl Category {
             Category::TilesListsData => "tiles, lists & data",
             Category::NavigationBars => "navigation & bars",
             Category::DialogsProgress => "dialogs & progress",
-            Category::ContractPickers => "contract pickers",
-            Category::MediaMapsCharts => "media, maps & charts",
-            Category::SystemOverlaysHud => "system overlays & hud",
             Category::WpToolkitWinRt => "wp toolkit & winrt",
+            Category::MediaMapsCharts => "media, maps & charts",
+            Category::ContractPickers => "contract pickers",
+            Category::SystemOverlaysHud => "shell & overlays",
         }
     }
 
@@ -86,15 +85,57 @@ impl Category {
             Category::InputsKeyboards => "text boxes, PIN, WordFlow keyboard, dialer & haptics",
             Category::TogglesPickers => "switches, checkboxes, sliders, ListPicker, date & time",
             Category::TilesListsData => "live tiles, SemanticZoom & reorderable ListView",
-            Category::NavigationBars => "live root StatusBar, ApplicationBar, theme & Pivot",
+            Category::NavigationBars => "ApplicationBar, Pivot, Panorama, Theme & bar previews",
             Category::DialogsProgress => "MessageBox, Dialog, ProgressBar, alerts & toasts",
-            Category::ContractPickers => "all 9 Windows Phone 8.1 system contract pickers",
+            Category::WpToolkitWinRt => "WPToolkit, WinRT XAML, Coding4Fun & Cimbalino controls",
             Category::MediaMapsCharts => "MediaPlayer, Ink, Map, Camera & Charts (3-tab Pivot)",
-            Category::SystemOverlaysHud => "ActionCenter, LockScreen, TaskSwitcher, Cortana & HUD",
-            Category::WpToolkitWinRt => "Visual Studio WPToolkit, WinRT XAML & Coding4Fun controls",
+            Category::ContractPickers => "all 9 Windows Phone 8.1 system contract pickers",
+            Category::SystemOverlaysHud => "on-demand ActionCenter, LockScreen, HUDs & WpOsShell preview",
         }
     }
+
+    fn keywords(self) -> &'static str {
+        match self {
+            Category::TypographyIcons => {
+                "title subtitle body caption badge chip avatar icon kbd metro"
+            }
+            Category::ButtonsActions => "button hyperlink toggle context menu dropdown action",
+            Category::InputsKeyboards => "textbox input password pin keyboard dialer haptics",
+            Category::TogglesPickers => {
+                "switch checkbox radio slider rating listpicker datepicker timepicker color"
+            }
+            Category::TilesListsData => "tile hub semantic zoom listview banner reorder",
+            Category::NavigationBars => {
+                "appbar applicationbar pivot panorama theme accent statusbar navbar"
+            }
+            Category::DialogsProgress => {
+                "messagebox dialog progressbar performance ring alert toast errorbar"
+            }
+            Category::WpToolkitWinRt => {
+                "hubtile expanderview phonetextbox longlistmultiselector custommessagebox gesture propertygrid pushpin superslider imagetile chatbubble lockscreenpreview datetime"
+            }
+            Category::MediaMapsCharts => "mediaplayer ink map camera lens bar area pie chart",
+            Category::ContractPickers => {
+                "ringtone file photo contact phone share chooser contract"
+            }
+            Category::SystemOverlaysHud => {
+                "actioncenter lockscreen taskswitcher volume cortana call oobe grid shell"
+            }
+        }
+    }
+
+    fn matches_query(self, query: &str) -> bool {
+        let q = query.trim().to_ascii_lowercase();
+        if q.is_empty() {
+            return true;
+        }
+        self.title().to_ascii_lowercase().contains(&q)
+            || self.subtitle().to_ascii_lowercase().contains(&q)
+            || self.keywords().to_ascii_lowercase().contains(&q)
+    }
 }
+
+const ACCENT_NAMES: [&str; 6] = ["Cyan", "Emerald", "Cobalt", "Magenta", "Amber", "Crimson"];
 
 const ACCENT_CYCLE: [WpAccent; 6] = [
     WpAccent::Cyan,
@@ -126,18 +167,11 @@ fn gallery_body() -> impl IntoElement {
     let mode = signal(RootMode::Catalog);
     let active_cat = signal(None::<Category>);
 
-    // Live root StatusBar + ApplicationBar state (controlled directly by `navigation & bars`)
-    let net_type = signal(NetworkType::Lte);
-    let sig_bars = signal(4_u32);
-    let airplane = signal(false);
-    let roaming = signal(false);
-    let vibrate = signal(false);
-    let alarm = signal(true);
-    let charging = signal(true);
-    let battery = signal(88_u32);
     let appbar_mode = signal(AppBarMode::Mini);
     let appbar_open = signal(false);
     let accent_idx = signal(0_usize);
+    let about_open = signal(false);
+    let filter_query = signal(SharedString::default());
 
     // Root shell curtains & global HUD overlays (zero nesting)
     let ac_open = signal(false);
@@ -196,16 +230,9 @@ fn gallery_body() -> impl IntoElement {
     ];
 
     let bars_state = RootBarsState {
-        network: net_type,
-        signal_bars: sig_bars,
-        airplane,
-        roaming,
-        vibrate,
-        alarm,
-        charging,
-        battery,
         appbar_mode,
         appbar_open,
+        open_panorama: Rc::new(move || mode.set(RootMode::Panorama)),
     };
 
     let overlay_launchers = RootOverlayLaunchers {
@@ -244,6 +271,9 @@ fn gallery_body() -> impl IntoElement {
         open_oobe: Rc::new(move || {
             oobe_open.set(true);
             last_hud_event.set("Opened OobeWizard".into());
+        }),
+        open_os_shell: Rc::new(move || {
+            mode.set(RootMode::Os);
         }),
         toggle_grid: Rc::new(move || {
             grid_helper.update(|g| *g = !*g);
@@ -285,13 +315,16 @@ fn gallery_body() -> impl IntoElement {
             RootMode::Os => wp::wp_os_shell()
                 .show_hardware_strip(true)
                 .exit_label(Some("Exit".into()))
-                .on_exit(move || mode.set(RootMode::Catalog))
+                .on_exit(move || {
+                    active_cat.set(None);
+                    mode.set(RootMode::Catalog);
+                })
                 .into_element(),
 
             RootMode::Panorama => wp::wp_shell()
                 .safe_area(true)
-                .status_bar(true)
-                .time(Some("10:24".into()))
+                .status_bar(false)
+                .system_nav_bar(false)
                 .can_go_back(true)
                 .on_back(move || mode.set(RootMode::Catalog))
                 .on_start(move || mode.set(RootMode::Catalog))
@@ -315,9 +348,10 @@ fn gallery_body() -> impl IntoElement {
                                             .accent(WpAccent::Cyan),
                                     )
                                     .child(
-                                        wp::button("back to gallery")
-                                            .primary()
-                                            .on_press(move || mode.set(RootMode::Catalog)),
+                                        wp::button("back to gallery").primary().on_press(move || {
+                                            active_cat.set(None);
+                                            mode.set(RootMode::Catalog);
+                                        }),
                                     ),
                             ),
                         )
@@ -356,14 +390,14 @@ fn gallery_body() -> impl IntoElement {
                                     .columns(2)
                                     .child(
                                         wp::tile()
-                                            .title("WP 8.1 OS")
-                                            .icon(IconName::Phone)
+                                            .title("Toggle Theme")
+                                            .icon(IconName::Moon)
                                             .accent(WpAccent::Cobalt)
-                                            .on_press(move || mode.set(RootMode::Os)),
+                                            .on_press(toggle_theme),
                                     )
                                     .child(
                                         wp::tile()
-                                            .title("Gallery")
+                                            .title("Back to Gallery")
                                             .icon(IconName::Grid)
                                             .accent(WpAccent::Emerald)
                                             .on_press(move || mode.set(RootMode::Catalog)),
@@ -385,6 +419,7 @@ fn gallery_body() -> impl IntoElement {
                         wp::wp_shell()
                             .safe_area(true)
                             .status_bar(false)
+                            .system_nav_bar(false)
                             .can_go_back(move || active_cat.get().is_some())
                             .action_center_open(move || Some(ac_open.get()))
                             .on_action_center_open_change(move |v: &bool| ac_open.set(*v))
@@ -414,19 +449,24 @@ fn gallery_body() -> impl IntoElement {
                                     )
                                     .child(
                                         wp::app_bar_button()
-                                            .label("wp 8.1 os")
-                                            .icon(IconName::Phone)
-                                            .on_press(move || mode.set(RootMode::Os)),
-                                    )
-                                    .child(
-                                        wp::app_bar_menu_item()
-                                            .label("open panorama hub")
+                                            .label("panorama")
+                                            .icon(IconName::Grid)
                                             .on_press(move || mode.set(RootMode::Panorama)),
                                     )
                                     .child(
                                         wp::app_bar_menu_item()
                                             .label("toggle metro grid")
                                             .on_press(move || grid_helper.update(|g| *g = !*g)),
+                                    )
+                                    .child(
+                                        wp::app_bar_menu_item()
+                                            .label("about gallery")
+                                            .on_press(move || about_open.set(true)),
+                                    )
+                                    .child(
+                                        wp::app_bar_menu_item()
+                                            .label("preview os shell")
+                                            .on_press(move || mode.set(RootMode::Os)),
                                     ),
                             )
                             .action_center(
@@ -435,8 +475,8 @@ fn gallery_body() -> impl IntoElement {
                                     .on_open_change(move |v: &bool| ac_open.set(*v))
                                     .quick_actions(qa)
                                     .notifications(move || notifications.get())
-                                    .battery_percent(move || Some(battery.get()))
-                                    .charging(move || charging.get())
+                                    .battery_percent(88_u32)
+                                    .charging(true)
                                     .on_quick_action(move |id: &SharedString| {
                                         if id.as_ref() == "theme" {
                                             toggle_theme();
@@ -483,37 +523,23 @@ fn gallery_body() -> impl IntoElement {
                             )
                             .child(
                                 view()
-                                    .size_full()
-                                    .flex_col()
-                                    .child(
-                                        wp::status_bar()
-                                            .time("10:24")
-                                            .network_type(move || net_type.get())
-                                            .signal(move || sig_bars.get())
-                                            .airplane(move || airplane.get())
-                                            .roaming(move || roaming.get())
-                                            .vibrate(move || vibrate.get())
-                                            .quiet_hours(move || alarm.get())
-                                            .battery(move || battery.get())
-                                            .charging(move || charging.get())
-                                            .on_pull(move || ac_open.set(true))
-                                            .on_tap(move || ac_open.set(true)),
-                                    )
-                                    .child(
-                                        view()
-                                            .flex_1()
-                                            .min_h_0()
-                                            .w_full()
-                                            .child(dynamic(move || match active_cat.get() {
-                                                None => catalog_home(mode, active_cat),
-                                                Some(cat) => catalog_detail(
-                                                    cat,
-                                                    active_cat,
-                                                    bars.clone(),
-                                                    hud.clone(),
-                                                ),
-                                            })),
-                                    ),
+                                    .flex_1()
+                                    .min_h_0()
+                                    .w_full()
+                                    .child(dynamic(move || match active_cat.get() {
+                                        None => catalog_home(
+                                            filter_query,
+                                            active_cat,
+                                            toggle_theme,
+                                            accent_idx,
+                                        ),
+                                        Some(cat) => catalog_detail(
+                                            cat,
+                                            active_cat,
+                                            bars.clone(),
+                                            hud.clone(),
+                                        ),
+                                    })),
                             ),
                     )
                     .child(
@@ -600,13 +626,57 @@ fn gallery_body() -> impl IntoElement {
                             }),
                     )
                     .child(wp::metro_grid_helper().visible(move || grid_helper.get()))
+                    .child(
+                        wp::about_prompt()
+                            .open(move || Some(about_open.get()))
+                            .app_title("NSH-WPUI Gallery")
+                            .version(Some("1.0 · Pure Rust".into()))
+                            .description(Some(
+                                "Windows Phone 8.1 Metro, WPToolkit, Coding4Fun & Cimbalino component showcase."
+                                    .into(),
+                            ))
+                            .on_close(move || about_open.set(false)),
+                    )
                     .child(wp::toaster())
                     .into_element()
             }
         }))
 }
 
-fn catalog_home(mode: Signal<RootMode>, active_cat: Signal<Option<Category>>) -> AnyElement {
+fn catalog_home(
+    filter_query: Signal<SharedString>,
+    active_cat: Signal<Option<Category>>,
+    toggle_theme: impl Fn() + Clone + 'static,
+    accent_idx: Signal<usize>,
+) -> AnyElement {
+    let swatch_row = view().flex_row().items_center().gap(px(tokens::SPACE_1)).children(
+        ACCENT_CYCLE.into_iter().enumerate().map(move |(idx, accent)| {
+            let swatch_hsla = wp::parse_hex_color(accent.hex()).unwrap_or_else(|_| tokens::accent().dark);
+            let swatch_color = AdaptiveColor::from(swatch_hsla);
+            let label = format!("Accent {}", ACCENT_NAMES[idx]);
+            view()
+                .w(px(24.0))
+                .h(px(24.0))
+                .bg(swatch_color)
+                .border_2()
+                .border_color(move || {
+                    if accent_idx.get() == idx {
+                        tokens::foreground()
+                    } else {
+                        swatch_color
+                    }
+                })
+                .role(AccessibilityRole::Button)
+                .label(label.clone())
+                .cursor_pointer()
+                .on_press(move || {
+                    accent_idx.set(idx);
+                    wp::set_accent(accent);
+                    wp::toast(format!("Accent: {}", ACCENT_NAMES[idx]));
+                })
+        }),
+    );
+
     wp::wp_scroll()
         .size_full()
         .child(
@@ -615,39 +685,37 @@ fn catalog_home(mode: Signal<RootMode>, active_cat: Signal<Option<Category>>) ->
                 .flex_col()
                 .px(px(tokens::SPACE_4))
                 .pb(px(tokens::SPACE_6))
-                .gap(px(tokens::SPACE_4))
+                .gap(px(tokens::SPACE_3))
                 .child(
                     wp::page_header()
-                        .app_title("NSH-WPUI · PURE RUST")
+                        .app_title("NSH-WPUI · COMPONENT SHOWCASE")
                         .title("gallery")
                         .padded(false),
                 )
                 .child(
                     view()
                         .w_full()
-                        .flex_col()
+                        .flex_row()
+                        .items_center()
+                        .justify_between()
                         .gap(px(tokens::SPACE_2))
-                        .child(
-                            wp::banner_tile()
-                                .title("WP8.1 Full System")
-                                .subtitle("Start Screen · 21 Built-in Apps · Hardware Strip")
-                                .icon(IconName::Phone)
-                                .variant(BannerTileVariant::Accent)
-                                .on_press(move || mode.set(RootMode::Os)),
-                        )
-                        .child(
-                            wp::banner_tile()
-                                .title("Panorama Hub Demo")
-                                .subtitle("Full-bleed horizontal Parallax Panorama")
-                                .icon(IconName::Grid)
-                                .variant(BannerTileVariant::AccentBar)
-                                .on_press(move || mode.set(RootMode::Panorama)),
-                        ),
+                        .child(wp::button("dark / light").small().on_press(toggle_theme))
+                        .child(swatch_row),
+                )
+                .child(
+                    wp::phone_text_box()
+                        .value(move || Some(filter_query.get()))
+                        .hint(Some("filter controls & categories...".into()))
+                        .action_icon(Some(IconName::Search))
+                        .on_change(move |v: &SharedString| filter_query.set(v.clone()))
+                        .on_action_icon_tap(move |_: &SharedString| {
+                            filter_query.set(SharedString::default())
+                        }),
                 )
                 .child(
                     view()
                         .w_full()
-                        .pt(px(tokens::SPACE_2))
+                        .pt(px(tokens::SPACE_1))
                         .flex_col()
                         .gap(px(tokens::SPACE_1))
                         .child(
@@ -655,11 +723,39 @@ fn catalog_home(mode: Signal<RootMode>, active_cat: Signal<Option<Category>>) ->
                                 .font_weight(FontWeight::BOLD)
                                 .text_color(move || tokens::accent()),
                         )
-                        .children(Category::ALL.into_iter().map(move |cat| {
-                            wp::list_item()
-                                .title(cat.title())
-                                .subtitle(cat.subtitle())
-                                .on_press(move || active_cat.set(Some(cat)))
+                        .child(dynamic(move || {
+                            let q = filter_query.get();
+                            let matched: Vec<Category> = Category::ALL
+                                .into_iter()
+                                .filter(|c| c.matches_query(&q))
+                                .collect();
+                            if matched.is_empty() {
+                                view()
+                                    .w_full()
+                                    .py(px(tokens::SPACE_4))
+                                    .flex_col()
+                                    .items_start()
+                                    .gap(px(tokens::SPACE_2))
+                                    .child(wp::caption("No matching categories"))
+                                    .child(
+                                        wp::button("clear filter")
+                                            .small()
+                                            .on_press(move || filter_query.set(SharedString::default())),
+                                    )
+                                    .into_element()
+                            } else {
+                                view()
+                                    .w_full()
+                                    .flex_col()
+                                    .gap(px(tokens::SPACE_1))
+                                    .children(matched.into_iter().map(move |cat| {
+                                        wp::list_item()
+                                            .title(cat.title())
+                                            .subtitle(cat.subtitle())
+                                            .on_press(move || active_cat.set(Some(cat)))
+                                    }))
+                                    .into_element()
+                            }
                         })),
                 ),
         )
