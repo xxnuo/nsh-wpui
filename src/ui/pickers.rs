@@ -31,25 +31,7 @@ pub use nsh_base::{
     PickedDate, SelectValue, TimeOfDay, TimePrecision, YearRange,
 };
 
-const WEEKDAYS_WP: [&str; 7] = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
 const LIST_PICKER_BORDER: f32 = 2.5;
-const MONTHS_FULL: [&str; 12] = [
-    "January",
-    "February",
-    "March",
-    "April",
-    "May",
-    "June",
-    "July",
-    "August",
-    "September",
-    "October",
-    "November",
-    "December",
-];
-const MONTHS_SHORT: [&str; 12] = [
-    "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-];
 
 fn picker_height(size: ControlSize) -> f32 {
     match size {
@@ -101,13 +83,13 @@ fn effective_hour_cycle(hc: Option<HourCycle>) -> HourCycle {
 fn metro_appbar_circle_button(
     t: crate::theme::WpThemeHandle,
     icon_name: IconName,
-    label_str: &'static str,
+    label_fn: impl Fn() -> SharedString + 'static,
     on_click: impl Fn() + 'static,
 ) -> View {
     motion::transition_colors(
         view()
             .role(AccessibilityRole::Button)
-            .label(label_str)
+            .label(label_fn)
             .w(px(40.0))
             .h(px(40.0))
             .rounded_full()
@@ -602,7 +584,7 @@ pub fn Select(props: SelectProps, cx: Scope<SelectEvent>) -> impl IntoElement {
                                     .child(metro_appbar_circle_button(
                                         t,
                                         IconName::Close,
-                                        "Cancel",
+                                        || crate::wp_text("cancel"),
                                         move || set_open(false),
                                     )),
                             ),
@@ -905,18 +887,23 @@ pub fn Calendar(props: CalendarProps, cx: Scope<CalendarEvent>) -> impl IntoElem
 
     let render_item = move |entry: &CalendarEntry| {
         let kind = entry.kind;
+        let val = entry.value;
         let today = entry.today;
         let outside = entry.outside;
-        let label_text: SharedString = match kind {
-            CalendarItemKind::Weekday => WEEKDAYS_WP[entry.value.rem_euclid(7) as usize].into(),
-            CalendarItemKind::MonthToggle => {
-                MONTHS_FULL[(entry.value - 1).clamp(0, 11) as usize].into()
+        let label_fn = move || -> SharedString {
+            match kind {
+                CalendarItemKind::Weekday => {
+                    crate::format_weekday_header(val.rem_euclid(7) as usize).into()
+                }
+                CalendarItemKind::MonthToggle => {
+                    crate::format_month_full((val as u32).clamp(1, 12)).into()
+                }
+                CalendarItemKind::Month => {
+                    crate::format_month_short((val as u32).clamp(1, 12)).into()
+                }
+                CalendarItemKind::Previous | CalendarItemKind::Next => SharedString::default(),
+                _ => val.to_string().into(),
             }
-            CalendarItemKind::Month => {
-                MONTHS_SHORT[(entry.value - 1).clamp(0, 11) as usize].into()
-            }
-            CalendarItemKind::Previous | CalendarItemKind::Next => SharedString::default(),
-            _ => entry.value.to_string().into(),
         };
 
         let is_nav = matches!(kind, CalendarItemKind::Previous | CalendarItemKind::Next);
@@ -952,7 +939,7 @@ pub fn Calendar(props: CalendarProps, cx: Scope<CalendarEvent>) -> impl IntoElem
             })
             .when(!is_nav, |v| {
                 v.child(
-                    text(label_text)
+                    text(label_fn)
                         .whitespace_nowrap()
                         .number_of_lines(1)
                         .tabular_nums()
@@ -1302,10 +1289,13 @@ pub fn DatePicker(props: DatePickerProps, cx: Scope<DatePickerEvent>) -> impl In
     };
 
     let date_fmt = move || {
-        props
-            .date_format
-            .get()
-            .unwrap_or_else(|| SharedString::from("%b %-d, %Y"))
+        props.date_format.get().unwrap_or_else(|| {
+            if crate::is_chinese() {
+                SharedString::from("%Y年%-m月%-d日")
+            } else {
+                SharedString::from("%b %-d, %Y")
+            }
+        })
     };
     let formatted = computed(move || current_dt.get().format(&date_fmt()));
     let has_value = move || formatted.with(Option::is_some);
@@ -1526,17 +1516,17 @@ pub fn DatePicker(props: DatePickerProps, cx: Scope<DatePickerEvent>) -> impl In
                                         .child(metro_loop_column(
                                             t,
                                             move || {
-                                                let idx = ((draft_month.get() as i32 - 2).rem_euclid(12)) as usize;
-                                                MONTHS_SHORT[idx].into()
+                                                let m = ((draft_month.get() as i32 - 2).rem_euclid(12) + 1) as u32;
+                                                crate::format_month_short(m).into()
                                             },
                                             move || format!("{:02}", draft_month.get()).into(),
                                             move || {
-                                                let idx = ((draft_month.get() as i32 - 1).rem_euclid(12)) as usize;
-                                                MONTHS_FULL[idx].into()
+                                                let m = ((draft_month.get() as i32 - 1).rem_euclid(12) + 1) as u32;
+                                                crate::format_month_full(m).into()
                                             },
                                             move || {
-                                                let idx = (draft_month.get() as i32).rem_euclid(12) as usize;
-                                                MONTHS_SHORT[idx].into()
+                                                let m = ((draft_month.get() as i32).rem_euclid(12) + 1) as u32;
+                                                crate::format_month_short(m).into()
                                             },
                                             move || step_month(-1),
                                             move || step_month(1),
@@ -1556,7 +1546,9 @@ pub fn DatePicker(props: DatePickerProps, cx: Scope<DatePickerEvent>) -> impl In
                                                     draft_month.get(),
                                                     draft_day.get(),
                                                 );
-                                                SharedString::from(d.format("%A").to_string())
+                                                SharedString::from(crate::format_weekday_full(
+                                                    d.weekday().num_days_from_sunday() as usize,
+                                                ))
                                             },
                                             move || {
                                                 let max_d = days_in_month(draft_year.get(), draft_month.get()) as i32;
@@ -1605,13 +1597,13 @@ pub fn DatePicker(props: DatePickerProps, cx: Scope<DatePickerEvent>) -> impl In
                                 .child(metro_appbar_circle_button(
                                     t,
                                     IconName::Check,
-                                    "Confirm",
+                                    || crate::wp_text("done"),
                                     confirm_pick,
                                 ))
                                 .child(metro_appbar_circle_button(
                                     t,
                                     IconName::Close,
-                                    "Cancel",
+                                    || crate::wp_text("cancel"),
                                     move || set_open(false),
                                 )),
                         ),
@@ -2015,10 +2007,10 @@ pub fn TimePicker(props: TimePickerProps, cx: Scope<TimePickerEvent>) -> impl In
                                             let is_pm = move || draft_hour24.get() >= 12;
                                             metro_loop_column(
                                                 t,
-                                                move || if is_pm() { "AM" } else { "PM" }.into(),
-                                                move || if is_pm() { "PM" } else { "AM" }.into(),
-                                                move || SharedString::from("period"),
-                                                move || if is_pm() { "AM" } else { "PM" }.into(),
+                                                move || crate::format_meridiem(!is_pm(), false).into(),
+                                                move || crate::format_meridiem(is_pm(), false).into(),
+                                                move || SharedString::default(),
+                                                move || crate::format_meridiem(!is_pm(), false).into(),
                                                 toggle_ampm,
                                                 toggle_ampm,
                                                 "period",
@@ -2040,13 +2032,13 @@ pub fn TimePicker(props: TimePickerProps, cx: Scope<TimePickerEvent>) -> impl In
                                 .child(metro_appbar_circle_button(
                                     t,
                                     IconName::Check,
-                                    "Confirm",
+                                    || crate::wp_text("done"),
                                     confirm_pick,
                                 ))
                                 .child(metro_appbar_circle_button(
                                     t,
                                     IconName::Close,
-                                    "Cancel",
+                                    || crate::wp_text("cancel"),
                                     move || set_open(false),
                                 )),
                         ),
@@ -2148,27 +2140,27 @@ mod tests {
         // 4 items with expansion_threshold=3 should open full-screen overlay with full_mode_header
         app.press("role:combobox[Region]").unwrap();
         app.wait_for("text:PICK A REGION").unwrap();
-        app.wait_for("role:button[Cancel]").unwrap();
+        app.wait_for("role:button[cancel]").unwrap();
         app.press("text:Delta").unwrap();
-        app.wait_for_gone("role:button[Cancel]", Duration::from_millis(500))
+        app.wait_for_gone("role:button[cancel]", Duration::from_millis(500))
             .unwrap();
         app.wait_for("text:sel=d").unwrap();
 
-        // DatePicker opens full-screen page with 3-column drum selectors and Confirm/Cancel AppBar buttons
+        // DatePicker opens full-screen page with 3-column drum selectors and done/cancel AppBar buttons
         app.press("role:button[Birthday]").unwrap();
         app.wait_for("role:button[Next day]").unwrap();
-        app.wait_for("role:button[Confirm]").unwrap();
+        app.wait_for("role:button[done]").unwrap();
         app.press("role:button[Next day]").unwrap();
-        app.press("role:button[Confirm]").unwrap();
-        app.wait_for_gone("role:button[Confirm]", Duration::from_millis(500))
+        app.press("role:button[done]").unwrap();
+        app.wait_for_gone("role:button[done]", Duration::from_millis(500))
             .unwrap();
 
-        // TimePicker opens full-screen page with hour/minute/period drums and Confirm/Cancel AppBar buttons
+        // TimePicker opens full-screen page with hour/minute/period drums and done/cancel AppBar buttons
         app.press("role:button[Alarm]").unwrap();
         app.wait_for("role:button[Next minute]").unwrap();
-        app.wait_for("role:button[Confirm]").unwrap();
-        app.press("role:button[Cancel]").unwrap();
-        app.wait_for_gone("role:button[Confirm]", Duration::from_millis(500))
+        app.wait_for("role:button[done]").unwrap();
+        app.press("role:button[cancel]").unwrap();
+        app.wait_for_gone("role:button[done]", Duration::from_millis(500))
             .unwrap();
     }
 }

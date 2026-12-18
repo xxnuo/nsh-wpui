@@ -13,9 +13,10 @@ use nsh_platform_windows as platform;
 fn main() -> impl std::process::Termination {
     env_logger::init();
     platform::run_app(
-        platform::AppSource::Rust(nsh_wpui::with_fonts(platform::Root::of::<
-            nsh_wpui_gallery::Gallery,
-        >())),
+        platform::AppSource::Rust(
+            nsh_wpui::with_fonts(platform::Root::of::<nsh_wpui_gallery::Gallery>())
+                .translations(nsh_wpui_gallery::gallery_translations()),
+        ),
         platform::AppOptions {
             title: "NSH-WPUI Gallery".to_owned(),
             #[cfg(any(target_os = "linux", target_os = "windows"))]

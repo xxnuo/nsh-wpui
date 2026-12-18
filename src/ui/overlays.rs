@@ -864,7 +864,7 @@ pub fn DialogFooter(props: DialogFooterProps) -> impl IntoElement {
                 let state = state.clone();
                 wp_action_button(
                     t,
-                    || "close".into(),
+                    || crate::wp_text("close"),
                     || ButtonVariant::Default,
                     || false,
                     move || state.set(false),

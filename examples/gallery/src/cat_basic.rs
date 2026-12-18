@@ -26,10 +26,8 @@ pub fn cat_typography_icons() -> AnyElement {
         .pb(px(tokens::SPACE_6))
         .child(
             wp::metro_section()
-                .title("type ramp")
-                .description(
-                    "WP8.1 Metro hierarchy: light headers, semibold titles, crisp uppercase captions.",
-                )
+                .title(move || SharedString::from(t!("sec.type_ramp.title")))
+                .description(move || Some(SharedString::from(t!("sec.type_ramp.desc"))))
                 .child(
                     view()
                         .w_full()
@@ -48,10 +46,8 @@ pub fn cat_typography_icons() -> AnyElement {
         )
         .child(
             wp::metro_section()
-                .title("badges, chips & avatars")
-                .description(
-                    "Status indicators, filter chips, keyboard shortcuts, and contact avatars.",
-                )
+                .title(move || SharedString::from(t!("sec.badges.title")))
+                .description(move || Some(SharedString::from(t!("sec.badges.desc"))))
                 .child(
                     view()
                         .w_full()
@@ -90,8 +86,8 @@ pub fn cat_typography_icons() -> AnyElement {
         )
         .child(
             wp::metro_section()
-                .title("WindowsIcons browser (1,263 glyphs)")
-                .description("Search the full Segoe MDL2 / Windows Phone icon catalog by name.")
+                .title(move || SharedString::from(t!("sec.icons.title")))
+                .description(move || Some(SharedString::from(t!("sec.icons.desc"))))
                 .child(wp::icon_catalog()),
         )
         .into_element()
@@ -111,8 +107,8 @@ pub fn cat_buttons_actions() -> AnyElement {
         .pb(px(tokens::SPACE_6))
         .child(
             wp::metro_section()
-                .title("buttons & variants")
-                .description("2px high-contrast WP8.1 buttons with tilt press feedback.")
+                .title(move || SharedString::from(t!("sec.buttons.title")))
+                .description(move || Some(SharedString::from(t!("sec.buttons.desc"))))
                 .child(
                     view()
                         .w_full()
@@ -145,10 +141,8 @@ pub fn cat_buttons_actions() -> AnyElement {
         )
         .child(
             wp::metro_section()
-                .title("icon buttons, toggles & hyperlinks")
-                .description(
-                    "Circular AppBar-style icon buttons, stateful toggles, and Metro hyperlinks.",
-                )
+                .title(move || SharedString::from(t!("sec.toggles_hl.title")))
+                .description(move || Some(SharedString::from(t!("sec.toggles_hl.desc"))))
                 .child(
                     view()
                         .w_full()
@@ -189,10 +183,8 @@ pub fn cat_buttons_actions() -> AnyElement {
         )
         .child(
             wp::metro_section()
-                .title("dropdown & context menus")
-                .description(
-                    "High-contrast Metro popup menus triggered by buttons or long-press targets.",
-                )
+                .title(move || SharedString::from(t!("sec.menus.title")))
+                .description(move || Some(SharedString::from(t!("sec.menus.desc"))))
                 .child(
                     view()
                         .w_full()
@@ -261,10 +253,8 @@ pub fn cat_inputs_keyboards() -> AnyElement {
         .pb(px(tokens::SPACE_6))
         .child(
             wp::metro_section()
-                .title("text fields & passcodes")
-                .description(
-                    "WP8.1 input boxes, multiline text area, masked password box, and 4-digit OTP.",
-                )
+                .title(move || SharedString::from(t!("sec.fields.title")))
+                .description(move || Some(SharedString::from(t!("sec.fields.desc"))))
                 .child(
                     view()
                         .w_full()
@@ -305,10 +295,8 @@ pub fn cat_inputs_keyboards() -> AnyElement {
         )
         .child(
             wp::metro_section()
-                .title("WordFlow keyboard")
-                .description(
-                    "WP8.1 QWERTY software keyboard with suggestion strip and commit events.",
-                )
+                .title(move || SharedString::from(t!("sec.wordflow.title")))
+                .description(move || Some(SharedString::from(t!("sec.wordflow.desc"))))
                 .child(
                     view()
                         .w_full()
@@ -334,8 +322,8 @@ pub fn cat_inputs_keyboards() -> AnyElement {
         )
         .child(
             wp::metro_section()
-                .title("phone dialer & PIN pad")
-                .description("T9 DTMF dialer pad and lock-screen style numeric PIN keypad.")
+                .title(move || SharedString::from(t!("sec.dialer.title")))
+                .description(move || Some(SharedString::from(t!("sec.dialer.desc"))))
                 .child(
                     view()
                         .w_full()
@@ -453,8 +441,8 @@ pub fn cat_toggles_pickers() -> AnyElement {
         .pb(px(tokens::SPACE_6))
         .child(
             wp::metro_section()
-                .title("toggle switches")
-                .description("Authentic WP8.1 rectangular bar switches with On/Off state readout.")
+                .title(move || SharedString::from(t!("sec.switches.title")))
+                .description(move || Some(SharedString::from(t!("sec.switches.desc"))))
                 .child(
                     view()
                         .w_full()

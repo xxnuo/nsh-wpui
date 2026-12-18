@@ -1821,7 +1821,7 @@ pub fn Input(props: InputProps, cx: Scope<InputEvent>) -> impl IntoElement {
             .child(
                 view()
                     .role(AccessibilityRole::Button)
-                    .label("Clear")
+                    .label(move || crate::wp_text("clear"))
                     .focusable(false)
                     .flex_shrink_0()
                     .w(px(32.0))

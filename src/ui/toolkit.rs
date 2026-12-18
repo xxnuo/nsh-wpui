@@ -2252,7 +2252,7 @@ pub fn PickerFlyout(props: PickerFlyoutProps, cx: Scope<PickerFlyoutEvent>) -> i
                             application_bar()
                                 .child(
                                     app_bar_button()
-                                        .label("done")
+                                        .label(move || crate::wp_text("done"))
                                         .icon(IconName::Check)
                                         .on_press(move || {
                                             cx.emit(PickerFlyoutEvent::Confirmed);
@@ -2261,7 +2261,7 @@ pub fn PickerFlyout(props: PickerFlyoutProps, cx: Scope<PickerFlyoutEvent>) -> i
                                 )
                                 .child(
                                     app_bar_button()
-                                        .label("cancel")
+                                        .label(move || crate::wp_text("cancel"))
                                         .icon(IconName::Close)
                                         .on_press(move || {
                                             cx.emit(PickerFlyoutEvent::Cancelled);
@@ -2510,7 +2510,7 @@ pub fn ListPickerFlyout(
                                 move || props.multiple.get(),
                                 move || {
                                     app_bar_button()
-                                        .label("done")
+                                        .label(move || crate::wp_text("done"))
                                         .icon(IconName::Check)
                                         .on_press(move || {
                                             cx.emit(ListPickerFlyoutEvent::PickMultiple(
@@ -2522,7 +2522,7 @@ pub fn ListPickerFlyout(
                             ))
                             .child(
                                 app_bar_button()
-                                    .label("cancel")
+                                    .label(move || crate::wp_text("cancel"))
                                     .icon(IconName::Close)
                                     .on_press(move || {
                                         cx.emit(ListPickerFlyoutEvent::Cancel);
@@ -2929,7 +2929,7 @@ pub fn InputPrompt(props: InputPromptProps, cx: Scope<InputPromptEvent>) -> impl
                                             props
                                                 .submit_label
                                                 .get()
-                                                .unwrap_or_else(|| SharedString::from("ok"))
+                                                .unwrap_or_else(|| crate::wp_text("ok"))
                                         })
                                         .primary()
                                         .on_press(move || {
@@ -2946,7 +2946,7 @@ pub fn InputPrompt(props: InputPromptProps, cx: Scope<InputPromptEvent>) -> impl
                                             props
                                                 .cancel_label
                                                 .get()
-                                                .unwrap_or_else(|| SharedString::from("cancel"))
+                                                .unwrap_or_else(|| crate::wp_text("cancel"))
                                         })
                                         .on_press(move || {
                                             cx.emit(InputPromptEvent::Cancel);
@@ -3088,7 +3088,7 @@ pub fn AboutPrompt(props: AboutPromptProps, cx: Scope<AboutPromptEvent>) -> impl
                         }))
                         .child(
                             view().pt(px(tokens::SPACE_3)).child(
-                                button("ok").primary().on_press(move || {
+                                button(move || crate::wp_text("ok")).primary().on_press(move || {
                                     cx.emit(AboutPromptEvent::Close);
                                     set_open(false);
                                 }),
@@ -3347,7 +3347,7 @@ pub fn TimeSpanPicker(
                             application_bar()
                                 .child(
                                     app_bar_button()
-                                        .label("done")
+                                        .label(move || crate::wp_text("done"))
                                         .icon(IconName::Check)
                                         .on_press(move || {
                                             let next = draft.get_untracked();
@@ -3360,7 +3360,7 @@ pub fn TimeSpanPicker(
                                 )
                                 .child(
                                     app_bar_button()
-                                        .label("cancel")
+                                        .label(move || crate::wp_text("cancel"))
                                         .icon(IconName::Close)
                                         .on_press(move || open.set(false)),
                                 ),

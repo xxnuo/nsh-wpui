@@ -4,6 +4,7 @@
   "version": "1.0.0",
   "build": 1,
   "theme": "../../themes/wpui.json",
+  "locales": ["en", "zh-CN"],
   "rust": ".",
   "root": "Gallery"
 }

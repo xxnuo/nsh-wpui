@@ -1079,7 +1079,7 @@ pub fn WordFlowKeyboard(
                                     }),
                             )
                             .child(
-                                typography::caption(text("english"))
+                                typography::caption(text(move || crate::wp_text("keyboard_lang")))
                                     .text_color(move || t.dim()),
                             );
 
@@ -1092,8 +1092,14 @@ pub fn WordFlowKeyboard(
                             );
 
                             let enter_cb = do_submit_btn.clone();
+                            let raw_enter = props.enter_label.get();
+                            let enter_lbl = if raw_enter.as_str() == "enter" {
+                                crate::wp_text("enter")
+                            } else {
+                                raw_enter
+                            };
                             let enter_key = make_special_key(
-                                props.enter_label.get(),
+                                enter_lbl,
                                 2.0,
                                 true,
                                 enter_cb,
@@ -1421,7 +1427,7 @@ pub fn PhoneDialerPad(
                 transition_colors(
                     view()
                         .role(AccessibilityRole::Button)
-                        .label("call")
+                        .label(move || crate::wp_text("call"))
                         .w_full()
                         .h(px(48.0))
                         .bg(move || t.accent())
@@ -1445,7 +1451,7 @@ pub fn PhoneDialerPad(
                         .text_color(move || t.on_accent()),
                 )
                 .child(
-                    text("call")
+                    text(move || crate::wp_text("call"))
                         .font_family(tokens::font_body())
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_size(px(tokens::TYPE_BODY))
@@ -1580,8 +1586,15 @@ pub fn PinPad(props: PinPadProps, cx: Scope<PinPadEvent>) -> impl IntoElement {
         .items_center()
         .gap(px(tokens::SPACE_4))
         .child(
-            typography::title(text(move || props.title.get()))
-                .text_color(move || t.foreground()),
+            typography::title(text(move || {
+                let raw = props.title.get();
+                if raw.as_str() == "enter PIN" {
+                    crate::wp_text("enter_pin")
+                } else {
+                    raw
+                }
+            }))
+            .text_color(move || t.foreground()),
         )
         .child(dynamic(move || {
             let max_len = props.max_length.get().clamp(1, 16) as usize;
@@ -1707,7 +1720,7 @@ pub fn PinPad(props: PinPadProps, cx: Scope<PinPadEvent>) -> impl IntoElement {
                 transition_colors(
                     view()
                         .role(AccessibilityRole::Button)
-                        .label("cancel")
+                        .label(move || crate::wp_text("cancel"))
                         .w_full()
                         .h(px(tokens::TOUCH_TARGET))
                         .border(px(tokens::BORDER))
@@ -1728,7 +1741,7 @@ pub fn PinPad(props: PinPadProps, cx: Scope<PinPadEvent>) -> impl IntoElement {
                         }),
                 )
                 .child(
-                    text("cancel")
+                    text(move || crate::wp_text("cancel"))
                         .font_family(tokens::font_body())
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_size(px(tokens::TYPE_BODY))

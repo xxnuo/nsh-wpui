@@ -289,7 +289,7 @@ mod components {
                 props
                     .accessibility_label
                     .get()
-                    .unwrap_or_else(|| SharedString::from("Loading"))
+                    .unwrap_or_else(|| crate::wp_text("loading"))
             })
             .accessibility_state(move || AccessibilityState {
                 busy: is_loading.get(),
@@ -418,7 +418,7 @@ mod components {
                 props
                     .accessibility_label
                     .get()
-                    .unwrap_or_else(|| SharedString::from("Loading"))
+                    .unwrap_or_else(|| crate::wp_text("loading"))
             })
             .accessibility_state(move || AccessibilityState {
                 busy: active.get(),

@@ -12,7 +12,10 @@ fn start_gallery() -> Headless {
     let config = EngineConfig {
         viewport: Viewport::new(px(420.0), px(820.0)),
         clock: nsh_engine::Clock::manual(std::time::SystemTime::now()),
-        ..EngineConfig::new(nsh_core::element::Root::of::<Gallery>())
+        ..EngineConfig::new(
+            nsh_core::element::Root::of::<Gallery>()
+                .translations(nsh_wpui_gallery::gallery_translations()),
+        )
     };
     let mut app = Headless::start(config).unwrap();
     app.first_render().unwrap();
@@ -338,4 +341,40 @@ fn gallery_new_wptoolkit_maps_cimbalino_and_coding4fun_controls() {
 
     app.wait_for("text:WP8.1 Toolkit Ship").unwrap();
     app.wait_for("text:WpDateTimeText formats:").unwrap();
+}
+
+#[test]
+fn gallery_native_i18n_switch_en_zh_and_demo() {
+    let mut app = start_gallery();
+
+    app.wait_for("text:gallery").unwrap();
+    app.wait_for("text:COMPONENT CATALOG").unwrap();
+    app.wait_for("text:i18n & localization").unwrap();
+
+    // Switch Home to Simplified Chinese via native NSH set_locale
+    app.press("id:lang-toggle").unwrap();
+    app.wait_for("text:组件画廊").unwrap();
+    app.wait_for("text:组件目录").unwrap();
+    app.wait_for("text:国际化与本地化").unwrap();
+    app.wait_for("text:排版与图标").unwrap();
+
+    // Open the dedicated native i18n showcase in Chinese
+    app.press("role:button[国际化与本地化]").unwrap();
+    app.wait_for("text:原生 NSH 语言切换与环境信息").unwrap();
+    app.wait_for("text:t!() 参数插值与运行时动态语言包").unwrap();
+    app.wait_for("text:刚刚").unwrap();
+    app.wait_for("text:周一、周三、周五").unwrap();
+    app.wait_for("text:查看更多").unwrap();
+
+    // Hot-load Japanese pack at runtime via add_translations()
+    app.press("role:button[热加载日语语言包 (ja)]").unwrap();
+    app.wait_for("text:日语实时插值预览：こんにちは、Alex Morganさん！NSH-WPUIへようこそ。")
+        .unwrap();
+
+    // Switch back to English in-place and confirm native WP8.1 controls revert reactively
+    app.press("role:button[English (en-US)]").unwrap();
+    app.wait_for("text:i18n & localization").unwrap();
+    app.wait_for("text:just now").unwrap();
+    app.wait_for("text:Mon, Wed, Fri").unwrap();
+    app.wait_for("text:SEE MORE").unwrap();
 }

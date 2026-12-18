@@ -6,6 +6,8 @@
 pub mod drag_scroll;
 /// Metro sound effects, DTMF dialer tones, and haptic feedback.
 pub mod feedback;
+/// Native NSH internationalization (`i18n`), locale-aware formatting, and `WpI18n` TSX module.
+pub mod i18n;
 /// Official `WindowsIcons` SVG catalog (`IconName`, `icon`, `labeled_icon`, `WpIcons`).
 pub mod icons;
 mod icons_catalog;
@@ -25,6 +27,12 @@ pub use drag_scroll::{
 pub use feedback::{
     WpFeedback, WpHaptic, WpSound, feedback_prefs, play_dtmf, play_sound, set_feedback_prefs,
     trigger_haptic,
+};
+pub use i18n::{
+    LocaleInfo, WpI18n, active_language, active_locale, builtin_wpui_translations, format_currency,
+    format_date_long, format_meridiem, format_month_full, format_month_short, format_number,
+    format_time_localized, format_weekday_full, format_weekday_header, format_weekday_short,
+    is_chinese, is_rtl, is_traditional_chinese, set_app_locale, wp_text, wp_text_args,
 };
 pub use icons::{ICON_SIZE, IconName, WpIcons, icon, labeled_icon};
 pub use motion::{
@@ -54,4 +62,5 @@ pub use typography::{
 pub(crate) fn register(registry: &mut nsh_core::prelude::Registry) {
     icons::register(registry);
     feedback::register(registry);
+    i18n::register(registry);
 }

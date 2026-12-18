@@ -322,7 +322,7 @@ const WEEK_DAYS: [(&str, &str); 7] = [
 /// `"weekends"`, or 3-letter names joined by `", "`).
 pub fn summarize_days_of_week(days: &[SharedString]) -> SharedString {
     if days.is_empty() {
-        return SharedString::from("only once");
+        return crate::wp_text("only_once");
     }
     let mut flags = [false; 7];
     for d in days {
@@ -335,26 +335,36 @@ pub fn summarize_days_of_week(days: &[SharedString]) -> SharedString {
     }
     let count = flags.iter().filter(|&&b| b).count();
     if count == 0 {
-        return SharedString::from("only once");
+        return crate::wp_text("only_once");
     }
     if count == 7 {
-        return SharedString::from("every day");
+        return crate::wp_text("every_day");
     }
     let weekdays_only = flags[1] && flags[2] && flags[3] && flags[4] && flags[5] && !flags[0] && !flags[6];
     if weekdays_only {
-        return SharedString::from("weekdays");
+        return crate::wp_text("weekdays");
     }
     let weekends_only = flags[0] && flags[6] && count == 2;
     if weekends_only {
-        return SharedString::from("weekends");
+        return crate::wp_text("weekends");
     }
-    let parts: Vec<&str> = WEEK_DAYS
+    let wds = [
+        chrono::Weekday::Sun,
+        chrono::Weekday::Mon,
+        chrono::Weekday::Tue,
+        chrono::Weekday::Wed,
+        chrono::Weekday::Thu,
+        chrono::Weekday::Fri,
+        chrono::Weekday::Sat,
+    ];
+    let parts: Vec<&str> = wds
         .iter()
         .enumerate()
         .filter(|(i, _)| flags[*i])
-        .map(|(_, (_, short))| *short)
+        .map(|(_, wd)| crate::format_weekday_short(*wd))
         .collect();
-    parts.join(", ").into()
+    let sep = if crate::is_chinese() { "、" } else { ", " };
+    parts.join(sep).into()
 }
 
 /// Props of [`RecurringDaysPicker`].
@@ -414,7 +424,7 @@ pub fn RecurringDaysPicker(
                 props
                     .label
                     .get()
-                    .unwrap_or_else(|| SharedString::from("repeats"))
+                    .unwrap_or_else(|| crate::wp_text("repeats"))
             }))
             .text_color(move || t.subtle()),
         )
@@ -426,7 +436,7 @@ pub fn RecurringDaysPicker(
                         props
                             .label
                             .get()
-                            .unwrap_or_else(|| SharedString::from("repeats"))
+                            .unwrap_or_else(|| crate::wp_text("repeats"))
                     })
                     .focusable(move || !is_disabled())
                     .disabled(is_disabled)
@@ -514,7 +524,7 @@ pub fn RecurringDaysPicker(
                                     .pb(px(tokens::SPACE_6))
                                     .flex_col()
                                     .gap(px(tokens::SPACE_1))
-                                    .children(WEEK_DAYS.iter().map(|(full, _)| {
+                                    .children(WEEK_DAYS.iter().enumerate().map(|(day_idx, (full, _))| {
                                         let day_name = SharedString::from(*full);
                                         let day_cmp = day_name.clone();
                                         let day_click = day_name.clone();
@@ -527,7 +537,7 @@ pub fn RecurringDaysPicker(
                                         transition_colors(
                                             view()
                                                 .role(AccessibilityRole::Button)
-                                                .label(day_name.clone())
+                                                .label(move || SharedString::from(crate::format_weekday_full(day_idx)))
                                                 .focusable(true)
                                                 .cursor_pointer()
                                                 .w_full()
@@ -583,7 +593,7 @@ pub fn RecurringDaysPicker(
                                                     },
                                                 )),
                                         )
-                                        .child(typography::title(text(day_name)).text_color(
+                                        .child(typography::title(text(move || crate::format_weekday_full(day_idx))).text_color(
                                             move || {
                                                 if is_sel.get() {
                                                     t.accent()
@@ -599,7 +609,7 @@ pub fn RecurringDaysPicker(
                             application_bar()
                                 .child(
                                     app_bar_button()
-                                        .label("done")
+                                        .label(move || crate::wp_text("done"))
                                         .icon(IconName::Check)
                                         .on_press(move || {
                                             let next = draft.get_untracked();
@@ -612,7 +622,7 @@ pub fn RecurringDaysPicker(
                                 )
                                 .child(
                                     app_bar_button()
-                                        .label("cancel")
+                                        .label(move || crate::wp_text("cancel"))
                                         .icon(IconName::Close)
                                         .on_press(move || open.set(false)),
                                 ),
@@ -842,37 +852,37 @@ pub fn SpeechTextBox(
 pub fn format_wp_relative_time(seconds_ago: i64) -> SharedString {
     let s = seconds_ago.max(0);
     if s < 60 {
-        return SharedString::from("just now");
+        return crate::wp_text("just_now");
     }
     let mins = s / 60;
     if mins == 1 {
-        return SharedString::from("about a minute ago");
+        return crate::wp_text("about_minute_ago");
     }
     if mins < 60 {
-        return format!("{mins} minutes ago").into();
+        return crate::wp_text_args("minutes_ago", &[("n", &mins)]);
     }
     let hrs = mins / 60;
     if hrs == 1 {
-        return SharedString::from("about an hour ago");
+        return crate::wp_text("about_hour_ago");
     }
     if hrs < 24 {
-        return format!("{hrs} hours ago").into();
+        return crate::wp_text_args("hours_ago", &[("n", &hrs)]);
     }
     let days = hrs / 24;
     if days == 1 {
-        return SharedString::from("yesterday");
+        return crate::wp_text("yesterday");
     }
     if days < 30 {
-        return format!("{days} days ago").into();
+        return crate::wp_text_args("days_ago", &[("n", &days)]);
     }
     let months = days / 30;
     if months == 1 {
-        return SharedString::from("about a month ago");
+        return crate::wp_text("about_month_ago");
     }
     if months < 12 {
-        return format!("{months} months ago").into();
+        return crate::wp_text_args("months_ago", &[("n", &months)]);
     }
-    SharedString::from("over a year ago")
+    crate::wp_text("over_year_ago")
 }
 
 /// Props of [`RelativeTimeText`].
@@ -3889,38 +3899,61 @@ fn wp_is_past_day_of_week_with_window(now: DateTime<Utc>, given: DateTime<Utc>) 
 }
 
 fn wp_abbrev_day(dt: DateTime<Utc>) -> &'static str {
-    match dt.weekday() {
-        chrono::Weekday::Sun => "Sun",
-        chrono::Weekday::Mon => "Mon",
-        chrono::Weekday::Tue => "Tue",
-        chrono::Weekday::Wed => "Wed",
-        chrono::Weekday::Thu => "Thu",
-        chrono::Weekday::Fri => "Fri",
-        chrono::Weekday::Sat => "Sat",
-    }
+    crate::format_weekday_short(dt.weekday())
 }
 
 fn wp_super_short_time(dt: DateTime<Utc>) -> String {
     let (is_pm, hour12) = dt.hour12();
-    format!("{}:{:02}{}", hour12, dt.minute(), if is_pm { "p" } else { "a" })
+    if crate::is_chinese() {
+        format!(
+            "{} {}:{:02}",
+            crate::format_meridiem(is_pm, true),
+            hour12,
+            dt.minute()
+        )
+    } else {
+        format!(
+            "{}:{:02}{}",
+            hour12,
+            dt.minute(),
+            crate::format_meridiem(is_pm, true)
+        )
+    }
 }
 
 fn wp_short_time(dt: DateTime<Utc>) -> String {
     let (is_pm, hour12) = dt.hour12();
-    format!(
-        "{}:{:02} {}",
-        hour12,
-        dt.minute(),
-        if is_pm { "PM" } else { "AM" }
-    )
+    if crate::is_chinese() {
+        format!(
+            "{} {}:{:02}",
+            crate::format_meridiem(is_pm, false),
+            hour12,
+            dt.minute()
+        )
+    } else {
+        format!(
+            "{}:{:02} {}",
+            hour12,
+            dt.minute(),
+            crate::format_meridiem(is_pm, false)
+        )
+    }
 }
 
 fn wp_month_and_day(dt: DateTime<Utc>) -> String {
-    format!("{:02}/{:02}", dt.month(), dt.day())
+    if crate::is_chinese() {
+        format!("{}月{}日", dt.month(), dt.day())
+    } else {
+        format!("{:02}/{:02}", dt.month(), dt.day())
+    }
 }
 
 fn wp_short_date(dt: DateTime<Utc>) -> String {
-    format!("{}/{}/{}", dt.month(), dt.day(), dt.year())
+    if crate::is_chinese() {
+        format!("{}/{}/{}", dt.year(), dt.month(), dt.day())
+    } else {
+        format!("{}/{}/{}", dt.month(), dt.day(), dt.year())
+    }
 }
 
 /// Formats `epoch_secs` relative to `now_secs` using Microsoft Windows Phone Toolkit

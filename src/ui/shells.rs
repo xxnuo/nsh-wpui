@@ -1270,7 +1270,7 @@ pub fn HubSection(props: HubSectionProps, cx: Scope<HubSectionEvent>) -> impl In
                             let raw = props
                                 .see_more_label
                                 .get()
-                                .unwrap_or_else(|| SharedString::from("SEE MORE"));
+                                .unwrap_or_else(|| crate::wp_text("see_more"));
                             raw.trim_end_matches('›').trim_end().to_owned()
                         };
                         view()

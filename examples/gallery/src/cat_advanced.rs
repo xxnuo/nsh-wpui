@@ -74,8 +74,8 @@ pub fn cat_navigation_bars(bars: RootBarsState) -> AnyElement {
         .pb(px(tokens::SPACE_6))
         .child(
             wp::metro_section()
-                .title("ApplicationBar (live bottom bar)")
-                .description("Controls the real ApplicationBar anchored at the bottom of the app.")
+                .title(move || SharedString::from(t!("sec.appbar.title")))
+                .description(move || Some(SharedString::from(t!("sec.appbar.desc"))))
                 .child(
                     wp::wrap_panel()
                         .child(wp::button("default bar").small().on_press(move || {
@@ -378,10 +378,8 @@ pub fn cat_dialogs_progress() -> AnyElement {
         .pb(px(tokens::SPACE_6))
         .child(
             wp::metro_section()
-                .title("MessageBox & Dialog")
-                .description(
-                    "Full-width WP8.1 MessageBox confirmation band and modal ContentDialog.",
-                )
+                .title(move || SharedString::from(t!("sec.msgbox.title")))
+                .description(move || Some(SharedString::from(t!("sec.msgbox.desc"))))
                 .child(
                     view()
                         .w_full()
@@ -564,10 +562,8 @@ pub fn cat_contract_pickers() -> AnyElement {
         .pb(px(tokens::SPACE_6))
         .child(
             wp::metro_section()
-                .title("9 WP8.1 contract pickers")
-                .description(
-                    "Full-screen system picker contracts returning typed results to the calling app.",
-                )
+                .title(move || SharedString::from(t!("sec.contracts.title")))
+                .description(move || Some(SharedString::from(t!("sec.contracts.desc"))))
                 .child(
                     view()
                         .w_full()
@@ -1085,10 +1081,8 @@ pub fn cat_system_overlays_hud(hud: RootOverlayLaunchers) -> AnyElement {
         .pb(px(tokens::SPACE_6))
         .child(
             wp::metro_section()
-                .title("shell curtains")
-                .description(
-                    "Full-viewport WP8.1 shell curtains mounted on the single root WpShell.",
-                )
+                .title(move || SharedString::from(t!("sec.curtains.title")))
+                .description(move || Some(SharedString::from(t!("sec.curtains.desc"))))
                 .child(
                     wp::wrap_panel()
                         .child(

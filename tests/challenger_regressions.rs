@@ -620,7 +620,7 @@ fn select_list_picker_boundary_five_inline_vs_six_fullscreen() {
     app.press("role:combobox[PickerFive]").unwrap();
     app.wait_for("role:option[Opt5-5]").unwrap();
     assert!(
-        !app.screen().matches("role:button[Cancel]").unwrap(),
+        !app.screen().matches("role:button[cancel]").unwrap(),
         "5 items should open inline dropdown, not full-screen overlay"
     );
     app.press("role:option[Opt5-5]").unwrap();
@@ -628,21 +628,21 @@ fn select_list_picker_boundary_five_inline_vs_six_fullscreen() {
     app.wait_for_gone("role:option[Opt5-5]", Duration::from_millis(500))
         .unwrap();
 
-    // >5 items (6 items): opens full-screen Metro overlay with Cancel AppBar button
+    // >5 items (6 items): opens full-screen Metro overlay with cancel AppBar button
     app.press("role:combobox[PickerSix]").unwrap();
-    app.wait_for("role:button[Cancel]").unwrap();
+    app.wait_for("role:button[cancel]").unwrap();
     app.wait_for("text:Opt6-6").unwrap();
-    // Cancel closes without changing selection
-    app.press("role:button[Cancel]").unwrap();
-    app.wait_for_gone("role:button[Cancel]", Duration::from_millis(500))
+    // cancel closes without changing selection
+    app.press("role:button[cancel]").unwrap();
+    app.wait_for_gone("role:button[cancel]", Duration::from_millis(500))
         .unwrap();
     app.wait_for("text:s6=w1").unwrap();
 
     // Reopen 6-item picker and select Opt6-6
     app.press("role:combobox[PickerSix]").unwrap();
-    app.wait_for("role:button[Cancel]").unwrap();
+    app.wait_for("role:button[cancel]").unwrap();
     app.press("text:Opt6-6").unwrap();
-    app.wait_for_gone("role:button[Cancel]", Duration::from_millis(500))
+    app.wait_for_gone("role:button[cancel]", Duration::from_millis(500))
         .unwrap();
     app.wait_for("text:s6=w6").unwrap();
 }

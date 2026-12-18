@@ -4991,7 +4991,11 @@ pub fn ListView(props: ListViewProps, cx: Scope<ListViewEvent>) -> impl IntoElem
                     )
                     .child(
                         typography::caption(text(move || {
-                            if is_reorder.get() { "done" } else { "reorder" }
+                            if is_reorder.get() {
+                                crate::wp_text("done")
+                            } else {
+                                crate::wp_text("reorder")
+                            }
                         }))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(move || {
