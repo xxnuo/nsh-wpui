@@ -523,21 +523,36 @@ pub fn PageHeader(props: PageHeaderProps, cx: Scope<PageHeaderEvent>) -> impl In
                             .back_accessibility_label
                             .get()
                             .unwrap_or_else(|| back_txt.clone());
-                        view()
-                            .role(AccessibilityRole::Button)
-                            .label(a11y)
-                            .focusable(true)
-                            .cursor_pointer()
-                            .px(px(tokens::SPACE_2))
-                            .py(px(2.0))
-                            .active(|s| press_tilt(s, || false))
-                            .on_press(move || cx.emit(PageHeaderEvent::Back))
-                            .child(
-                                typography::caption(text(back_txt))
-                                    .font_weight(FontWeight::BOLD)
-                                    .text_color(move || t.accent()),
-                            )
-                            .into_element()
+                        let clean = back_txt.trim_start_matches('←').trim_start().to_owned();
+                        transition_colors(
+                            view()
+                                .role(AccessibilityRole::Button)
+                                .label(a11y)
+                                .focusable(true)
+                                .px(px(tokens::SPACE_2))
+                                .py(px(2.0))
+                                .flex_row()
+                                .items_center()
+                                .gap(px(4.0))
+                                .hover(|s| s.bg(move || t.foreground().opacity(0.08)))
+                                .focus_visible(|s| {
+                                    s.outline(px(tokens::BORDER))
+                                        .outline_color(move || t.accent())
+                                })
+                                .active(|s| press_tilt(s, || false))
+                                .on_press(move || cx.emit(PageHeaderEvent::Back)),
+                        )
+                        .child(
+                            icon(IconName::ArrowLeft)
+                                .size(px(13.0))
+                                .text_color(move || t.accent()),
+                        )
+                        .child(
+                            typography::caption(text(clean))
+                                .font_weight(FontWeight::BOLD)
+                                .text_color(move || t.accent()),
+                        )
+                        .into_element()
                     }))
                     .into_element(),
             )
@@ -1251,14 +1266,27 @@ pub fn HubSection(props: HubSectionProps, cx: Scope<HubSectionEvent>) -> impl In
                 .child(when(
                     move || props.is_header_interactive.get(),
                     move || {
-                        typography::caption(text(move || {
-                            props
+                        let clean_lbl = move || {
+                            let raw = props
                                 .see_more_label
                                 .get()
-                                .unwrap_or_else(|| SharedString::from("SEE MORE ›"))
-                        }))
-                        .font_weight(FontWeight::BOLD)
-                        .text_color(move || t.accent())
+                                .unwrap_or_else(|| SharedString::from("SEE MORE"));
+                            raw.trim_end_matches('›').trim_end().to_owned()
+                        };
+                        view()
+                            .flex_row()
+                            .items_center()
+                            .gap(px(2.0))
+                            .child(
+                                typography::caption(text(clean_lbl))
+                                    .font_weight(FontWeight::BOLD)
+                                    .text_color(move || t.accent()),
+                            )
+                            .child(
+                                icon(IconName::ChevronRight)
+                                    .size(px(12.0))
+                                    .text_color(move || t.accent()),
+                            )
                     },
                 )),
         )
@@ -2103,24 +2131,40 @@ pub fn ApplicationBar(props: ApplicationBarProps, cx: Scope<ApplicationBarEvent>
             .role(AccessibilityRole::Button)
             .label("More options")
             .focusable(true)
-            .cursor_pointer()
             .absolute()
             .right(px(0.0))
             .top_0()
-            .w(px(40.0))
+            .w(px(44.0))
             .h(px(34.0))
             .bg(AdaptiveColor::TRANSPARENT)
             .flex_row()
             .items_center()
             .justify_center()
+            .gap(px(4.0))
             .hover(|s| s.bg(move || t.foreground().opacity(0.08)))
+            .focus_visible(|s| {
+                s.outline(px(tokens::BORDER))
+                    .outline_color(move || t.accent())
+            })
             .active(|s| press_tilt(s, || false))
             .on_press(move || set_open(!is_open.get_untracked()))
             .child(
-                text("•••")
-                    .text_size(px(16.0))
-                    .font_weight(FontWeight::BOLD)
-                    .text_color(move || t.foreground()),
+                view()
+                    .size(px(4.0))
+                    .rounded_full()
+                    .bg(move || t.foreground()),
+            )
+            .child(
+                view()
+                    .size(px(4.0))
+                    .rounded_full()
+                    .bg(move || t.foreground()),
+            )
+            .child(
+                view()
+                    .size(px(4.0))
+                    .rounded_full()
+                    .bg(move || t.foreground()),
             )
     };
 

@@ -123,6 +123,19 @@ impl WpTypeScale {
         }
     }
 
+    /// Optical tracking (`letter-spacing` in `pt`) calibrated to Metro Type Ramp.
+    pub const fn letter_spacing(self) -> f32 {
+        match self {
+            Self::Panorama => -1.5,
+            Self::Header => -0.8,
+            Self::Subheader => -0.4,
+            Self::Title => -0.2,
+            Self::Subtitle | Self::Body => 0.0,
+            Self::Kicker => 0.8,
+            Self::Caption => 0.1,
+        }
+    }
+
     /// Canonical font family stack for this Type Ramp level.
     pub const fn font_family(self) -> &'static str {
         match self {
@@ -157,13 +170,14 @@ pub fn line_height(font_size: Points) -> Points {
     px(lh)
 }
 
-/// Applies the font family, size, line height, and weight of `scale` to `el`.
+/// Applies the font family, size, line height, weight, and optical tracking of `scale` to `el`.
 pub fn apply_type_ramp<E: Styled>(el: E, scale: WpTypeScale) -> E {
     let styled = el
         .font_family(scale.font_family())
         .font_weight(scale.font_weight())
         .text_size(px(scale.font_size()))
-        .line_height(px(scale.line_height()));
+        .line_height(px(scale.line_height()))
+        .letter_spacing(px(scale.letter_spacing()));
     if matches!(scale, WpTypeScale::Kicker) {
         styled.uppercase()
     } else {

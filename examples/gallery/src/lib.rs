@@ -7,7 +7,13 @@ mod cat_toolkit;
 
 use std::rc::Rc;
 
-use nsh_core::{Size as WindowSize, element::desktop::window as app_window, prelude::*};
+use nsh_core::{
+    Size as WindowSize,
+    canvas::CanvasGradient,
+    element::{Painter, canvas, desktop::window as app_window},
+    geometry::{Percentage, point},
+    prelude::*,
+};
 use nsh_wpui::{
     self as wp, AppBarMode, IconName, LockBadge, NotificationItem, OobeWizardEvent, PhoneCallState,
     QuickActionItem, TaskCard, ThemeMode, WpAccent, active_theme, tokens,
@@ -298,6 +304,18 @@ fn gallery_body() -> impl IntoElement {
         };
         wp::set_mode(next);
     };
+
+    on_key("mod+t", move |_| toggle_theme());
+    on_key("mod+g", move |_| {
+        grid_helper.update(|g| *g = !*g);
+    });
+    on_key("escape", move |_| {
+        if active_cat.get_untracked().is_some() {
+            active_cat.set(None);
+        } else if mode.get_untracked() != RootMode::Catalog {
+            mode.set(RootMode::Catalog);
+        }
+    });
 
     let cycle_accent = move || {
         let idx = (accent_idx.get_untracked() + 1) % ACCENT_CYCLE.len();
@@ -778,10 +796,31 @@ fn catalog_detail(
                 .title(cat.title())
                 .compact(true)
                 .padded(false)
-                .back_label(Some("← gallery".into()))
+                .back_label(Some("gallery".into()))
                 .back_accessibility_label(Some("Back to Gallery".into()))
                 .on_back(move || active_cat.set(None)),
         );
+
+    let scroll_edge_fade = canvas(move || {
+        let is_dark = active_theme().mode() == ThemeMode::Dark;
+        let bg = if is_dark {
+            tokens::background().dark
+        } else {
+            tokens::background().light
+        };
+        let grad = CanvasGradient::linear(point(px(0.0), px(0.0)), point(px(0.0), px(12.0)))
+            .add_color_stop(Percentage(0.0), bg)
+            .add_color_stop(Percentage(1.0), bg.opacity(0.0));
+        Painter::new()
+            .fill_style(grad)
+            .fill_rect(px(0.0), px(0.0), px(960.0), px(12.0))
+    })
+    .absolute()
+    .top_0()
+    .left_0()
+    .right_0()
+    .h(px(12.0))
+    .pointer_events(PointerEvents::None);
 
     let body: AnyElement = match cat {
         Category::MediaMapsCharts => view()
@@ -805,17 +844,23 @@ fn catalog_detail(
                 Category::WpToolkitWinRt => cat_wp_toolkit_winrt(),
                 Category::MediaMapsCharts => unreachable!(),
             };
-            wp::wp_scroll()
+            view()
+                .relative()
                 .flex_1()
                 .min_h_0()
                 .w_full()
                 .child(
-                    view()
-                        .w_full()
-                        .px(px(tokens::SPACE_4))
-                        .pt(px(tokens::SPACE_2))
-                        .child(content),
+                    wp::wp_scroll()
+                        .size_full()
+                        .child(
+                            view()
+                                .w_full()
+                                .px(px(tokens::SPACE_4))
+                                .pt(px(tokens::SPACE_2))
+                                .child(content),
+                        ),
                 )
+                .child(scroll_edge_fade)
                 .into_element()
         }
     };

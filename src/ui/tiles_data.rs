@@ -39,8 +39,8 @@ use crate::{
         drag_scroll::{claim_pointer, release_pointer, wp_scroll, wp_scroll_x},
         icons::{IconName, icon},
         motion::{
-            SlideDirection, WpPresence, loops_paused, norm_from_point, play_motion, press_tilt,
-            slide_in, slide_out, tile_tilt, timing_fast, transition_colors,
+            SlideDirection, WpPresence, control_tilt, loops_paused, norm_from_point, play_motion,
+            press_tilt, slide_in, slide_out, tile_tilt, timing_fast, transition_colors,
             trigger_wp_layout_spring, wp_ease_out, wp_spring_snappy,
         },
         typography,
@@ -1218,17 +1218,28 @@ pub enum ListItemEvent {
     Press,
 }
 
-/// Windows Phone primary `24pt` Light + subtle subtitle list row with [`press_tilt`] feedback.
+/// Windows Phone primary `24pt` Light + subtle subtitle list row with pointer-aware [`control_tilt`] feedback.
 #[component]
 pub fn ListItem(props: ListItemProps, cx: Scope<ListItemEvent>) -> impl IntoElement {
     let t = scoped_theme();
     let is_disabled = move || props.disabled.get();
     let is_selected = move || props.selected.get();
+    let norm = signal((0.0_f32, 0.0_f32));
+    let measured = signal((0.0_f32, 0.0_f32));
     transition_colors(
         view()
             .role(AccessibilityRole::Button)
             .focusable(move || !is_disabled())
             .disabled(is_disabled)
+            .on_layout(move |b: &Bounds<Points>| {
+                measured.set((b.size.width.0, b.size.height.0));
+            })
+            .on_press_down(move |ev: &PressEvent| {
+                let (w, h) = measured.get_untracked();
+                norm.set(norm_from_point(ev.position.x.0, ev.position.y.0, w, h));
+            })
+            .on_press_up(move |_: &PressEvent| norm.set((0.0, 0.0)))
+            .on_mouse_leave(move |_: &MouseEvent| norm.set((0.0, 0.0)))
             .label(move || {
                 props
                     .accessibility_label
@@ -1236,7 +1247,6 @@ pub fn ListItem(props: ListItemProps, cx: Scope<ListItemEvent>) -> impl IntoElem
                     .or_else(|| props.title.get())
                     .unwrap_or_default()
             })
-            .cursor_pointer()
             .w_full()
             .min_h(px(tokens::TOUCH_TARGET))
             .py(px(tokens::SPACE_2))
@@ -1252,7 +1262,7 @@ pub fn ListItem(props: ListItemProps, cx: Scope<ListItemEvent>) -> impl IntoElem
                 }
             })
             .hover(|s| s.bg(move || t.foreground().opacity(0.08)))
-            .active(move |s| press_tilt(s, is_disabled))
+            .active(move |s| control_tilt(s, move || norm.get(), is_disabled))
             .focus_visible(|s| {
                 s.outline(px(tokens::BORDER))
                     .outline_color(move || t.accent())

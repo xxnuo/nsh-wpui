@@ -135,6 +135,11 @@ pub fn input_idle() -> AdaptiveColor {
     scoped_theme().input_idle()
 }
 
+/// Idle text box border (`input_idle` in dark OLED, subtle dark stroke in light).
+pub fn input_idle_border() -> AdaptiveColor {
+    scoped_theme().input_idle_border()
+}
+
 /// Text box foreground (`PhoneTextBoxForegroundBrush`).
 pub fn input_fg() -> AdaptiveColor {
     scoped_theme().input_fg()

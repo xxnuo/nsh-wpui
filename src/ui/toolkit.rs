@@ -31,8 +31,8 @@ use crate::{
         feedback::{WpSound, play_sound},
         icons::{IconName, icon},
         motion::{
-            WpPresence, loops_paused, play_motion, press_tilt, transition_colors,
-            turnstile_back_in, turnstile_forward_in, wp_perspective_stage,
+            WpPresence, loops_paused, norm_from_point, play_motion, press_tilt, tile_tilt,
+            transition_colors, turnstile_back_in, turnstile_forward_in, wp_perspective_stage,
         },
         typography,
     },
@@ -42,8 +42,8 @@ use crate::{
         actions::button,
         choices::{checkbox, switch},
         fields::{
-            Combobox, ComboboxElement, ComboboxProps, SelectItem, combobox, field, input,
-            password_box,
+            Combobox, ComboboxElement, ComboboxProps, InputVariant, SelectItem, combobox, field,
+            input, password_box, wp_textbox_frame,
         },
         pickers::{SelectValue, select},
         shells::{app_bar_button, application_bar},
@@ -140,7 +140,7 @@ pub fn WrapPanel(props: WrapPanelProps, _cx: Scope<NoEvent>) -> impl IntoElement
         .gap(move || px(gap.get().max(0.0)))
         .style_when(
             move || matches!(orient.get(), WrapOrientation::Horizontal),
-            |s| s.flex_row().items_center(),
+            |s| s.flex_row().items_start(),
         )
         .style_when(
             move || matches!(orient.get(), WrapOrientation::Vertical),
@@ -254,6 +254,8 @@ pub fn HubTile(props: HubTileProps, cx: Scope<HubTileEvent>) -> impl IntoElement
     let t = scoped_theme();
     let own_state = signal(HubTileState::Expanded);
     let active_state = computed(move || props.state.get().unwrap_or_else(|| own_state.get()));
+    let norm = signal((0.0_f32, 0.0_f32));
+    let measured = signal((173.0_f32, 173.0_f32));
 
     let tick_gen = signal(0u64);
     effect(move || {
@@ -294,17 +296,35 @@ pub fn HubTile(props: HubTileProps, cx: Scope<HubTileEvent>) -> impl IntoElement
         w <= 112.0 || h <= 112.0
     });
 
+    let responsive_wide = move || {
+        props.size.get().is_none() && matches!(props.tile_size.get(), HubTileSize::Large)
+    };
+
     transition_colors(
         view()
             .role(AccessibilityRole::Button)
             .label(move || props.title.get())
             .focusable(true)
-            .cursor_pointer()
-            .w(move || px(tile_dims.get().0))
+            .on_layout(move |b: &Bounds<Points>| {
+                measured.set((b.size.width.0, b.size.height.0));
+            })
+            .on_press_down(move |ev: &PressEvent| {
+                let (w, h) = measured.get_untracked();
+                norm.set(norm_from_point(ev.position.x.0, ev.position.y.0, w, h));
+            })
+            .on_press_up(move |_: &PressEvent| norm.set((0.0, 0.0)))
+            .on_mouse_leave(move |_: &MouseEvent| norm.set((0.0, 0.0)))
+            .style_when(responsive_wide, move |s| {
+                s.w_full().max_w(px(tile_dims.get().0))
+            })
+            .style_when(
+                move || !responsive_wide(),
+                move |s| s.w(px(tile_dims.get().0)),
+            )
             .h(move || px(tile_dims.get().1))
             .overflow_hidden()
             .bg(move || t.surface())
-            .active(|s| press_tilt(s, || false))
+            .active(move |s| tile_tilt(s, move || norm.get(), || false))
             .focus_visible(move |s| s.outline(px(tokens::BORDER)).outline_color(tile_bg))
             .on_press(move || {
                 if !props.is_frozen.get_untracked() && props.state.get_untracked().is_none() {
@@ -795,20 +815,34 @@ pub fn PhoneTextBox(props: PhoneTextBoxProps, cx: Scope<PhoneTextBoxEvent>) -> i
     let own_val = signal(props.default_value.get_untracked());
     let cur_val = computed(move || props.value.get().unwrap_or_else(|| own_val.get()));
     let is_disabled = move || props.disabled.get();
+    let focused = signal(false);
 
-    let box_row = view()
-        .w_full()
-        .relative()
-        .flex_row()
-        .items_center()
-        .gap(px(tokens::SPACE_1))
-        .child(
-            view().flex_1().min_w(px(0.0)).child(
+    let box_row = wp_textbox_frame(
+        view()
+            .w_full()
+            .min_h(px(tokens::TOUCH_TARGET))
+            .relative()
+            .flex_row()
+            .items_center(),
+        t,
+        move || focused.get(),
+        || false,
+        is_disabled,
+    )
+    .child(
+        view()
+            .flex_1()
+            .min_w(px(0.0))
+            .px(px(tokens::SPACE_2))
+            .child(
                 input()
+                    .variant(InputVariant::Embedded)
                     .placeholder(move || props.hint.get())
                     .value(move || Some(cur_val.get()))
                     .max_length(move || props.max_length.get())
                     .disabled(is_disabled)
+                    .on_focus(move || focused.set(true))
+                    .on_blur(move || focused.set(false))
                     .on_change(move |v: &SharedString| {
                         if props.value.get_untracked().is_none() {
                             own_val.set(v.clone());
@@ -816,48 +850,46 @@ pub fn PhoneTextBox(props: PhoneTextBoxProps, cx: Scope<PhoneTextBoxEvent>) -> i
                         cx.emit(PhoneTextBoxEvent::Change(v.clone()));
                     }),
             ),
-        )
-        .child(dynamic(move || {
-            props.action_icon.get().map(|ic| {
-                let a11y = props
-                    .action_label
-                    .get()
-                    .unwrap_or_else(|| SharedString::from("Action"));
-                transition_colors(
-                    view()
-                        .role(AccessibilityRole::Button)
-                        .label(a11y)
-                        .focusable(move || !is_disabled())
-                        .disabled(is_disabled)
-                        .cursor_pointer()
-                        .size(px(36.0))
-                        .border_2()
-                        .border_color(move || t.control_border())
-                        .bg(move || t.surface())
-                        .items_center()
-                        .justify_center()
-                        .hover(|s| s.border_color(move || t.accent()))
-                        .active(move |s| press_tilt(s, is_disabled))
-                        .on_press(move || {
-                            if !is_disabled() {
-                                cx.emit(PhoneTextBoxEvent::ActionIconTap(cur_val.get_untracked()));
-                            }
-                        }),
-                )
-                .child(
-                    icon(ic)
-                        .size(px(26.0))
-                        .text_color(move || {
-                            if is_disabled() {
-                                t.disabled()
-                            } else {
-                                t.foreground()
-                            }
-                        }),
-                )
-                .into_element()
-            })
-        }));
+    )
+    .child(dynamic(move || {
+        props.action_icon.get().map(|ic| {
+            let a11y = props
+                .action_label
+                .get()
+                .unwrap_or_else(|| SharedString::from("Action"));
+            transition_colors(
+                view()
+                    .role(AccessibilityRole::Button)
+                    .label(a11y)
+                    .focusable(move || !is_disabled())
+                    .disabled(is_disabled)
+                    .flex_shrink_0()
+                    .size(px(38.0))
+                    .bg(AdaptiveColor::TRANSPARENT)
+                    .items_center()
+                    .justify_center()
+                    .hover(|s| s.bg(move || t.input_fg().opacity(0.08)))
+                    .active(move |s| {
+                        press_tilt(s, is_disabled).bg(move || t.accent().opacity(0.18))
+                    })
+                    .on_press(move || {
+                        if !is_disabled() {
+                            cx.emit(PhoneTextBoxEvent::ActionIconTap(cur_val.get_untracked()));
+                        }
+                    }),
+            )
+            .child(icon(ic).size(px(22.0)).text_color(move || {
+                if is_disabled() {
+                    t.disabled()
+                } else if focused.get() {
+                    t.accent()
+                } else {
+                    t.input_fg()
+                }
+            }))
+            .into_element()
+        })
+    }));
 
     view()
         .w_full()

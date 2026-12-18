@@ -530,7 +530,6 @@ fn render_tab_item(
         .min_w(px(0.0))
         .h(move || px(h()))
         .px(px(tokens::SPACE_3))
-        .cursor_pointer()
         .text_color(move || t.subtle())
         .hover(|s| {
             s.bg(move || t.foreground().opacity(0.08))

@@ -508,7 +508,6 @@ pub fn WordFlowKeyboard(
                     .rounded(px(tokens::RADIUS))
                     .items_center()
                     .justify_center()
-                    .cursor_pointer()
                     .role(AccessibilityRole::Button)
                     .label(move || {
                         if is_alpha && shift.get() != ShiftState::Off {
@@ -599,7 +598,6 @@ pub fn WordFlowKeyboard(
                 .rounded(px(tokens::RADIUS))
                 .items_center()
                 .justify_center()
-                .cursor_pointer()
                 .role(AccessibilityRole::Button)
                 .label(label_str.clone())
                 .active(move |s| {
@@ -684,7 +682,6 @@ pub fn WordFlowKeyboard(
                                                 .px(px(tokens::SPACE_1))
                                                 .items_center()
                                                 .justify_center()
-                                                .cursor_pointer()
                                                 .hover(|s| s.bg(move || t.surface()))
                                                 .on_press(move || {
                                                     play_sound(WpSound::Key);
@@ -893,7 +890,6 @@ pub fn WordFlowKeyboard(
                                         })
                                         .items_center()
                                         .justify_center()
-                                        .cursor_pointer()
                                         .role(AccessibilityRole::Button)
                                         .label("Shift")
                                         .on_press(move || {
@@ -957,7 +953,6 @@ pub fn WordFlowKeyboard(
                                     .border_color(move || t.border())
                                     .items_center()
                                     .justify_center()
-                                    .cursor_pointer()
                                     .role(AccessibilityRole::Button)
                                     .label("Backspace")
                                     .active(move |s| {
@@ -1068,7 +1063,6 @@ pub fn WordFlowKeyboard(
                                     .border_color(move || t.border())
                                     .items_center()
                                     .justify_center()
-                                    .cursor_pointer()
                                     .role(AccessibilityRole::Button)
                                     .label("Space")
                                     .active(move |s| {
@@ -1328,7 +1322,6 @@ pub fn PhoneDialerPad(
                                 .h(px(44.0))
                                 .items_center()
                                 .justify_center()
-                                .cursor_pointer()
                                 .hover(|s| s.bg(move || t.inset()))
                                 .active(move |s| {
                                     press_tilt(s, || false)
@@ -1376,7 +1369,6 @@ pub fn PhoneDialerPad(
                             .items_center()
                             .justify_center()
                             .gap(px(2.0))
-                            .cursor_pointer()
                             .hover(|s| s.border_color(move || t.accent()))
                             .active(move |s| {
                                 press_tilt(s, || false)
@@ -1439,7 +1431,6 @@ pub fn PhoneDialerPad(
                         .items_center()
                         .justify_center()
                         .gap(px(tokens::SPACE_2))
-                        .cursor_pointer()
                         .hover(|s| s.bg(move || t.accent_dark()))
                         .active(move |s| press_tilt(s, || false))
                         .on_press(move || {
@@ -1565,7 +1556,6 @@ pub fn PinPad(props: PinPadProps, cx: Scope<PinPadEvent>) -> impl IntoElement {
                 .border_color(move || t.border())
                 .items_center()
                 .justify_center()
-                .cursor_pointer()
                 .hover(|s| s.border_color(move || t.accent()))
                 .active(move |s| {
                     press_tilt(s, || false)
@@ -1655,7 +1645,6 @@ pub fn PinPad(props: PinPadProps, cx: Scope<PinPadEvent>) -> impl IntoElement {
                             .border_color(move || t.border())
                             .items_center()
                             .justify_center()
-                            .cursor_pointer()
                             .active(move |s| {
                                 press_tilt(s, || false)
                                     .bg(move || t.contrast_bg())
@@ -1696,7 +1685,6 @@ pub fn PinPad(props: PinPadProps, cx: Scope<PinPadEvent>) -> impl IntoElement {
                             })
                             .items_center()
                             .justify_center()
-                            .cursor_pointer()
                             .active(move |s| press_tilt(s, move || !can_submit()))
                             .on_press(move || submit_btn()),
                     )
@@ -1726,7 +1714,6 @@ pub fn PinPad(props: PinPadProps, cx: Scope<PinPadEvent>) -> impl IntoElement {
                         .border_color(move || t.control_border())
                         .items_center()
                         .justify_center()
-                        .cursor_pointer()
                         .hover(|s| s.bg(move || t.surface()))
                         .active(move |s| {
                             press_tilt(s, || false)

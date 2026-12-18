@@ -28,6 +28,9 @@ pub const EASE_IN_BEZIER: (f32, f32, f32, f32) = (0.7, 0.0, 1.0, 0.5);
 /// Maximum 2.5D Live Tile tilt angle in degrees (`±6°`).
 pub const TILE_TILT_MAX_DEG: f32 = 6.0;
 
+/// Subtle 2.5D button & list-row tilt angle in degrees (`±3.5°`).
+pub const CONTROL_TILT_MAX_DEG: f32 = 3.5;
+
 /// Returns [`Easing::Bezier`] configured with the WP Logarithmic ease-out curve.
 pub const fn wp_ease_out() -> Easing {
     Easing::Bezier(
@@ -147,17 +150,13 @@ pub fn press_tilt(
     })
 }
 
-/// Pointer-aware 2.5D Metro Tile tilt (`rotate_x`/`rotate_y` up to `±6°` +
-/// `0.97` scale), honoring `idle` and `reduce_motion()`.
-///
-/// `norm_offset` returns normalized pointer coordinates `(-1.0..=1.0, -1.0..=1.0)`
-/// relative to the tile center.
-pub fn tile_tilt(
+fn tilt_with_max(
     s: StyleRefinement,
+    max_deg: f32,
     norm_offset: impl Fn() -> (f32, f32) + Copy + 'static,
     idle: impl Fn() -> bool + Copy + 'static,
 ) -> StyleRefinement {
-    let max_rad = TILE_TILT_MAX_DEG.to_radians();
+    let max_rad = max_deg.to_radians();
     s.scale(move || {
         if idle() || reduce_motion() {
             1.0_f32
@@ -181,6 +180,29 @@ pub fn tile_tilt(
             Radians(nx.clamp(-1.0, 1.0) * max_rad)
         }
     })
+}
+
+/// Pointer-aware 2.5D Metro Tile tilt (`rotate_x`/`rotate_y` up to `±6°` +
+/// `0.97` scale), honoring `idle` and `reduce_motion()`.
+///
+/// `norm_offset` returns normalized pointer coordinates `(-1.0..=1.0, -1.0..=1.0)`
+/// relative to the tile center.
+pub fn tile_tilt(
+    s: StyleRefinement,
+    norm_offset: impl Fn() -> (f32, f32) + Copy + 'static,
+    idle: impl Fn() -> bool + Copy + 'static,
+) -> StyleRefinement {
+    tilt_with_max(s, TILE_TILT_MAX_DEG, norm_offset, idle)
+}
+
+/// Pointer-aware subtle 2.5D Metro tilt for buttons and list rows (`rotate_x`/`rotate_y`
+/// up to `±3.5°` + `0.97` press scale), honoring `idle` and `reduce_motion()`.
+pub fn control_tilt(
+    s: StyleRefinement,
+    norm_offset: impl Fn() -> (f32, f32) + Copy + 'static,
+    idle: impl Fn() -> bool + Copy + 'static,
+) -> StyleRefinement {
+    tilt_with_max(s, CONTROL_TILT_MAX_DEG, norm_offset, idle)
 }
 
 /// WP `Turnstile` page entrance calibrated to Microsoft `TurnstileForwardIn.xaml`

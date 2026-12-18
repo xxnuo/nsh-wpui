@@ -8,12 +8,15 @@
 //! via `preserve_case`), and reactive [`ThemeScope`](crate::ThemeScope) tokens.
 
 use nsh_base::{
-    LinkOpenWith, link as base_link, toggle as base_toggle, toggle_group as base_toggle_group,
+    LinkOpenWith, button as base_button, link as base_link, toggle as base_toggle,
+    toggle_group as base_toggle_group,
 };
 use nsh_core::{AccessibilityState, Checked, geometry::Axis, prelude::*};
 
 use crate::foundation::icons::{IconName, icon};
-use crate::foundation::motion::{duration_fast, press_tilt, spin_loop};
+use crate::foundation::motion::{
+    control_tilt, duration_fast, norm_from_point, press_tilt, spin_loop,
+};
 use crate::foundation::shorthand::{ButtonVariant, ControlSize};
 use crate::theme::WpThemeHandle;
 use crate::tokens;
@@ -77,9 +80,9 @@ fn icon_button_side(size: ControlSize) -> f32 {
     }
 }
 
-fn join_group_edge(view: View, group: Option<ButtonGroupContext>) -> View {
+fn join_group_edge<E: Styled>(el: E, group: Option<ButtonGroupContext>) -> E {
     match group {
-        Some(g) => view
+        Some(g) => el
             .style_when(
                 move || g.orientation.get() == Axis::Horizontal,
                 |s| s.ml(px(-tokens::BORDER)),
@@ -87,10 +90,8 @@ fn join_group_edge(view: View, group: Option<ButtonGroupContext>) -> View {
             .style_when(
                 move || g.orientation.get() == Axis::Vertical,
                 |s| s.mt(px(-tokens::BORDER)),
-            )
-            .hover(|s| s.z_index(2))
-            .focus_visible(|s| s.z_index(3)),
-        None => view,
+            ),
+        None => el,
     }
 }
 
@@ -329,7 +330,6 @@ macro_rules! toggle_look {
             .font_weight(FontWeight::SEMIBOLD)
             .text_size(move || px(button_text_size(size())))
             .style_when(move || !preserve_case(), |s| s.lowercase())
-            .cursor_pointer()
             .transition()
             .duration(duration_fast)
             .ease_bezier(
@@ -438,15 +438,23 @@ mod components {
         let size = move || group.map_or_else(|| props.size.get(), |g| g.size.get());
         let off = move || props.disabled.get() || group.is_some_and(|g| g.disabled.get());
         let disabled = move || off() || loading.get();
+        let norm = signal((0.0_f32, 0.0_f32));
+        let measured = signal((0.0_f32, 0.0_f32));
 
-        let v = view()
-            .role(AccessibilityRole::Button)
+        let v = base_button()
             .disabled(disabled)
-            .accessibility_state(move || AccessibilityState {
-                selected: selected.get(),
-                busy: loading.get(),
-                ..AccessibilityState::default()
+            .selected(selected)
+            .busy(loading)
+            .on_layout(move |b: &Bounds<Points>| {
+                measured.set((b.size.width.0, b.size.height.0));
             })
+            .on_mouse_move(move |ev: &MouseEvent| {
+                let (w, h) = measured.get_untracked();
+                norm.set(norm_from_point(ev.position.x.0, ev.position.y.0, w, h));
+            })
+            .on_mouse_up(move |_: &MouseEvent| norm.set((0.0, 0.0)))
+            .on_press_up(move |_: &()| norm.set((0.0, 0.0)))
+            .on_mouse_leave(move |_: &MouseEvent| norm.set((0.0, 0.0)))
             .flex_row()
             .flex_shrink_0()
             .self_start()
@@ -476,7 +484,6 @@ mod components {
             .font_weight(FontWeight::SEMIBOLD)
             .text_size(move || px(button_text_size(size())))
             .style_when(move || !preserve_case.get(), |s| s.lowercase())
-            .cursor_pointer()
             .transition()
             .duration(duration_fast)
             .ease_bezier(
@@ -496,7 +503,7 @@ mod components {
                     .style_when(move || variant.get() == ButtonVariant::Link, |s| s.underline())
             })
             .active(move |s| {
-                press_tilt(s, disabled)
+                control_tilt(s, move || norm.get(), disabled)
                     .bg(move || active_bg(t, variant.get()))
                     .border_color(move || active_border(t, variant.get()))
                     .text_color(move || active_fg(t, variant.get()))
@@ -508,14 +515,13 @@ mod components {
                     .scale(1.0)
                     .cursor(Cursor::Default)
             })
-            .label(move || {
+            .accessibility_label(move || {
                 props
                     .accessibility_label
                     .get()
                     .or_else(|| label.get())
-                    .unwrap_or_default()
             })
-            .on_press(move || {
+            .on_press(move |_: &()| {
                 cx.emit(ButtonEvent::Press);
                 cx.emit(ButtonEvent::Click);
             })
@@ -584,14 +590,10 @@ mod components {
         let disabled = move || off() || loading.get();
         let is_square = move || square.get() || variant.get() == IconButtonVariant::Square;
 
-        let v = view()
-            .role(AccessibilityRole::Button)
+        let v = base_button()
             .disabled(disabled)
-            .accessibility_state(move || AccessibilityState {
-                selected: selected.get(),
-                busy: loading.get(),
-                ..AccessibilityState::default()
-            })
+            .selected(selected)
+            .busy(loading)
             .flex_row()
             .flex_shrink_0()
             .self_start()
@@ -648,7 +650,6 @@ mod components {
                     t.foreground()
                 }
             })
-            .cursor_pointer()
             .transition()
             .duration(duration_fast)
             .ease_bezier(
@@ -709,11 +710,13 @@ mod components {
                     .scale(1.0)
                     .cursor(Cursor::Default)
             })
-            .label(move || {
-                label
-                    .get()
-                    .or_else(|| tooltip.get())
-                    .unwrap_or_else(|| SharedString::from(glyph.get().name()))
+            .accessibility_label(move || {
+                Some(
+                    label
+                        .get()
+                        .or_else(|| tooltip.get())
+                        .unwrap_or_else(|| SharedString::from(glyph.get().name())),
+                )
             })
             .tooltip(
                 nsh_base::tooltip()
@@ -731,7 +734,7 @@ mod components {
                             .text_color(move || t.foreground()),
                     ),
             )
-            .on_press(move || {
+            .on_press(move |_: &()| {
                 cx.emit(ButtonEvent::Press);
                 cx.emit(ButtonEvent::Click);
             })
@@ -935,6 +938,7 @@ mod components {
             .text_size(px(tokens::TYPE_BODY))
             .text_color(move || t.accent())
             .no_underline()
+            .cursor_pointer()
             .transition()
             .duration(duration_fast)
             .hover(move |s| s.underline().text_color(move || t.accent_light()))

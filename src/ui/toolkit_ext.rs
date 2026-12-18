@@ -16,8 +16,9 @@
 use chrono::{DateTime, Datelike, Timelike, Utc};
 use nsh_core::{
     PointerEvents, TouchEvent, TouchPhase, TransformKind,
+    canvas::CanvasGradient as Gradient,
     element::{ImageSrc, Painter, canvas, overlay},
-    geometry::{Axis, Bounds},
+    geometry::{Axis, Bounds, Percentage, point},
     prelude::*,
 };
 
@@ -2280,35 +2281,37 @@ pub fn ColorSlider(props: ColorSliderProps, cx: Scope<ColorSliderEvent>) -> impl
                 let (w, h) = bar_size.get();
                 let vert = is_vert();
                 let disabled = is_disabled();
-                let steps = 72usize;
-                let mut p = Painter::new();
-                for i in 0..steps {
-                    let frac = i as f32 / steps as f32;
-                    let (swatch, _) = if disabled {
-                        swatch_from_hsv(0.0, 0.0, 0.25 + frac * 0.55)
-                    } else {
-                        swatch_from_hsv(frac * 360.0, 1.0, 1.0)
-                    };
-                    let col = resolve_canvas_color(t, swatch);
-                    if vert {
-                        let y0 = frac * h;
-                        let seg_h = (h / steps as f32) + 1.0;
-                        p = p
-                            .fill_color(col)
-                            .fill_rect(px(0.0), px(y0), px(w), px(seg_h));
-                    } else {
-                        let x0 = frac * w;
-                        let seg_w = (w / steps as f32) + 1.0;
-                        p = p
-                            .fill_color(col)
-                            .fill_rect(px(x0), px(0.0), px(seg_w), px(h));
+                let (start_pt, end_pt) = if vert {
+                    (point(px(0.0), px(0.0)), point(px(0.0), px(h)))
+                } else {
+                    (point(px(0.0), px(0.0)), point(px(w), px(0.0)))
+                };
+                let mut grad = Gradient::linear(start_pt, end_pt);
+                if disabled {
+                    let lo = resolve_canvas_color(t, swatch_from_hsv(0.0, 0.0, 0.25).0);
+                    let hi = resolve_canvas_color(t, swatch_from_hsv(0.0, 0.0, 0.78).0);
+                    grad = grad
+                        .add_color_stop(Percentage(0.0), lo)
+                        .add_color_stop(Percentage(1.0), hi);
+                } else {
+                    for stop_idx in 0..=6 {
+                        let frac = stop_idx as f32 / 6.0;
+                        let hue = (frac * 360.0).min(360.0);
+                        let col = resolve_canvas_color(t, swatch_from_hsv(hue, 1.0, 1.0).0);
+                        grad = grad.add_color_stop(Percentage(frac), col);
                     }
                 }
-                // Coding4Fun ColorSliderThumb: outer dark border + inner white border
-                let (dark_sw, _) = swatch_from_hsv(0.0, 0.0, 0.0);
-                let (light_sw, _) = swatch_from_hsv(0.0, 0.0, 1.0);
-                let dark_c = resolve_canvas_color(t, dark_sw);
-                let light_c = resolve_canvas_color(t, light_sw);
+                let mut p = Painter::new()
+                    .fill_style(grad)
+                    .fill_rect(px(0.0), px(0.0), px(w), px(h));
+
+                // Coding4Fun ColorSliderThumb: dark outer frame + bright inner frame
+                let dark_c = resolve_canvas_color(t, swatch_from_hsv(0.0, 0.0, 0.0).0);
+                let light_c = resolve_canvas_color(t, swatch_from_hsv(0.0, 0.0, 1.0).0);
+                let cur_c = resolve_canvas_color(
+                    t,
+                    swatch_from_hsv(own_hue.get(), if disabled { 0.0 } else { 1.0 }, 1.0).0,
+                );
                 let pos_frac = (own_hue.get() / 360.0).clamp(0.0, 1.0);
                 let marker = 8.0_f32;
                 if vert {
@@ -2317,19 +2320,18 @@ pub fn ColorSlider(props: ColorSliderProps, cx: Scope<ColorSliderEvent>) -> impl
                         .fill_color(dark_c)
                         .fill_rect(px(0.0), px(cy), px(w), px(marker))
                         .fill_color(light_c)
-                        .fill_rect(px(2.0), px(cy + 2.0), px((w - 4.0).max(2.0)), px(marker - 4.0));
+                        .fill_rect(px(2.0), px(cy + 1.5), px((w - 4.0).max(2.0)), px(marker - 3.0))
+                        .fill_color(cur_c)
+                        .fill_rect(px(4.0), px(cy + 3.0), px((w - 8.0).max(1.0)), px(marker - 6.0));
                 } else {
                     let cx_pos = (pos_frac * (w - marker)).clamp(0.0, (w - marker).max(0.0));
                     p = p
                         .fill_color(dark_c)
                         .fill_rect(px(cx_pos), px(0.0), px(marker), px(h))
                         .fill_color(light_c)
-                        .fill_rect(
-                            px(cx_pos + 2.0),
-                            px(2.0),
-                            px(marker - 4.0),
-                            px((h - 4.0).max(2.0)),
-                        );
+                        .fill_rect(px(cx_pos + 1.5), px(2.0), px(marker - 3.0), px((h - 4.0).max(2.0)))
+                        .fill_color(cur_c)
+                        .fill_rect(px(cx_pos + 3.0), px(4.0), px(marker - 6.0), px((h - 8.0).max(1.0)));
                 }
                 p
             })
@@ -2595,34 +2597,33 @@ pub fn ColorSpectrumPicker(
                                 let (w, h) = plane_size.get();
                                 let hue = own_h.get();
                                 let disabled = is_disabled();
-                                let cols = 20usize;
-                                let rows = 20usize;
-                                let cw = (w / cols as f32) + 1.0;
-                                let ch = (h / rows as f32) + 1.0;
-                                let mut p = Painter::new();
-                                for r in 0..rows {
-                                    let val = 1.0 - (r as f32 / (rows - 1) as f32);
-                                    let y0 = (r as f32 / rows as f32) * h;
-                                    for c in 0..cols {
-                                        let sat = if disabled {
-                                            0.0
-                                        } else {
-                                            c as f32 / (cols - 1) as f32
-                                        };
-                                        let x0 = (c as f32 / cols as f32) * w;
-                                        let (sw, _) = swatch_from_hsv(hue, sat, val);
-                                        let fill = resolve_canvas_color(t, sw);
-                                        p = p
-                                            .fill_color(fill)
-                                            .fill_rect(px(x0), px(y0), px(cw), px(ch));
-                                    }
-                                }
-                                p
+                                let white_c =
+                                    resolve_canvas_color(t, swatch_from_hsv(0.0, 0.0, 1.0).0);
+                                let black_c =
+                                    resolve_canvas_color(t, swatch_from_hsv(0.0, 0.0, 0.0).0);
+                                let right_c = if disabled {
+                                    resolve_canvas_color(t, swatch_from_hsv(0.0, 0.0, 0.55).0)
+                                } else {
+                                    resolve_canvas_color(t, swatch_from_hsv(hue, 1.0, 1.0).0)
+                                };
+                                let sat_grad =
+                                    Gradient::linear(point(px(0.0), px(0.0)), point(px(w), px(0.0)))
+                                        .add_color_stop(Percentage(0.0), white_c)
+                                        .add_color_stop(Percentage(1.0), right_c);
+                                let val_grad =
+                                    Gradient::linear(point(px(0.0), px(0.0)), point(px(0.0), px(h)))
+                                        .add_color_stop(Percentage(0.0), black_c.opacity(0.0))
+                                        .add_color_stop(Percentage(1.0), black_c);
+                                Painter::new()
+                                    .fill_style(sat_grad)
+                                    .fill_rect(px(0.0), px(0.0), px(w), px(h))
+                                    .fill_style(val_grad)
+                                    .fill_rect(px(0.0), px(0.0), px(w), px(h))
                             })
                             .size_full(),
                         )
                         .child(
-                            // Coding4Fun SampleSelector concentric ring indicator
+                            // Coding4Fun SampleSelector concentric ring + live swatch reticle
                             view()
                                 .absolute()
                                 .pointer_events(PointerEvents::None)
@@ -2646,7 +2647,8 @@ pub fn ColorSpectrumPicker(
                                         .size(px(14.0))
                                         .rounded_full()
                                         .border_2()
-                                        .border_color(move || swatch_from_hsv(0.0, 0.0, 1.0).0),
+                                        .border_color(move || swatch_from_hsv(0.0, 0.0, 1.0).0)
+                                        .bg(move || selected_info.get().0),
                                 ),
                         ),
                 ),
@@ -3685,7 +3687,7 @@ pub fn LockScreenPreview(
         .border_color(move || t.border())
         .bg(move || resolve_accent_bg(t, props.accent.get()))
         .child(
-            // Atmospheric WP8 Lock Screen geometric wallpaper + 20% scrim (LockScreenPreview.xaml)
+            // Atmospheric WP8 Lock Screen layered GPU gradient wallpaper + bottom legibility scrim
             canvas(move || {
                 let w = frame_w();
                 let h = frame_h();
@@ -3693,14 +3695,31 @@ pub fn LockScreenPreview(
                 let dark_shade = crate::theme::derive_accent_dark(base_bg);
                 let light_shade = crate::theme::derive_accent_light(base_bg);
                 let scrim_c = resolve_canvas_color(t, t.scrim());
+
+                let hero_grad =
+                    Gradient::linear(point(px(0.0), px(0.0)), point(px(w), px(h)))
+                        .add_color_stop(Percentage(0.0), light_shade)
+                        .add_color_stop(Percentage(0.48), base_bg)
+                        .add_color_stop(Percentage(1.0), dark_shade);
+                let glow_grad = Gradient::radial(
+                    point(px(w * 0.25), px(h * 0.22)),
+                    px(0.0),
+                    point(px(w * 0.25), px(h * 0.22)),
+                    px(w.max(h) * 0.72),
+                )
+                .add_color_stop(Percentage(0.0), light_shade.opacity(0.32))
+                .add_color_stop(Percentage(1.0), light_shade.opacity(0.0));
+                let legibility_grad =
+                    Gradient::linear(point(px(0.0), px(h * 0.42)), point(px(0.0), px(h)))
+                        .add_color_stop(Percentage(0.0), scrim_c.opacity(0.0))
+                        .add_color_stop(Percentage(1.0), scrim_c.opacity(0.45));
+
                 Painter::new()
-                    .fill_color(base_bg)
+                    .fill_style(hero_grad)
                     .fill_rect(px(0.0), px(0.0), px(w), px(h))
-                    .fill_color(light_shade.opacity(0.35))
-                    .fill_rect(px(w * 0.12), px(h * 0.08), px(w * 0.78), px(h * 0.36))
-                    .fill_color(dark_shade.opacity(0.45))
-                    .fill_rect(px(0.0), px(h * 0.45), px(w), px(h * 0.55))
-                    .fill_color(scrim_c.opacity(0.22))
+                    .fill_style(glow_grad)
+                    .fill_rect(px(0.0), px(0.0), px(w), px(h))
+                    .fill_style(legibility_grad)
                     .fill_rect(px(0.0), px(0.0), px(w), px(h))
             })
             .absolute()
@@ -3746,6 +3765,7 @@ pub fn LockScreenPreview(
                                         .font_weight(FontWeight::LIGHT)
                                         .text_size(px(48.0))
                                         .line_height(px(50.0))
+                                        .letter_spacing(px(-1.5))
                                         .tabular_nums()
                                         .text_color(fg_col),
                                 )

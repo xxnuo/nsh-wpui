@@ -264,7 +264,7 @@ pub(crate) fn wp_textbox_frame<E: Styled>(
             } else if focused() {
                 t.accent()
             } else {
-                t.control_border()
+                t.input_idle_border()
             }
         })
         .bg(move || {
@@ -1467,6 +1467,8 @@ pub enum InputVariant {
     Default,
     /// Unstyled inner text field leaving frame drawing to an enclosing [`InputGroup`].
     Unstyled,
+    /// Borderless inner text field using `input_fg` ink inside a custom `wp_textbox_frame` container.
+    Embedded,
 }
 
 /// Edge placement of an [`InputGroupAddon`] within an [`InputGroup`].
@@ -1747,7 +1749,9 @@ pub fn Input(props: InputProps, cx: Scope<InputEvent>) -> impl IntoElement {
         .min_w(px(0.0))
         .font_family(tokens::font_body())
         .text_size(move || px(input_font_size(size())))
-        .placeholder_color(move || resolve_color(t, t.dim()));
+        .caret_color(move || resolve_color(t, t.accent()))
+        .selection_color(move || resolve_color(t, t.accent().opacity(0.32)))
+        .placeholder_color(move || resolve_color(t, t.input_fg().opacity(0.45)));
 
     if let Some(g) = group {
         return el
@@ -1766,7 +1770,23 @@ pub fn Input(props: InputProps, cx: Scope<InputEvent>) -> impl IntoElement {
             .into_element();
     }
 
-    if props.variant.get_untracked() == InputVariant::Unstyled {
+    let variant = props.variant.get_untracked();
+    if variant == InputVariant::Embedded {
+        return el
+            .w_full()
+            .h(move || px(input_height(size()) - tokens::BORDER * 2.0))
+            .bg(AdaptiveColor::TRANSPARENT)
+            .text_color(move || {
+                if disabled.get() {
+                    t.disabled()
+                } else {
+                    t.input_fg()
+                }
+            })
+            .into_element();
+    }
+
+    if variant == InputVariant::Unstyled {
         return el
             .w_full()
             .h(move || px(input_height(size())))
@@ -1990,15 +2010,18 @@ pub fn Textarea(props: TextareaProps, cx: Scope<TextareaEvent>) -> impl IntoElem
         .font_family(tokens::font_body())
         .text_size(move || px(input_font_size(size())))
         .line_height(px(20.0))
-        .placeholder_color(move || resolve_color(t, t.dim()));
+        .caret_color(move || resolve_color(t, t.accent()))
+        .selection_color(move || resolve_color(t, t.accent().opacity(0.32)))
+        .placeholder_color(move || resolve_color(t, t.input_fg().opacity(0.45)));
 
-    if group.is_some() || props.variant.get_untracked() == InputVariant::Unstyled {
+    let variant = props.variant.get_untracked();
+    if group.is_some() || matches!(variant, InputVariant::Unstyled | InputVariant::Embedded) {
         return el
             .bg(AdaptiveColor::TRANSPARENT)
             .text_color(move || {
                 if disabled.get() {
                     t.disabled()
-                } else if group.is_some() {
+                } else if group.is_some() || variant == InputVariant::Embedded {
                     t.input_fg()
                 } else {
                     t.foreground()
@@ -2014,6 +2037,13 @@ pub fn Textarea(props: TextareaProps, cx: Scope<TextareaEvent>) -> impl IntoElem
         move || invalid.get(),
         move || disabled.get(),
     )
+    .bg(move || {
+        if disabled.get() {
+            t.inset()
+        } else {
+            t.input_bg()
+        }
+    })
     .into_element()
 }
 
@@ -2170,6 +2200,8 @@ pub fn PasswordBox(props: PasswordBoxProps, cx: Scope<InputEvent>) -> impl IntoE
         .bg(AdaptiveColor::TRANSPARENT)
         .font_family(tokens::font_body())
         .text_size(move || px(input_font_size(props.size.get())))
+        .caret_color(move || resolve_color(t, t.accent()))
+        .selection_color(move || resolve_color(t, t.accent().opacity(0.32)))
         .text_color(move || {
             if disabled.get() {
                 t.disabled()
@@ -2177,7 +2209,7 @@ pub fn PasswordBox(props: PasswordBoxProps, cx: Scope<InputEvent>) -> impl IntoE
                 t.input_fg()
             }
         })
-        .placeholder_color(move || resolve_color(t, t.dim()));
+        .placeholder_color(move || resolve_color(t, t.input_fg().opacity(0.45)));
 
     let eye_btn = view()
         .role(AccessibilityRole::Button)
@@ -2803,7 +2835,9 @@ pub fn NumberInput(props: NumberInputProps, cx: Scope<NumberInputEvent>) -> impl
                 } else {
                     t.input_fg()
                 })
-                .placeholder_color(t.dim()),
+                .caret_color(t.accent())
+                .selection_color(t.accent().opacity(0.32))
+                .placeholder_color(t.input_fg().opacity(0.45)),
         )
     };
     let stepper_style = move |is_inc: bool| {
@@ -3314,7 +3348,9 @@ pub fn Combobox(props: ComboboxProps, cx: Scope<ComboboxEvent>) -> impl IntoElem
                 } else {
                     t.input_fg()
                 })
-                .placeholder_color(t.dim()),
+                .caret_color(t.accent())
+                .selection_color(t.accent().opacity(0.32))
+                .placeholder_color(t.input_fg().opacity(0.45)),
         )
     };
     let popup_style = move || {

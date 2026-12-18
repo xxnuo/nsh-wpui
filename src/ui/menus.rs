@@ -170,7 +170,6 @@ fn render_menu_row_inner(
         .flex_row()
         .items_center()
         .gap(px(tokens::SPACE_3))
-        .cursor_pointer()
         .text_color(move || menu_fg(t, contrast, danger.get()))
         .hover(move |s| {
             s.bg(move || {
@@ -408,7 +407,6 @@ pub fn MenuItem(props: MenuItemProps, cx: Scope<MenuItemEvent>) -> impl IntoElem
         .flex_row()
         .items_center()
         .gap(px(tokens::SPACE_3))
-        .cursor_pointer()
         .text_color(move || menu_fg(t, false, props.danger.get()))
         .hover(move |s| {
             s.bg(move || {
@@ -1155,7 +1153,6 @@ pub fn ContextMenuSubTrigger(props: ContextMenuSubTriggerProps) -> impl IntoElem
     let open = sub.as_ref().map(|s| s.open);
     let mut row = transition_colors(view())
         .role(AccessibilityRole::Menuitem)
-        .cursor_pointer()
         .disabled(is_disabled)
         .min_h(px(tokens::TOUCH_TARGET))
         .px(px(tokens::SPACE_4))
@@ -1353,13 +1350,11 @@ pub fn DropdownMenuTrigger(props: DropdownMenuTriggerProps) -> impl IntoElement 
     let mut el = if has_custom {
         view()
             .role(AccessibilityRole::Button)
-            .cursor_pointer()
             .disabled(disabled)
             .child(props.children)
     } else {
         transition_all(view())
             .role(AccessibilityRole::Button)
-            .cursor_pointer()
             .disabled(disabled)
             .min_h(px(tokens::TOUCH_TARGET))
             .px(px(tokens::SPACE_4))
@@ -1870,7 +1865,6 @@ pub fn DropdownMenuSubTrigger(props: DropdownMenuSubTriggerProps) -> impl IntoEl
     let open = sub.as_ref().map(|s| s.open);
     let mut row = transition_colors(view())
         .role(AccessibilityRole::Menuitem)
-        .cursor_pointer()
         .disabled(is_disabled)
         .min_h(px(tokens::TOUCH_TARGET))
         .px(px(tokens::SPACE_3))

@@ -424,6 +424,7 @@ pub struct Theme {
     pub(crate) control_border: Hsla,
     pub(crate) input_bg: Hsla,
     pub(crate) input_idle: Hsla,
+    pub(crate) input_idle_border: Hsla,
     pub(crate) input_fg: Hsla,
     pub(crate) danger: Hsla,
     pub(crate) warning: Hsla,
@@ -501,6 +502,7 @@ impl Theme {
                     control_border: c(0xFFFFFF),
                     input_bg: c(0xFFFFFF),
                     input_idle: ca(0xFFFFFFD6),
+                    input_idle_border: ca(0x00000000),
                     input_fg: c(0x000000),
                     danger: c(0xE51400),
                     warning: c(0xF09609),
@@ -534,6 +536,7 @@ impl Theme {
                     control_border: c(0x000000),
                     input_bg: c(0xFFFFFF),
                     input_idle: ca(0x00000014),
+                    input_idle_border: ca(0x0000009E),
                     input_fg: c(0x000000),
                     danger: c(0xE51400),
                     warning: c(0xD97706),
@@ -666,6 +669,11 @@ impl Theme {
         self.input_idle
     }
 
+    /// Idle text box border matching WP8.1 native field chrome.
+    pub fn input_idle_border(&self) -> Hsla {
+        self.input_idle_border
+    }
+
     /// `PhoneTextBoxForegroundBrush` (`#000000`).
     pub fn input_fg(&self) -> Hsla {
         self.input_fg
@@ -752,6 +760,7 @@ impl Theme {
             ("control-border", self.control_border),
             ("input-bg", self.input_bg),
             ("input-idle", self.input_idle),
+            ("input-idle-border", self.input_idle_border),
             ("input-fg", self.input_fg),
             ("danger", self.danger),
             ("warning", self.warning),
@@ -1176,6 +1185,8 @@ pub enum WpColorRole {
     InputBg,
     /// Idle text box background.
     InputIdle,
+    /// Idle text box border.
+    InputIdleBorder,
     /// Text box foreground.
     InputFg,
     /// Error / destructive brush.
@@ -1213,6 +1224,7 @@ impl WpColorRole {
             Self::ControlBorder => "control-border",
             Self::InputBg => "input-bg",
             Self::InputIdle => "input-idle",
+            Self::InputIdleBorder => "input-idle-border",
             Self::InputFg => "input-fg",
             Self::Danger => "danger",
             Self::Warning => "warning",
@@ -1249,6 +1261,7 @@ impl WpColorRole {
             Self::ControlBorder => t.control_border,
             Self::InputBg => t.input_bg,
             Self::InputIdle => t.input_idle,
+            Self::InputIdleBorder => t.input_idle_border,
             Self::InputFg => t.input_fg,
             Self::Danger => t.danger,
             Self::Warning => t.warning,
@@ -1424,6 +1437,10 @@ impl WpThemeHandle {
     /// Idle text box background.
     pub fn input_idle(&self) -> AdaptiveColor {
         self.color(WpColorRole::InputIdle)
+    }
+    /// Idle text box border.
+    pub fn input_idle_border(&self) -> AdaptiveColor {
+        self.color(WpColorRole::InputIdleBorder)
     }
     /// Text box foreground.
     pub fn input_fg(&self) -> AdaptiveColor {

@@ -323,13 +323,13 @@ fn gallery_new_wptoolkit_maps_cimbalino_and_coding4fun_controls() {
         .unwrap();
 
     // Verify Coding4Fun MessagePrompt, ToastPrompt, LockScreenPreview & WpDateTimeText
-    app.press("role:button[MessagePrompt]").unwrap();
-    app.wait_for("text:message prompt").unwrap();
+    app.press("role:button[message prompt]").unwrap();
+    app.wait_for("text:message prompt >> nth=1").unwrap();
     app.press("role:button[Complete]").unwrap();
     app.wait_for("text:Message: Completed · Password: none · Toast: idle")
         .unwrap();
 
-    app.press("role:button[ToastPrompt]").unwrap();
+    app.press("role:button[toast prompt]").unwrap();
     app.wait_for("text:ToastPrompt banner ready — tap to dismiss.")
         .unwrap();
     app.press("role:button[Dismiss toast]").unwrap();

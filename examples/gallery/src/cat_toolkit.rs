@@ -950,64 +950,49 @@ pub fn cat_wp_toolkit_winrt() -> AnyElement {
                         .flex_col()
                         .gap(px(tokens::SPACE_3))
                         .child(
+                            wp::image_tile()
+                                .title("People Hub")
+                                .items(image_tile_items)
+                                .rows(3)
+                                .columns(3)
+                                .animation(ImageTileAnimation::Fade)
+                                .size_px(160.0)
+                                .on_clicked(move || {
+                                    image_tile_taps.update(|n| *n += 1);
+                                }),
+                        )
+                        .child(
                             wp::wrap_panel()
                                 .child(
-                                    wp::image_tile()
-                                        .title("People Hub")
-                                        .items(image_tile_items)
-                                        .rows(3)
-                                        .columns(3)
-                                        .animation(ImageTileAnimation::Fade)
-                                        .size_px(160.0)
+                                    wp::opacity_toggle_button()
+                                        .icon(IconName::Star)
+                                        .label("favorite")
+                                        .checked(move || opacity_fav.get())
+                                        .on_changed(move |v: &bool| opacity_fav.set(*v)),
+                                )
+                                .child(
+                                    wp::opacity_toggle_button()
+                                        .icon(IconName::Refresh)
+                                        .label("sync")
+                                        .checked(move || opacity_sync.get())
+                                        .on_changed(move |v: &bool| opacity_sync.set(*v)),
+                                )
+                                .child(
+                                    wp::rectangular_button()
+                                        .icon(IconName::Pin)
+                                        .label("pin tile")
                                         .on_clicked(move || {
-                                            image_tile_taps.update(|n| *n += 1);
+                                            rect_clicks.update(|n| *n += 1);
                                         }),
                                 )
                                 .child(
-                                    view()
-                                        .flex_col()
-                                        .gap(px(tokens::SPACE_3))
-                                        .child(
-                                            wp::wrap_panel()
-                                                .child(
-                                                    wp::opacity_toggle_button()
-                                                        .icon(IconName::Star)
-                                                        .label("favorite")
-                                                        .checked(move || opacity_fav.get())
-                                                        .on_changed(move |v: &bool| {
-                                                            opacity_fav.set(*v)
-                                                        }),
-                                                )
-                                                .child(
-                                                    wp::opacity_toggle_button()
-                                                        .icon(IconName::Refresh)
-                                                        .label("sync")
-                                                        .checked(move || opacity_sync.get())
-                                                        .on_changed(move |v: &bool| {
-                                                            opacity_sync.set(*v)
-                                                        }),
-                                                ),
-                                        )
-                                        .child(
-                                            wp::wrap_panel()
-                                                .child(
-                                                    wp::rectangular_button()
-                                                        .icon(IconName::Pin)
-                                                        .label("pin tile")
-                                                        .on_clicked(move || {
-                                                            rect_clicks.update(|n| *n += 1);
-                                                        }),
-                                                )
-                                                .child(
-                                                    wp::rectangular_button()
-                                                        .icon(IconName::Share)
-                                                        .label("share")
-                                                        .accent(true)
-                                                        .on_clicked(move || {
-                                                            rect_clicks.update(|n| *n += 1);
-                                                        }),
-                                                ),
-                                        ),
+                                    wp::rectangular_button()
+                                        .icon(IconName::Share)
+                                        .label("share")
+                                        .accent(true)
+                                        .on_clicked(move || {
+                                            rect_clicks.update(|n| *n += 1);
+                                        }),
                                 ),
                         )
                         .child(wp::caption(move || {
@@ -1034,15 +1019,15 @@ pub fn cat_wp_toolkit_winrt() -> AnyElement {
                         .child(
                             wp::wrap_panel()
                                 .child(
-                                    wp::button("MessagePrompt")
+                                    wp::button("message prompt")
                                         .on_press(move || msg_prompt_open.set(true)),
                                 )
                                 .child(
-                                    wp::button("PasswordInputPrompt")
+                                    wp::button("password prompt")
                                         .on_press(move || pwd_prompt_open.set(true)),
                                 )
                                 .child(
-                                    wp::button("ToastPrompt")
+                                    wp::button("toast prompt")
                                         .primary()
                                         .on_press(move || toast_prompt_open.set(true)),
                                 ),

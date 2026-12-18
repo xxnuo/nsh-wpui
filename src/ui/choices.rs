@@ -118,7 +118,6 @@ pub fn Checkbox(props: CheckboxProps, cx: Scope<CheckedEvent>) -> impl IntoEleme
         .items_center()
         .gap(px(tokens::SPACE_3))
         .min_h(px(tokens::TOUCH_TARGET))
-        .cursor(Cursor::Pointer)
         .indicator_style(move |s| {
             motion::transition_colors(
                 s.w(px(CHECKBOX_BOX))
@@ -442,8 +441,6 @@ pub fn Switch(props: SwitchProps, cx: Scope<CheckedEvent>) -> impl IntoElement {
         .w_full()
         .min_h(px(tokens::TOUCH_TARGET))
         .gap(px(tokens::SPACE_3))
-        .cursor(Cursor::Pointer)
-        .style_when(move || disabled.get(), |s| s.cursor(Cursor::Default))
         .child(when(props.show_state_label, move || {
             text(move || {
                 if checked() {
@@ -646,7 +643,6 @@ pub fn Radio(props: RadioProps, _cx: Scope<NoEvent>) -> impl IntoElement {
         .items_center()
         .gap(px(tokens::SPACE_3))
         .min_h(px(tokens::TOUCH_TARGET))
-        .cursor(Cursor::Pointer)
         .child(
             motion::transition_colors(
                 view()
@@ -1133,11 +1129,6 @@ pub fn Rating(props: RatingProps, cx: Scope<RatingEvent>) -> impl IntoElement {
                             .min_h(px(tokens::TOUCH_TARGET))
                             .items_start()
                             .justify_center()
-                            .cursor(if interactive() {
-                                Cursor::Pointer
-                            } else {
-                                Cursor::Default
-                            })
                             .on_mouse_enter(move |_: &MouseEvent| {
                                 if interactive() {
                                     hovered_val.set(Some(idx as f64));
@@ -1346,7 +1337,6 @@ pub fn ColorPicker(props: ColorPickerProps, cx: Scope<ColorPickerEvent>) -> impl
                                     AdaptiveColor::TRANSPARENT
                                 }
                             })
-                            .cursor(Cursor::Pointer)
                             .opacity(move || if disabled.get() { 0.4_f32 } else { 1.0 })
                             .on_press(move || {
                                 select_hex(SharedString::from(preset.hex()), Some(preset));
