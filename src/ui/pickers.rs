@@ -3,12 +3,9 @@
 //! ([`TimeField`]).
 
 use chrono::{Datelike, NaiveDate, NaiveTime, Timelike};
-use nsh_base::{
-    CalendarValue, SelectEvent as BaseSelectEvent, calendar as base_calendar,
-    select as base_select,
-};
+use nsh_base::{CalendarValue, calendar as base_calendar, select as base_select};
 use nsh_core::{
-    element::{InputPartStyle, IntoProp, Style, StyleRefinement, TextPartStyle, locale_settings, overlay},
+    element::{IntoProp, Style, StyleRefinement, TextPartStyle, locale_settings, overlay},
     prelude::*,
 };
 
@@ -294,7 +291,6 @@ pub fn Select(props: SelectProps, cx: Scope<SelectEvent>) -> impl IntoElement {
                         t.background()
                     }
                 })
-                .cursor(Cursor::Pointer)
                 .focus_visible(move |s| {
                     s.border_color(move || if invalid.get() { t.danger() } else { t.accent() })
                 }),
@@ -337,105 +333,198 @@ pub fn Select(props: SelectProps, cx: Scope<SelectEvent>) -> impl IntoElement {
     let search_query = signal(SharedString::default());
 
     let inline_view = move || {
-        let base_items = computed(move || {
-            props
-                .items
-                .with(|list| list.iter().map(SelectItem::to_base).collect::<Vec<_>>())
-        });
-        let mut root = base_select()
-            .items(Prop::from(base_items))
-            .value(move || SelectValue::Controlled(current_val.get()))
-            .open(move || Some(is_open()))
-            .placeholder(props.placeholder)
-            .searchable(props.searchable)
-            .disabled(move || disabled.get())
-            .accessibility_label(move || a11y_label().or_else(effective_header))
-            .accessibility_described_by(move || field_cx.and_then(|f| f.described_by.get()))
-            .cover(Some(false))
-            .offset(px(tokens::SPACE_1))
-            .margin(px(tokens::SPACE_2))
-            .trigger(build_trigger())
-            .empty(
-                text("No matching items")
-                    .px(px(tokens::SPACE_3))
-                    .py(px(tokens::SPACE_2))
-                    .text_size(px(tokens::TYPE_BODY))
-                    .text_color(move || t.subtle()),
+        view()
+            .w_full()
+            .flex_col()
+            .child(
+                build_trigger()
+                    .role(AccessibilityRole::Combobox)
+                    .disabled(move || disabled.get())
+                    .focusable(move || !disabled.get())
+                    .optional_label(move || a11y_label().or_else(effective_header))
+                    .accessibility_described_by_target(move || {
+                        field_cx.and_then(|f| f.described_by.get())
+                    })
+                    .accessibility_state(move || AccessibilityState {
+                        expanded: Some(is_open()),
+                        has_popup: true,
+                        disabled: disabled.get(),
+                        ..AccessibilityState::default()
+                    })
+                    .on_press(move || {
+                        if !untracked(|| disabled.get()) {
+                            let opening = !untracked(is_open);
+                            if opening {
+                                search_query.set(SharedString::default());
+                            }
+                            set_open(opening);
+                        }
+                    }),
             )
-            .on_change(move |next: &Option<SharedString>| {
-                if props.value.get_untracked() == SelectValue::Uncontrolled {
-                    own_val.set(next.clone());
-                }
-                cx.emit(SelectEvent::Change(next.clone()));
-            })
-            .on_open_change(move |e: &BaseSelectEvent| {
-                if let BaseSelectEvent::OpenChange(open, _) = e {
-                    set_open(*open);
-                }
-            })
-            .w_full();
-
-        let popup_style = move || {
-            Style::from(
-                StyleRefinement::default()
+            .child(when(is_open, move || {
+                on_key("escape", move |_| {
+                    if is_open() {
+                        set_open(false);
+                    }
+                });
+                view()
+                    .w_full()
+                    .mt(px(-LIST_PICKER_BORDER))
+                    .flex_col()
                     .rounded(px(tokens::RADIUS))
                     .border(px(LIST_PICKER_BORDER))
-                    .border_color(t.accent())
-                    .bg(t.chrome())
-                    .text_color(t.foreground()),
-            )
-        };
-        let item_style = move || {
-            Style::from(
-                StyleRefinement::default()
-                    .flex_row()
-                    .items_center()
-                    .min_h(px(tokens::TOUCH_TARGET))
-                    .px(px(tokens::SPACE_3))
-                    .text_size(px(tokens::TYPE_BODY))
-                    .text_color(t.foreground())
-                    .selected(|s| s.bg(t.accent()).text_color(t.on_accent())),
-            )
-        };
-        let group_style = move || {
-            Style::from(
-                StyleRefinement::default()
-                    .px(px(tokens::SPACE_3))
-                    .pt(px(tokens::SPACE_2))
-                    .pb(px(tokens::SPACE_1))
-                    .text_size(px(tokens::TYPE_CAPTION))
-                    .text_color(t.accent()),
-            )
-        };
-        let search_style = move || {
-            InputPartStyle::from(Style::from(
-                StyleRefinement::default()
-                    .h(px(40.0))
-                    .px(px(tokens::SPACE_3))
-                    .bg(t.input_bg())
-                    .text_size(px(tokens::TYPE_BODY))
-                    .text_color(t.input_fg())
-                    .placeholder_color(t.dim())
-                    .border_b(px(tokens::BORDER))
-                    .border_color(t.control_border()),
-            ))
-        };
+                    .border_color(move || if invalid.get() { t.danger() } else { t.accent() })
+                    .bg(move || t.chrome())
+                    .overflow_hidden()
+                    .child(when(props.searchable, move || {
+                        input()
+                            .value(move || Some(search_query.get()))
+                            .placeholder("Search items...")
+                            .on_change(move |q: &SharedString| {
+                                search_query.set(q.clone());
+                            })
+                    }))
+                    .child(
+                        crate::foundation::drag_scroll::wp_scroll()
+                            .w_full()
+                            .max_h(px(260.0))
+                            .child(dynamic(move || {
+                                let q = search_query.get().trim().to_lowercase();
+                                let selected = current_val.get();
+                                let filtered: Vec<SelectItem> = props.items.with(|all| {
+                                    all.iter()
+                                        .filter(|i| {
+                                            q.is_empty()
+                                                || i.label.to_lowercase().contains(&q)
+                                                || i.value.to_lowercase().contains(&q)
+                                        })
+                                        .cloned()
+                                        .collect()
+                                });
+                                if filtered.is_empty() {
+                                    return view()
+                                        .w_full()
+                                        .px(px(tokens::SPACE_3))
+                                        .py(px(tokens::SPACE_2))
+                                        .child(
+                                            text("No matching items")
+                                                .font_family(tokens::font_body())
+                                                .text_size(px(tokens::TYPE_BODY))
+                                                .text_color(move || t.subtle()),
+                                        )
+                                        .into_element();
+                                }
 
-        {
-            let parts = root.__element().__props_mut();
-            parts.popup_style = Prop::from(IntoReactive::<Style>::into_reactive(popup_style));
-            parts.list_style = Prop::from(Style::from(StyleRefinement::default().max_h(px(260.0))));
-            parts.item_class = Prop::from(Some(SharedString::from(
-                "focus:bg-foreground/10 disabled:opacity-40",
-            )));
-            parts.item_style = Prop::from(IntoReactive::<TextPartStyle>::into_reactive(move || {
-                TextPartStyle::from(item_style())
-            }));
-            parts.group_style = Prop::from(IntoReactive::<Style>::into_reactive(group_style));
-            parts.search_style = Prop::from(IntoReactive::<InputPartStyle>::into_reactive(search_style));
-        }
+                                let mut rows: Vec<AnyElement> = Vec::new();
+                                let mut last_group: Option<SharedString> = None;
+                                for item in filtered {
+                                    if let Some(grp) = &item.group
+                                        && last_group.as_ref() != Some(grp)
+                                    {
+                                        last_group = Some(grp.clone());
+                                        rows.push(
+                                            view()
+                                                .w_full()
+                                                .px(px(tokens::SPACE_3))
+                                                .pt(px(tokens::SPACE_2))
+                                                .pb(px(tokens::SPACE_1))
+                                                .child(
+                                                    text(grp.clone())
+                                                        .font_family(tokens::font_body())
+                                                        .text_size(px(tokens::TYPE_CAPTION))
+                                                        .font_weight(FontWeight::SEMIBOLD)
+                                                        .text_color(move || t.accent()),
+                                                )
+                                                .into_element(),
+                                        );
+                                    }
 
-        root.into_element()
+                                    let val = item.value.clone();
+                                    let label = item.label.clone();
+                                    let item_disabled = item.disabled;
+                                    let is_sel = selected.as_ref() == Some(&val);
+                                    rows.push(
+                                        motion::transition_colors(
+                                            view()
+                                                .role(AccessibilityRole::Option)
+                                                .label(label.clone())
+                                                .disabled(item_disabled)
+                                                .focusable(!item_disabled)
+                                                .accessibility_state(move || AccessibilityState {
+                                                    selected: is_sel,
+                                                    disabled: item_disabled,
+                                                    ..AccessibilityState::default()
+                                                })
+                                                .w_full()
+                                                .min_h(px(tokens::TOUCH_TARGET))
+                                                .px(px(tokens::SPACE_3))
+                                                .flex_row()
+                                                .items_center()
+                                                .justify_between()
+                                                .gap(px(tokens::SPACE_2))
+                                                .bg(move || {
+                                                    if is_sel {
+                                                        t.accent()
+                                                    } else {
+                                                        AdaptiveColor::TRANSPARENT
+                                                    }
+                                                })
+                                                .hover(move |s| {
+                                                    s.bg(move || {
+                                                        if item_disabled {
+                                                            AdaptiveColor::TRANSPARENT
+                                                        } else if is_sel {
+                                                            t.accent_dark()
+                                                        } else {
+                                                            t.foreground().opacity(0.08)
+                                                        }
+                                                    })
+                                                })
+                                                .on_press(move || {
+                                                    if !item_disabled {
+                                                        choose_value(Some(val.clone()));
+                                                    }
+                                                }),
+                                        )
+                                        .child(
+                                            text(label)
+                                                .flex_1()
+                                                .min_w(px(0.0))
+                                                .number_of_lines(1)
+                                                .font_family(tokens::font_body())
+                                                .text_size(px(tokens::TYPE_BODY))
+                                                .text_color(move || {
+                                                    if item_disabled {
+                                                        t.disabled()
+                                                    } else if is_sel {
+                                                        t.on_accent()
+                                                    } else {
+                                                        t.foreground()
+                                                    }
+                                                }),
+                                        )
+                                        .child(when(
+                                            move || is_sel,
+                                            move || {
+                                                icon(IconName::Check)
+                                                    .size(px(16.0))
+                                                    .text_color(move || t.on_accent())
+                                            },
+                                        ))
+                                        .into_element(),
+                                    );
+                                }
+
+                                view()
+                                    .role(AccessibilityRole::Listbox)
+                                    .w_full()
+                                    .flex_col()
+                                    .children(rows)
+                                    .into_element()
+                            })),
+                    )
+            }))
+            .into_element()
     };
 
     let fullscreen_view = move || {

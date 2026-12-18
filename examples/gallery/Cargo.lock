@@ -2232,6 +2232,7 @@ name = "nsh-wpui-gallery"
 version = "1.0.0"
 dependencies = [
  "env_logger",
+ "gtk4",
  "nsh-core",
  "nsh-engine",
  "nsh-platform-linux",
