@@ -14,7 +14,7 @@ use std::f32::consts::PI;
 use nsh_core::{
     AccessibilityState, PinchEvent, PointerEvents, PressEvent, TouchEvent, TouchPhase, WheelEvent,
     canvas::{LineCap, LineJoin},
-    element::{Painter, canvas},
+    element::{Painter, canvas, overlay},
     prelude::*,
 };
 
@@ -2680,64 +2680,64 @@ pub fn MetroGridHelper(props: MetroGridHelperProps, _cx: Scope<NoEvent>) -> impl
     let t = scoped_theme();
     let overlay_size = signal((360.0_f32, 640.0_f32));
 
-    view()
-        .absolute()
-        .inset_0()
-        .z_index(90)
-        .pointer_events(PointerEvents::None)
-        .accessibility_elements_hidden(true)
-        .style_when(move || !props.visible.get(), |s| s.hidden())
-        .on_layout(move |b: &Bounds<Points>| {
-            overlay_size.set((b.size.width.0.max(1.0), b.size.height.0.max(1.0)));
-        })
-        .child(when(
-            move || props.visible.get(),
-            move || {
-                canvas(move || {
-                    let (w, h) = overlay_size.get();
-                    let alpha = props.opacity.get().clamp(0.02, 0.9);
-                    let tile = props.tile_size.get().max(4.0);
-                    let gutter = props.gutter.get().max(1.0);
-                    let step = tile + gutter;
-                    let margin = tokens::SPACE_6; // 24pt
-                    let status_h = tokens::STATUSBAR_H; // 32pt
-
-                    let red_fill = resolve_canvas_color(t, t.danger().opacity(alpha));
-                    let guide_c =
-                        resolve_canvas_color(t, t.danger().opacity((alpha * 2.2).min(0.85)));
-
-                    let mut p = Painter::new().fill_color(red_fill);
-                    let mut y = status_h;
-                    while y < h {
-                        let mut x = margin;
-                        while x + tile <= w - margin + 0.5 {
-                            p = p.fill_rect(px(x), px(y), px(tile), px(tile));
-                            x += step;
-                        }
-                        y += step;
-                    }
-
-                    if props.show_margins.get() {
-                        p = p
-                            .stroke_color(guide_c)
-                            .line_width(1.0)
-                            .begin_path()
-                            .move_to(px(margin), px(0.0))
-                            .line_to(px(margin), px(h))
-                            .move_to(px((w - margin).max(margin)), px(0.0))
-                            .line_to(px((w - margin).max(margin)), px(h))
-                            .move_to(px(0.0), px(status_h))
-                            .line_to(px(w), px(status_h))
-                            .stroke();
-                    }
-
-                    p.finish()
-                })
-                .size_full()
+    when(
+        move || props.visible.get(),
+        move || {
+            overlay()
+                .absolute()
+                .inset_0()
                 .pointer_events(PointerEvents::None)
                 .accessibility_elements_hidden(true)
-            },
-        ))
+                .on_layout(move |b: &Bounds<Points>| {
+                    overlay_size.set((b.size.width.0.max(1.0), b.size.height.0.max(1.0)));
+                })
+                .child(
+                    canvas(move || {
+                        let (w, h) = overlay_size.get();
+                        let alpha = props.opacity.get().clamp(0.02, 0.9);
+                        let tile = props.tile_size.get().max(4.0);
+                        let gutter = props.gutter.get().max(1.0);
+                        let step = tile + gutter;
+                        let margin = tokens::SPACE_6; // 24pt
+                        let status_h = tokens::STATUSBAR_H; // 32pt
+
+                        let red_fill = resolve_canvas_color(t, t.danger().opacity(alpha));
+                        let guide_c =
+                            resolve_canvas_color(t, t.danger().opacity((alpha * 2.2).min(0.85)));
+
+                        let mut p = Painter::new().fill_color(red_fill);
+                        let mut y = status_h;
+                        while y < h {
+                            let mut x = margin;
+                            while x + tile <= w - margin + 0.5 {
+                                p = p.fill_rect(px(x), px(y), px(tile), px(tile));
+                                x += step;
+                            }
+                            y += step;
+                        }
+
+                        if props.show_margins.get() {
+                            p = p
+                                .stroke_color(guide_c)
+                                .line_width(1.0)
+                                .begin_path()
+                                .move_to(px(margin), px(0.0))
+                                .line_to(px(margin), px(h))
+                                .move_to(px((w - margin).max(margin)), px(0.0))
+                                .line_to(px((w - margin).max(margin)), px(h))
+                                .move_to(px(0.0), px(status_h))
+                                .line_to(px(w), px(status_h))
+                                .stroke();
+                        }
+
+                        p.finish()
+                    })
+                    .size_full()
+                    .pointer_events(PointerEvents::None)
+                    .accessibility_elements_hidden(true),
+                )
+        },
+    )
 }
 
 /// Registers [`Map`], [`Pushpin`], [`UserLocationMarker`], [`CameraViewfinder`],

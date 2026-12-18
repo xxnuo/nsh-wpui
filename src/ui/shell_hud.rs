@@ -13,7 +13,7 @@ use std::{rc::Rc, time::Duration};
 
 use nsh_core::{
     AccessibilityState, Checked, PressEvent, TouchEvent, TouchPhase,
-    element::input,
+    element::{input, overlay},
     prelude::*,
 };
 
@@ -306,27 +306,36 @@ pub fn VolumeOverlay(
         move || presence.mounted.get(),
         move || {
             let close_btn = set_open.clone();
+            let close_esc = set_open.clone();
             let toggle_vib = toggle_vibrate.clone();
             let toggle_exp = toggle_expanded.clone();
             let r_row = render_channel("ringer + notifications", ringer_val, set_ringer.clone());
             let set_media_exp = set_media.clone();
 
-            view()
+            overlay()
                 .absolute()
                 .top_0()
                 .left_0()
                 .right_0()
-                .z_index(60)
                 .pointer_events(move || presence.pointer_events())
-                .bind_opacity(&presence.progress)
-                .bind_translate_y(&slide_y)
-                .bg(move || t.chrome())
-                .text_color(move || t.foreground())
-                .px(px(tokens::SPACE_6))
-                .py(px(tokens::SPACE_3))
-                .pt(move || px(tokens::SPACE_3 + safe_area().top.0))
-                .flex_col()
-                .gap(px(tokens::SPACE_3))
+                .on_cancel(move || {
+                    if !presence.closing.get_untracked() {
+                        close_esc(false);
+                    }
+                })
+                .child(
+                    view()
+                        .w_full()
+                        .pointer_events(move || presence.pointer_events())
+                        .bind_opacity(&presence.progress)
+                        .bind_translate_y(&slide_y)
+                        .bg(move || t.chrome())
+                        .text_color(move || t.foreground())
+                        .px(px(tokens::SPACE_6))
+                        .py(px(tokens::SPACE_3))
+                        .pt(move || px(tokens::SPACE_3 + safe_area().top.0))
+                        .flex_col()
+                        .gap(px(tokens::SPACE_3))
                 .child(
                     view()
                         .w_full()
@@ -523,7 +532,8 @@ pub fn VolumeOverlay(
                                 })
                             }))
                     },
-                ))
+                )),
+                )
         },
     )
 }
@@ -672,21 +682,31 @@ pub fn OobeWizard(props: OobeWizardProps, cx: Scope<OobeWizardEvent>) -> impl In
             let go_step_next = go_step.clone();
             let go_step_prev = go_step.clone();
             let close_cancel = close_wizard.clone();
+            let close_esc = close_wizard.clone();
             let close_finish = close_wizard.clone();
 
-            view()
+            overlay()
                 .absolute()
                 .inset_0()
-                .z_index(75)
                 .pointer_events(move || presence.pointer_events())
-                .bind_opacity(&presence.progress)
-                .bg(move || t.background())
-                .text_color(move || t.foreground())
-                .p(px(tokens::SPACE_6))
-                .pt(move || px(tokens::SPACE_6 + safe_area().top.0))
-                .pb(move || px(tokens::SPACE_6 + safe_area().bottom.0))
-                .flex_col()
-                .justify_between()
+                .on_cancel(move || {
+                    if !presence.closing.get_untracked() {
+                        close_esc();
+                        cx.emit(OobeWizardEvent::Cancel);
+                    }
+                })
+                .child(
+                    view()
+                        .size_full()
+                        .pointer_events(move || presence.pointer_events())
+                        .bind_opacity(&presence.progress)
+                        .bg(move || t.background())
+                        .text_color(move || t.foreground())
+                        .p(px(tokens::SPACE_6))
+                        .pt(move || px(tokens::SPACE_6 + safe_area().top.0))
+                        .pb(move || px(tokens::SPACE_6 + safe_area().bottom.0))
+                        .flex_col()
+                        .justify_between()
                 .child(
                     view()
                         .w_full()
@@ -913,6 +933,7 @@ pub fn OobeWizard(props: OobeWizardProps, cx: Scope<OobeWizardEvent>) -> impl In
                             )
                             .flex_1()
                         })),
+                ),
                 )
         },
     )
@@ -1035,25 +1056,35 @@ pub fn PowerOffCurtain(
         move || presence.mounted.get(),
         move || {
             let cancel_btn = set_open.clone();
+            let cancel_esc = set_open.clone();
             let finish_mouse = finish_drag.clone();
             let finish_touch = finish_drag.clone();
             let t_down = tracker.clone();
             let t_move = tracker.clone();
             let t_touch = tracker.clone();
 
-            view()
+            overlay()
                 .absolute()
                 .inset_0()
-                .z_index(70)
                 .pointer_events(move || presence.pointer_events())
-                .bind_opacity(&presence.progress)
-                .on_layout(move |b: &Bounds<Points>| {
-                    viewport_h.set(b.size.height.0.max(1.0));
+                .on_cancel(move || {
+                    if !presence.closing.get_untracked() {
+                        cancel_esc(false);
+                        cx.emit(PowerOffCurtainEvent::Cancel);
+                    }
                 })
-                .bg(move || t.scrim())
-                .pb(move || px(safe_area().bottom.0))
-                .flex_col()
-                .justify_between()
+                .child(
+                    view()
+                        .size_full()
+                        .pointer_events(move || presence.pointer_events())
+                        .bind_opacity(&presence.progress)
+                        .on_layout(move |b: &Bounds<Points>| {
+                            viewport_h.set(b.size.height.0.max(1.0));
+                        })
+                        .bg(move || t.scrim())
+                        .pb(move || px(safe_area().bottom.0))
+                        .flex_col()
+                        .justify_between()
                 .child(
                     view()
                         .w_full()
@@ -1148,6 +1179,7 @@ pub fn PowerOffCurtain(
                                 cx.emit(PowerOffCurtainEvent::Cancel);
                             },
                         )),
+                ),
                 )
         },
     )
@@ -1490,24 +1522,33 @@ pub fn CortanaOverlay(
         move || presence.mounted.get(),
         move || {
             let close_btn = set_open.clone();
+            let close_esc = set_open.clone();
             let submit_input = submit_query.clone();
             let submit_btn = submit_query.clone();
             let submit_chip = submit_query.clone();
 
-            view()
+            overlay()
                 .absolute()
                 .inset_0()
-                .z_index(65)
                 .pointer_events(move || presence.pointer_events())
-                .bind_opacity(&presence.progress)
-                .bind_translate_y(&slide_y)
-                .bg(move || t.background())
-                .text_color(move || t.foreground())
-                .p(px(tokens::SPACE_6))
-                .pt(move || px(tokens::SPACE_6 + safe_area().top.0))
-                .pb(move || px(tokens::SPACE_6 + safe_area().bottom.0))
-                .flex_col()
-                .gap(px(tokens::SPACE_4))
+                .on_cancel(move || {
+                    if !presence.closing.get_untracked() {
+                        close_esc(false);
+                    }
+                })
+                .child(
+                    view()
+                        .size_full()
+                        .pointer_events(move || presence.pointer_events())
+                        .bind_opacity(&presence.progress)
+                        .bind_translate_y(&slide_y)
+                        .bg(move || t.background())
+                        .text_color(move || t.foreground())
+                        .p(px(tokens::SPACE_6))
+                        .pt(move || px(tokens::SPACE_6 + safe_area().top.0))
+                        .pb(move || px(tokens::SPACE_6 + safe_area().bottom.0))
+                        .flex_col()
+                        .gap(px(tokens::SPACE_4))
                 // Top minimal header + right Notebook / Close buttons
                 .child(
                     view()
@@ -1814,6 +1855,7 @@ pub fn CortanaOverlay(
                                         .text_color(move || t.foreground()),
                                 ),
                         ),
+                ),
                 )
         },
     )
@@ -1879,21 +1921,31 @@ pub fn IncomingCallBanner(
             let close_ans = close_it.clone();
             let close_ign = close_it.clone();
             let close_txt = close_it.clone();
-            view()
+            let close_esc = close_it.clone();
+            overlay()
                 .absolute()
                 .top_0()
                 .left_0()
                 .right_0()
-                .z_index(65)
                 .pointer_events(move || presence.pointer_events())
-                .bind_opacity(&presence.progress)
-                .bind_translate_y(&slide_y)
-                .bg(move || t.chrome())
-                .text_color(move || t.foreground())
-                .p(px(tokens::SPACE_6))
-                .pt(move || px(tokens::SPACE_6 + safe_area().top.0))
-                .flex_col()
-                .gap(px(tokens::SPACE_3))
+                .on_cancel(move || {
+                    if !presence.closing.get_untracked() {
+                        close_esc();
+                        cx.emit(IncomingCallBannerEvent::Ignore);
+                    }
+                })
+                .child(
+                    view()
+                        .w_full()
+                        .pointer_events(move || presence.pointer_events())
+                        .bind_opacity(&presence.progress)
+                        .bind_translate_y(&slide_y)
+                        .bg(move || t.chrome())
+                        .text_color(move || t.foreground())
+                        .p(px(tokens::SPACE_6))
+                        .pt(move || px(tokens::SPACE_6 + safe_area().top.0))
+                        .flex_col()
+                        .gap(px(tokens::SPACE_3))
                 .child(
                     view()
                         .flex_col()
@@ -1962,6 +2014,7 @@ pub fn IncomingCallBanner(
                                 cx.emit(IncomingCallBannerEvent::TextReply);
                             },
                         )),
+                ),
                 )
         },
     )
@@ -2117,21 +2170,24 @@ pub fn PhoneCallScreen(
                 .child(caption(text(lbl)))
             };
 
-            view()
+            overlay()
                 .absolute()
                 .inset_0()
-                .z_index(68)
                 .pointer_events(move || presence.pointer_events())
-                .bind_opacity(&presence.progress)
-                .bind_translate_y(&slide_y)
-                .bg(move || t.background())
-                .text_color(move || t.foreground())
-                .p(px(tokens::SPACE_6))
-                .pt(move || px(tokens::SPACE_6 + safe_area().top.0))
-                .pb(move || px(tokens::SPACE_6 + safe_area().bottom.0))
-                .flex_col()
-                .justify_between()
-                .gap(px(tokens::SPACE_4))
+                .child(
+                    view()
+                        .size_full()
+                        .pointer_events(move || presence.pointer_events())
+                        .bind_opacity(&presence.progress)
+                        .bind_translate_y(&slide_y)
+                        .bg(move || t.background())
+                        .text_color(move || t.foreground())
+                        .p(px(tokens::SPACE_6))
+                        .pt(move || px(tokens::SPACE_6 + safe_area().top.0))
+                        .pb(move || px(tokens::SPACE_6 + safe_area().bottom.0))
+                        .flex_col()
+                        .justify_between()
+                        .gap(px(tokens::SPACE_4))
                 // Caller header
                 .child(
                     view()
@@ -2288,6 +2344,7 @@ pub fn PhoneCallScreen(
                             .w_full()
                             .child(icon(IconName::PhoneHangup).size(px(16.0))),
                         ),
+                ),
                 )
         },
     )
@@ -2412,5 +2469,107 @@ mod tests {
         app.run_for(Duration::from_millis(250)).unwrap();
         app.wait_for("text:Goodbye").unwrap();
         app.wait_for("text:pwr=1").unwrap();
+    }
+
+    #[component]
+    fn ConstrainedHudBoundsHarness() -> impl IntoElement {
+        crate::init();
+        let vol_open = signal(false);
+        let cortana_open = signal(false);
+
+        view()
+            .size_full()
+            .child(crate::button("OpenHudVol").on_press(move || vol_open.set(true)))
+            .child(crate::button("OpenHudCortana").on_press(move || cortana_open.set(true)))
+            .child(
+                view()
+                    .w(px(240.0))
+                    .h(px(160.0))
+                    .overflow_hidden()
+                    .child(
+                        volume_overlay()
+                            .open(move || Some(vol_open.get()))
+                            .on_open_change(move |v: &bool| vol_open.set(*v))
+                            .auto_hide_ms(0),
+                    )
+                    .child(
+                        cortana_overlay()
+                            .open(move || Some(cortana_open.get()))
+                            .on_open_change(move |v: &bool| cortana_open.set(*v)),
+                    ),
+            )
+    }
+
+    #[test]
+    fn hud_overlays_span_full_viewport_even_when_mounted_inside_small_box() {
+        let mut config = EngineConfig {
+            viewport: Viewport::new(px(420.0), px(820.0)),
+            clock: nsh_engine::Clock::manual(std::time::SystemTime::now()),
+            ..EngineConfig::new(nsh_testing::windowed_root::<ConstrainedHudBoundsHarness>())
+        };
+        config.environment.os = nsh_core::platform::Os::Linux;
+        let mut app = Headless::start(config).unwrap();
+        app.first_render().unwrap();
+        app.pause_clock().unwrap();
+
+        fn overlay_root_bounds(app: &Headless, marker: &str) -> Bounds<Points> {
+            let leaf = app.screen().layout(marker).unwrap().unwrap();
+            assert!(!leaf.clipped, "{marker} should not be clipped");
+            let nodes = app.screen().layout_nodes();
+            let by_id: std::collections::HashMap<_, _> = nodes.iter().map(|n| (n.id, n)).collect();
+            let mut cur = nodes
+                .iter()
+                .find(|n| {
+                    (n.bounds.origin.x.0 - leaf.bounds.origin.x.0).abs() < 0.5
+                        && (n.bounds.origin.y.0 - leaf.bounds.origin.y.0).abs() < 0.5
+                        && (n.bounds.size.width.0 - leaf.bounds.size.width.0).abs() < 0.5
+                        && (n.bounds.size.height.0 - leaf.bounds.size.height.0).abs() < 0.5
+                })
+                .expect("expected leaf layout node");
+            let mut top = cur;
+            while let Some(&p) = by_id.get(&cur.parent) {
+                assert!(
+                    !p.clips || (p.bounds.size.width.0 - 240.0).abs() > 1.0,
+                    "HUD overlay trapped in 240x160 container: {:?}",
+                    p.bounds
+                );
+                top = cur;
+                cur = p;
+            }
+            top.bounds
+        }
+
+        // VolumeOverlay spans full 420px width at y=0 and closes on Escape
+        app.press("role:button[OpenHudVol]").unwrap();
+        app.wait_for("text:RINGER + NOTIFICATIONS").unwrap();
+        app.run_for(Duration::from_millis(220)).unwrap();
+        let b = overlay_root_bounds(&app, "text:RINGER + NOTIFICATIONS");
+        assert!(
+            b.origin.x.0.abs() < 0.5
+                && b.origin.y.0.abs() < 0.5
+                && (b.size.width.0 - 420.0).abs() < 0.5,
+            "VolumeOverlay expected full 420px width at (0,0), got {:?}",
+            b
+        );
+        app.press_key("Escape").unwrap();
+        app.run_for(Duration::from_millis(220)).unwrap();
+        assert!(!app.shows("RINGER + NOTIFICATIONS"));
+
+        // CortanaOverlay fills full 420x820 viewport and closes on Escape
+        app.press("role:button[OpenHudCortana]").unwrap();
+        app.wait_for("text:cortana").unwrap();
+        app.run_for(Duration::from_millis(220)).unwrap();
+        let b = overlay_root_bounds(&app, "text:cortana");
+        assert!(
+            b.origin.x.0.abs() < 0.5
+                && b.origin.y.0.abs() < 0.5
+                && (b.size.width.0 - 420.0).abs() < 0.5
+                && (b.size.height.0 - 820.0).abs() < 0.5,
+            "CortanaOverlay expected full 420x820, got {:?}",
+            b
+        );
+        app.press_key("Escape").unwrap();
+        app.run_for(Duration::from_millis(220)).unwrap();
+        assert!(!app.shows("cortana"));
     }
 }

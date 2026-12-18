@@ -480,23 +480,35 @@ pub fn RecurringDaysPicker(
                     .text_color(move || t.subtle()),
             ),
         )
-        .child(overlay().child(when(
+        .child(when(
             move || presence.mounted.get(),
             move || {
-                wp_perspective_stage(
-                    view()
-                        .w_full()
-                        .h_full()
-                        .pointer_events(move || presence.pointer_events()),
-                )
-                .child(
-                    view()
-                        .size_full()
-                        .origin_left()
-                        .bg(move || t.background())
-                        .flex_col()
-                        .bind_opacity(&presence.progress)
-                        .bind_transform(TransformKind::RotateY, &rotate_y)
+                overlay()
+                    .absolute()
+                    .inset_0()
+                    .pointer_events(move || presence.pointer_events())
+                    .on_cancel(move || {
+                        if !presence.closing.get_untracked() {
+                            open.set(false);
+                        }
+                    })
+                    .child(
+                        wp_perspective_stage(
+                            view()
+                                .w_full()
+                                .h_full()
+                                .pointer_events(move || presence.pointer_events()),
+                        )
+                        .child(
+                            view()
+                                .size_full()
+                                .origin_left()
+                                .bg(move || t.background())
+                                .pt(move || px(safe_area().top.0))
+                                .pb(move || px(safe_area().bottom.0))
+                                .flex_col()
+                                .bind_opacity(&presence.progress)
+                                .bind_transform(TransformKind::RotateY, &rotate_y)
                         .child(
                             view()
                                 .w_full()
@@ -627,9 +639,10 @@ pub fn RecurringDaysPicker(
                                         .on_press(move || open.set(false)),
                                 ),
                         ),
-                )
+                        ),
+                    )
             },
-        )))
+        ))
 }
 
 // ============================================================================
@@ -1407,74 +1420,87 @@ pub fn AppBarPrompt(props: AppBarPromptProps, cx: Scope<AppBarPromptEvent>) -> i
     let presence = WpPresence::with_default(move || is_open.get());
     let slide_y = presence.progress.interpolate(&[0.0, 1.0], &[28.0, 0.0]);
 
-    overlay().child(when(
+    when(
         move || presence.mounted.get(),
         move || {
-            view()
-                .size_full()
-                .bg(move || t.scrim())
-                .flex_col()
-                .justify_end()
+            overlay()
+                .absolute()
+                .inset_0()
                 .pointer_events(move || presence.pointer_events())
-                .bind_opacity(&presence.progress)
+                .on_cancel(move || {
+                    if !presence.closing.get_untracked() {
+                        cx.emit(AppBarPromptEvent::Cancel);
+                        set_open(false);
+                    }
+                })
                 .child(
                     view()
-                        .flex_1()
-                        .w_full()
-                        .on_press(move || {
-                            cx.emit(AppBarPromptEvent::Cancel);
-                            set_open(false);
-                        }),
-                )
-                .child(
-                    view()
-                        .w_full()
-                        .bg(move || t.chrome())
-                        .border_t_1()
-                        .border_color(move || t.border())
-                        .py(px(tokens::SPACE_2))
+                        .size_full()
+                        .bg(move || t.scrim())
                         .flex_col()
-                        .bind_translate_y(&slide_y)
-                        .child(dynamic(move || {
-                            let items = props.actions.get();
-                            let mut col = view().w_full().flex_col();
-                            for act in items {
-                                let aid = act.id.clone();
-                                let lbl = act.label.clone();
-                                col = col.child(
-                                    transition_colors(
-                                        view()
-                                            .role(AccessibilityRole::Menuitem)
-                                            .label(lbl.clone())
-                                            .focusable(true)
-                                            .cursor_pointer()
-                                            .w_full()
-                                            .min_h(px(tokens::TOUCH_TARGET))
-                                            .px(px(tokens::SPACE_6))
-                                            .py(px(tokens::SPACE_3))
-                                            .flex_row()
-                                            .items_center()
-                                            .hover(|s| {
-                                                s.bg(move || t.foreground().opacity(0.08))
-                                            })
-                                            .active(|s| press_tilt(s, || false))
-                                            .on_press(move || {
-                                                play_sound(WpSound::Tap);
-                                                cx.emit(AppBarPromptEvent::Select(aid.clone()));
-                                                set_open(false);
-                                            }),
-                                    )
-                                    .child(
-                                        typography::subtitle(text(lbl.to_lowercase()))
-                                            .text_color(move || t.foreground()),
-                                    ),
-                                );
-                            }
-                            col
-                        })),
+                        .justify_end()
+                        .pointer_events(move || presence.pointer_events())
+                        .bind_opacity(&presence.progress)
+                        .child(
+                            view()
+                                .flex_1()
+                                .w_full()
+                                .on_press(move || {
+                                    cx.emit(AppBarPromptEvent::Cancel);
+                                    set_open(false);
+                                }),
+                        )
+                        .child(
+                            view()
+                                .w_full()
+                                .bg(move || t.chrome())
+                                .border_t_1()
+                                .border_color(move || t.border())
+                                .pt(px(tokens::SPACE_2))
+                                .pb(move || px(tokens::SPACE_2 + safe_area().bottom.0))
+                                .flex_col()
+                                .bind_translate_y(&slide_y)
+                                .child(dynamic(move || {
+                                    let items = props.actions.get();
+                                    let mut col = view().w_full().flex_col();
+                                    for act in items {
+                                        let aid = act.id.clone();
+                                        let lbl = act.label.clone();
+                                        col = col.child(
+                                            transition_colors(
+                                                view()
+                                                    .role(AccessibilityRole::Menuitem)
+                                                    .label(lbl.clone())
+                                                    .focusable(true)
+                                                    .cursor_pointer()
+                                                    .w_full()
+                                                    .min_h(px(tokens::TOUCH_TARGET))
+                                                    .px(px(tokens::SPACE_6))
+                                                    .py(px(tokens::SPACE_3))
+                                                    .flex_row()
+                                                    .items_center()
+                                                    .hover(|s| {
+                                                        s.bg(move || t.foreground().opacity(0.08))
+                                                    })
+                                                    .active(|s| press_tilt(s, || false))
+                                                    .on_press(move || {
+                                                        play_sound(WpSound::Tap);
+                                                        cx.emit(AppBarPromptEvent::Select(aid.clone()));
+                                                        set_open(false);
+                                                    }),
+                                            )
+                                            .child(
+                                                typography::subtitle(text(lbl.to_lowercase()))
+                                                    .text_color(move || t.foreground()),
+                                            ),
+                                        );
+                                    }
+                                    col
+                                })),
+                        ),
                 )
         },
-    ))
+    )
 }
 
 // ============================================================================
@@ -3217,76 +3243,89 @@ pub fn MessagePrompt(props: MessagePromptProps, cx: Scope<MessagePromptEvent>) -
     let presence = WpPresence::with_default(move || own_open.get());
     let slide_y = presence.progress.interpolate(&[0.0, 1.0], &[-20.0, 0.0]);
 
-    overlay().child(when(
+    when(
         move || presence.mounted.get(),
         move || {
-            view()
-                .size_full()
-                .bg(move || t.scrim())
-                .flex_col()
-                .justify_start()
+            overlay()
+                .absolute()
+                .inset_0()
                 .pointer_events(move || presence.pointer_events())
-                .bind_opacity(&presence.progress)
+                .on_cancel(move || {
+                    if !presence.closing.get_untracked() {
+                        close_with(false);
+                    }
+                })
                 .child(
                     view()
-                        .w_full()
-                        .p(px(10.0))
-                        .bind_translate_y(&slide_y)
+                        .size_full()
+                        .bg(move || t.scrim())
+                        .flex_col()
+                        .justify_start()
+                        .pointer_events(move || presence.pointer_events())
+                        .bind_opacity(&presence.progress)
                         .child(
                             view()
                                 .w_full()
-                                .bg(move || t.chrome())
-                                .border_1()
-                                .border_color(move || t.foreground())
-                                .p(px(tokens::SPACE_4))
-                                .flex_col()
-                                .gap(px(tokens::SPACE_3))
-                                .child(
-                                    typography::subheader(text(move || props.title.get()))
-                                        .text_color(move || t.foreground()),
-                                )
-                                .child(dynamic(move || {
-                                    props.body.get().map(|b| {
-                                        typography::body(text(b))
-                                            .text_color(move || t.foreground())
-                                            .into_element()
-                                    })
-                                }))
-                                .child(props.children)
+                                .px(px(10.0))
+                                .pt(move || px(10.0 + safe_area().top.0))
+                                .pb(px(10.0))
+                                .bind_translate_y(&slide_y)
                                 .child(
                                     view()
                                         .w_full()
-                                        .pt(px(tokens::SPACE_2))
-                                        .flex_row()
-                                        .items_center()
-                                        .justify_center()
-                                        .gap(px(tokens::SPACE_6))
+                                        .bg(move || t.chrome())
+                                        .border_1()
+                                        .border_color(move || t.foreground())
+                                        .p(px(tokens::SPACE_4))
+                                        .flex_col()
+                                        .gap(px(tokens::SPACE_3))
                                         .child(
-                                            round_button()
-                                                .icon(IconName::Check)
-                                                .accessibility_label("Complete")
-                                                .on_press(move || close_with(true)),
+                                            typography::subheader(text(move || props.title.get()))
+                                                .text_color(move || t.foreground()),
                                         )
-                                        .child(when(
-                                            move || props.is_cancel_visible.get(),
-                                            move || {
-                                                round_button()
-                                                    .icon(IconName::Close)
-                                                    .accessibility_label("Cancel")
-                                                    .on_press(move || close_with(false))
-                                            },
-                                        )),
+                                        .child(dynamic(move || {
+                                            props.body.get().map(|b| {
+                                                typography::body(text(b))
+                                                    .text_color(move || t.foreground())
+                                                    .into_element()
+                                            })
+                                        }))
+                                        .child(props.children)
+                                        .child(
+                                            view()
+                                                .w_full()
+                                                .pt(px(tokens::SPACE_2))
+                                                .flex_row()
+                                                .items_center()
+                                                .justify_center()
+                                                .gap(px(tokens::SPACE_6))
+                                                .child(
+                                                    round_button()
+                                                        .icon(IconName::Check)
+                                                        .accessibility_label("Complete")
+                                                        .on_press(move || close_with(true)),
+                                                )
+                                                .child(when(
+                                                    move || props.is_cancel_visible.get(),
+                                                    move || {
+                                                        round_button()
+                                                            .icon(IconName::Close)
+                                                            .accessibility_label("Cancel")
+                                                            .on_press(move || close_with(false))
+                                                    },
+                                                )),
+                                        ),
                                 ),
+                        )
+                        .child(
+                            view()
+                                .flex_1()
+                                .w_full()
+                                .on_press(move || close_with(false)),
                         ),
                 )
-                .child(
-                    view()
-                        .flex_1()
-                        .w_full()
-                        .on_press(move || close_with(false)),
-                )
         },
-    ))
+    )
 }
 
 /// Props of [`PasswordInputPrompt`].
@@ -3370,87 +3409,100 @@ pub fn PasswordInputPrompt(
     let presence = WpPresence::with_default(move || own_open.get());
     let slide_y = presence.progress.interpolate(&[0.0, 1.0], &[-20.0, 0.0]);
 
-    overlay().child(when(
+    when(
         move || presence.mounted.get(),
         move || {
-            view()
-                .size_full()
-                .bg(move || t.scrim())
-                .flex_col()
-                .justify_start()
+            overlay()
+                .absolute()
+                .inset_0()
                 .pointer_events(move || presence.pointer_events())
-                .bind_opacity(&presence.progress)
+                .on_cancel(move || {
+                    if !presence.closing.get_untracked() {
+                        cancel();
+                    }
+                })
                 .child(
                     view()
-                        .w_full()
-                        .p(px(10.0))
-                        .bind_translate_y(&slide_y)
+                        .size_full()
+                        .bg(move || t.scrim())
+                        .flex_col()
+                        .justify_start()
+                        .pointer_events(move || presence.pointer_events())
+                        .bind_opacity(&presence.progress)
                         .child(
                             view()
                                 .w_full()
-                                .bg(move || t.chrome())
-                                .border_1()
-                                .border_color(move || t.foreground())
-                                .p(px(tokens::SPACE_4))
-                                .flex_col()
-                                .gap(px(tokens::SPACE_3))
-                                .child(
-                                    typography::subheader(text(move || props.title.get()))
-                                        .text_color(move || t.foreground()),
-                                )
-                                .child(dynamic(move || {
-                                    props.message.get().map(|m| {
-                                        typography::body(text(m))
-                                            .text_color(move || t.subtle())
-                                            .into_element()
-                                    })
-                                }))
-                                .child(
-                                    password_box()
-                                        .placeholder(move || {
-                                            props.placeholder.get().or_else(|| {
-                                                Some(SharedString::from("enter password"))
-                                            })
-                                        })
-                                        .value(move || Some(draft.get()))
-                                        .on_change(move |v: &SharedString| {
-                                            draft.set(v.clone());
-                                            cx.emit(PasswordInputPromptEvent::Changed(v.clone()));
-                                        })
-                                        .on_submit(move |v: &SharedString| {
-                                            draft.set(v.clone());
-                                            submit();
-                                        }),
-                                )
+                                .px(px(10.0))
+                                .pt(move || px(10.0 + safe_area().top.0))
+                                .pb(px(10.0))
+                                .bind_translate_y(&slide_y)
                                 .child(
                                     view()
                                         .w_full()
-                                        .pt(px(tokens::SPACE_2))
-                                        .flex_row()
-                                        .items_center()
-                                        .justify_center()
-                                        .gap(px(tokens::SPACE_6))
+                                        .bg(move || t.chrome())
+                                        .border_1()
+                                        .border_color(move || t.foreground())
+                                        .p(px(tokens::SPACE_4))
+                                        .flex_col()
+                                        .gap(px(tokens::SPACE_3))
                                         .child(
-                                            round_button()
-                                                .icon(IconName::Check)
-                                                .accessibility_label("Submit password")
-                                                .on_press(submit),
+                                            typography::subheader(text(move || props.title.get()))
+                                                .text_color(move || t.foreground()),
                                         )
-                                        .child(when(
-                                            move || props.is_cancel_visible.get(),
-                                            move || {
-                                                round_button()
-                                                    .icon(IconName::Close)
-                                                    .accessibility_label("Cancel")
-                                                    .on_press(cancel)
-                                            },
-                                        )),
+                                        .child(dynamic(move || {
+                                            props.message.get().map(|m| {
+                                                typography::body(text(m))
+                                                    .text_color(move || t.subtle())
+                                                    .into_element()
+                                            })
+                                        }))
+                                        .child(
+                                            password_box()
+                                                .placeholder(move || {
+                                                    props.placeholder.get().or_else(|| {
+                                                        Some(SharedString::from("enter password"))
+                                                    })
+                                                })
+                                                .value(move || Some(draft.get()))
+                                                .on_change(move |v: &SharedString| {
+                                                    draft.set(v.clone());
+                                                    cx.emit(PasswordInputPromptEvent::Changed(v.clone()));
+                                                })
+                                                .on_submit(move |v: &SharedString| {
+                                                    draft.set(v.clone());
+                                                    submit();
+                                                }),
+                                        )
+                                        .child(
+                                            view()
+                                                .w_full()
+                                                .pt(px(tokens::SPACE_2))
+                                                .flex_row()
+                                                .items_center()
+                                                .justify_center()
+                                                .gap(px(tokens::SPACE_6))
+                                                .child(
+                                                    round_button()
+                                                        .icon(IconName::Check)
+                                                        .accessibility_label("Submit password")
+                                                        .on_press(submit),
+                                                )
+                                                .child(when(
+                                                    move || props.is_cancel_visible.get(),
+                                                    move || {
+                                                        round_button()
+                                                            .icon(IconName::Close)
+                                                            .accessibility_label("Cancel")
+                                                            .on_press(cancel)
+                                                    },
+                                                )),
+                                        ),
                                 ),
-                        ),
+                        )
+                        .child(view().flex_1().w_full().on_press(cancel)),
                 )
-                .child(view().flex_1().w_full().on_press(cancel))
         },
-    ))
+    )
 }
 
 /// Layout orientation of title and message inside [`ToastPrompt`].
@@ -3522,14 +3574,20 @@ pub fn ToastPrompt(props: ToastPromptProps, cx: Scope<ToastPromptEvent>) -> impl
     let slide_y = presence.progress.interpolate(&[0.0, 1.0], &[-48.0, 0.0]);
     let is_vert = move || props.text_orientation.get() == ToastTextOrientation::Vertical;
 
-    overlay().child(when(
+    when(
         move || presence.mounted.get(),
         move || {
-            view()
-                .size_full()
-                .flex_col()
-                .justify_start()
-                .pointer_events(PointerEvents::None)
+            overlay()
+                .absolute()
+                .top_0()
+                .left_0()
+                .right_0()
+                .pointer_events(PointerEvents::BoxNone)
+                .on_cancel(move || {
+                    if !presence.closing.get_untracked() {
+                        dismiss(false);
+                    }
+                })
                 .child(
                     view()
                         .role(AccessibilityRole::Alert)
@@ -3544,7 +3602,7 @@ pub fn ToastPrompt(props: ToastPromptProps, cx: Scope<ToastPromptEvent>) -> impl
                         .w_full()
                         .bg(move || t.accent())
                         .px(px(tokens::SPACE_6))
-                        .pt(px(tokens::SPACE_4))
+                        .pt(move || px(tokens::SPACE_4 + safe_area().top.0))
                         .pb(px(tokens::SPACE_3))
                         .pointer_events(move || presence.pointer_events())
                         .bind_opacity(&presence.progress)
@@ -3619,7 +3677,7 @@ pub fn ToastPrompt(props: ToastPromptProps, cx: Scope<ToastPromptEvent>) -> impl
                         ),
                 )
         },
-    ))
+    )
 }
 
 // ============================================================================
@@ -4495,5 +4553,205 @@ mod tests {
             ),
             "expected all interactive states to update"
         );
+    }
+
+    #[component]
+    fn ExtOverlayBoundsHarness() -> impl IntoElement {
+        crate::init();
+        let active = signal(0_u8);
+        let underlying_taps = signal(0_u32);
+        let toast_taps = signal(0_u32);
+
+        view()
+            .size_full()
+            .flex_col()
+            .gap(px(8.0))
+            .p(px(12.0))
+            .child(text(move || {
+                format!("under={} toast={}", underlying_taps.get(), toast_taps.get())
+            }))
+            .child(
+                view()
+                    .mt(px(120.0))
+                    .role(AccessibilityRole::Button)
+                    .label("UnderlyingAction")
+                    .on_press(move || underlying_taps.update(|n| *n += 1))
+                    .child(text("UnderlyingAction")),
+            )
+            .child(
+                view()
+                    .flex_row()
+                    .flex_wrap()
+                    .gap(px(6.0))
+                    .child(
+                        view()
+                            .role(AccessibilityRole::Button)
+                            .label("OpenAppBar")
+                            .on_press(move || active.set(1))
+                            .child(text("OpenAppBar")),
+                    )
+                    .child(
+                        view()
+                            .role(AccessibilityRole::Button)
+                            .label("OpenMsg")
+                            .on_press(move || active.set(2))
+                            .child(text("OpenMsg")),
+                    )
+                    .child(
+                        view()
+                            .role(AccessibilityRole::Button)
+                            .label("OpenPwd")
+                            .on_press(move || active.set(3))
+                            .child(text("OpenPwd")),
+                    )
+                    .child(
+                        view()
+                            .role(AccessibilityRole::Button)
+                            .label("OpenToast")
+                            .on_press(move || active.set(4))
+                            .child(text("OpenToast")),
+                    ),
+            )
+            .child(
+                view()
+                    .w(px(240.0))
+                    .h(px(160.0))
+                    .overflow_hidden()
+                    .child(recurring_days_picker().label("RepeatDays"))
+                    .child(
+                        app_bar_prompt()
+                            .open(move || Some(active.get() == 1))
+                            .on_open_change(move |o: &bool| if !*o { active.set(0); })
+                            .actions(vec![AppBarPromptAction::new("pin", "pin to start")]),
+                    )
+                    .child(
+                        message_prompt()
+                            .open(move || active.get() == 2)
+                            .on_open_changed(move |o: &bool| if !*o { active.set(0); })
+                            .title("MsgOverlayTitle"),
+                    )
+                    .child(
+                        password_input_prompt()
+                            .open(move || active.get() == 3)
+                            .on_open_changed(move |o: &bool| if !*o { active.set(0); })
+                            .title("PwdOverlayTitle"),
+                    )
+                    .child(
+                        toast_prompt()
+                            .open(move || active.get() == 4)
+                            .on_open_changed(move |o: &bool| if !*o { active.set(0); })
+                            .on_tapped(move || toast_taps.update(|n| *n += 1))
+                            .title("ToastOverlayTitle")
+                            .message("Banner active"),
+                    ),
+            )
+    }
+
+    fn first_overlay_bounds(app: &nsh_testing::Headless, marker: &str) -> Bounds<Points> {
+        let leaf = app.screen().layout(marker).unwrap().unwrap();
+        assert!(!leaf.clipped, "{marker} should not be clipped");
+        let nodes = app.screen().layout_nodes();
+        let by_id: std::collections::HashMap<_, _> = nodes.iter().map(|n| (n.id, n)).collect();
+        let mut cur = nodes
+            .iter()
+            .find(|n| {
+                (n.bounds.origin.x.0 - leaf.bounds.origin.x.0).abs() < 0.5
+                    && (n.bounds.origin.y.0 - leaf.bounds.origin.y.0).abs() < 0.5
+                    && (n.bounds.size.width.0 - leaf.bounds.size.width.0).abs() < 0.5
+                    && (n.bounds.size.height.0 - leaf.bounds.size.height.0).abs() < 0.5
+            })
+            .expect("expected leaf layout node");
+        let mut top = cur;
+        while let Some(&p) = by_id.get(&cur.parent) {
+            assert!(
+                !p.clips || (p.bounds.size.width.0 - 240.0).abs() > 1.0,
+                "overlay ancestor unexpectedly trapped in 240x160 container: {:?}",
+                p.bounds
+            );
+            top = cur;
+            cur = p;
+        }
+        top.bounds
+    }
+
+    #[test]
+    fn toolkit_ext_overlays_position_and_size_across_full_viewport() {
+        use std::time::Duration;
+
+        use nsh_core::Size as Viewport;
+        use nsh_engine::EngineConfig;
+        use nsh_testing::Headless;
+
+        let mut config = EngineConfig {
+            viewport: Viewport::new(px(420.0), px(820.0)),
+            clock: nsh_engine::Clock::manual(std::time::SystemTime::now()),
+            ..EngineConfig::new(nsh_testing::windowed_root::<ExtOverlayBoundsHarness>())
+        };
+        config.environment.os = nsh_core::platform::Os::Linux;
+        let mut app = Headless::start(config).unwrap();
+        app.first_render().unwrap();
+        app.pause_clock().unwrap();
+
+        // 1. RecurringDaysPicker fills 420x820 with AppBar at bottom
+        app.press("role:button[RepeatDays]").unwrap();
+        app.wait_for("text:RECURRING DAYS").unwrap();
+        app.run_for(Duration::from_millis(300)).unwrap();
+        let b = first_overlay_bounds(&app, "text:RECURRING DAYS");
+        assert_eq!((b.origin.x.0, b.origin.y.0), (0.0, 0.0));
+        assert!((b.size.width.0 - 420.0).abs() < 0.5 && (b.size.height.0 - 820.0).abs() < 0.5);
+        let cancel = app.screen().layout("role:button[cancel]").unwrap().unwrap();
+        assert!(!cancel.clipped && cancel.bounds.origin.y.0 > 700.0);
+        app.press_key("Escape").unwrap();
+        app.run_for(Duration::from_millis(220)).unwrap();
+
+        // 2. AppBarPrompt covers 420x820 and docks menu item at bottom (not top-left!)
+        app.press("role:button[OpenAppBar]").unwrap();
+        app.wait_for("role:menuitem[pin to start]").unwrap();
+        app.run_for(Duration::from_millis(220)).unwrap();
+        let b = first_overlay_bounds(&app, "role:menuitem[pin to start]");
+        assert!((b.size.width.0 - 420.0).abs() < 0.5 && (b.size.height.0 - 820.0).abs() < 0.5);
+        let item = app
+            .screen()
+            .layout("role:menuitem[pin to start]")
+            .unwrap()
+            .unwrap();
+        assert!(item.bounds.origin.y.0 > 600.0, "AppBarPrompt item should dock at bottom: {:?}", item.bounds);
+        assert!((item.bounds.size.width.0 - 420.0).abs() < 0.5);
+        app.press_key("Escape").unwrap();
+        app.run_for(Duration::from_millis(220)).unwrap();
+
+        // 3. MessagePrompt & PasswordInputPrompt fill 420x820 scrim
+        for (btn, marker) in [
+            ("OpenMsg", "text:MsgOverlayTitle"),
+            ("OpenPwd", "text:PwdOverlayTitle"),
+        ] {
+            app.press(&format!("role:button[{btn}]")).unwrap();
+            app.wait_for(marker).unwrap();
+            app.run_for(Duration::from_millis(220)).unwrap();
+            let b = first_overlay_bounds(&app, marker);
+            assert!((b.size.width.0 - 420.0).abs() < 0.5 && (b.size.height.0 - 820.0).abs() < 0.5);
+            app.press_key("Escape").unwrap();
+            app.run_for(Duration::from_millis(220)).unwrap();
+        }
+
+        // 4. ToastPrompt spans full 420 width at (0,0) and allows clicks underneath
+        app.press("role:button[OpenToast]").unwrap();
+        app.wait_for("role:alert[ToastOverlayTitle]").unwrap();
+        app.run_for(Duration::from_millis(220)).unwrap();
+        let alert = app
+            .screen()
+            .layout("role:alert[ToastOverlayTitle]")
+            .unwrap()
+            .unwrap();
+        assert!(
+            alert.bounds.origin.x.0.abs() < 0.5
+                && alert.bounds.origin.y.0.abs() < 0.5
+                && (alert.bounds.size.width.0 - 420.0).abs() < 0.5
+                && alert.bounds.size.height.0 < 120.0
+        );
+        app.press("role:button[UnderlyingAction]").unwrap();
+        app.wait_for("text:under=1 toast=0").unwrap();
+        app.press("role:alert[ToastOverlayTitle]").unwrap();
+        app.wait_for("text:under=1 toast=1").unwrap();
     }
 }

@@ -452,7 +452,8 @@ pub fn AlertDialogContent(props: AlertDialogContentProps) -> impl IntoElement {
                             .border_b(px(tokens::BORDER))
                             .border_color(move || t.border())
                             .px(px(tokens::SPACE_6))
-                            .py(px(tokens::SPACE_6))
+                            .pt(move || px(tokens::SPACE_6 + safe_area().top.0))
+                            .pb(px(tokens::SPACE_6))
                             .gap(px(tokens::SPACE_4))
                             .app_class(props.class)
                             .child(props.children),
@@ -795,7 +796,11 @@ pub fn DialogContent(props: DialogContentProps) -> impl IntoElement {
                             .bg(move || t.chrome())
                             .text_color(move || t.foreground())
                             .rounded(px(tokens::RADIUS))
-                            .p(px(tokens::SPACE_6))
+                            .px(px(tokens::SPACE_6))
+                            .pb(px(tokens::SPACE_6))
+                            .pt(move || {
+                                px(tokens::SPACE_6 + if is_center() { 0.0 } else { safe_area().top.0 })
+                            })
                             .gap(px(tokens::SPACE_4))
                             .app_class(props.class)
                             .child(props.children)
@@ -3448,6 +3453,7 @@ pub fn Toaster() -> impl IntoElement {
         .top_0()
         .left_0()
         .right_0()
+        .pt(move || px(safe_area().top.0))
         .pointer_events(PointerEvents::BoxNone)
         .child(render_toast_outlet_view(t))
 }
@@ -4929,10 +4935,7 @@ pub fn LockScreen(props: LockScreenProps, cx: Scope<LockScreenEvent>) -> impl In
             },
         );
 
-        view()
-            .absolute()
-            .inset_0()
-            .z_index(40)
+        let inner = view()
             .pointer_events(move || presence.pointer_events())
             .bind_opacity(&presence.progress)
             .on_layout(move |b: &Bounds<Points>| {
@@ -4942,7 +4945,18 @@ pub fn LockScreen(props: LockScreenProps, cx: Scope<LockScreenEvent>) -> impl In
             .overflow_hidden()
             .child(curtain)
             .child(kids_overlay)
-            .child(pin_overlay)
+            .child(pin_overlay);
+
+        if in_wp_shell {
+            inner.absolute().inset_0().z_index(40).into_element()
+        } else {
+            overlay()
+                .absolute()
+                .inset_0()
+                .pointer_events(move || presence.pointer_events())
+                .child(inner.size_full())
+                .into_element()
+        }
     })
 }
 

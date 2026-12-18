@@ -28,7 +28,7 @@ use nsh_core::{
     AccessibilityState, MouseEvent, PressEvent, TouchEvent, TouchPhase,
     element::{
         ImageSrc, JsHost, JsIn, JsKind, JsOwned, JsPrimitive, JsValue, PropError, StyleRefinement,
-        TsTypes,
+        TsTypes, overlay,
     },
     geometry::Axis,
     prelude::*,
@@ -882,7 +882,6 @@ pub fn JumpList(props: JumpListProps, cx: Scope<JumpListEvent>) -> impl IntoElem
     });
 
     let overlay_presence = WpPresence::with_default(move || is_open.get());
-    let container_w = signal(360.0_f32);
     let overlay_motion = motion();
     let was_open = signal(false);
     effect(move || {
@@ -907,29 +906,39 @@ pub fn JumpList(props: JumpListProps, cx: Scope<JumpListEvent>) -> impl IntoElem
                 }
                 v
             });
-            view()
+            overlay()
                 .absolute()
                 .inset_0()
-                .bg(move || t.scrim())
-                .p(px(tokens::SPACE_4))
-                .flex_col()
-                .justify_center()
                 .pointer_events(move || overlay_presence.pointer_events())
-                .bind_opacity(&overlay_presence.progress)
+                .on_cancel(move || {
+                    if !overlay_presence.closing.get_untracked() {
+                        set_open(false);
+                    }
+                })
                 .child(
                     view()
-                        .w_full()
-                        .style_when(
-                            move || container_w.get() > 600.0,
-                            |s| s.max_w(px(560.0)).self_center(),
-                        )
-                        .bg(move || t.background())
-                        .border_2()
-                        .border_color(move || t.control_border())
+                        .size_full()
+                        .bg(move || t.scrim())
                         .p(px(tokens::SPACE_4))
+                        .pt(move || px(tokens::SPACE_4 + safe_area().top.0))
+                        .pb(move || px(tokens::SPACE_4 + safe_area().bottom.0))
                         .flex_col()
-                        .gap(px(tokens::SPACE_3))
-                        .bind_motion(&overlay_motion)
+                        .justify_center()
+                        .bind_opacity(&overlay_presence.progress)
+                        .child(
+                            view()
+                                .w_full()
+                                .style_when(
+                                    move || window().width >= px(600.0),
+                                    |s| s.max_w(px(560.0)).self_center(),
+                                )
+                                .bg(move || t.background())
+                                .border_2()
+                                .border_color(move || t.control_border())
+                                .p(px(tokens::SPACE_4))
+                                .flex_col()
+                                .gap(px(tokens::SPACE_3))
+                                .bind_motion(&overlay_motion)
                         .child(
                             view()
                                 .flex_row()
@@ -1022,6 +1031,7 @@ pub fn JumpList(props: JumpListProps, cx: Scope<JumpListEvent>) -> impl IntoElem
                                         .collect::<Vec<_>>(),
                                 ),
                         ),
+                ),
                 )
         },
     );
@@ -1029,11 +1039,6 @@ pub fn JumpList(props: JumpListProps, cx: Scope<JumpListEvent>) -> impl IntoElem
     view()
         .relative()
         .w_full()
-        .on_layout(move |b: &Bounds<Points>| {
-            if b.size.width.0 > 0.0 {
-                container_w.set(b.size.width.0);
-            }
-        })
         .flex_1()
         .min_h(px(0.0))
         .overflow_hidden()
@@ -5508,11 +5513,13 @@ mod tests {
     fn JumpListPresenceHarness() -> impl IntoElement {
         crate::init();
         view().size_full().child(
-            jump_list().child(
-                jump_list_group()
-                    .letter("a")
-                    .title(Some("Alpha".into()))
-                    .child(list_item().title("Alex")),
+            view().w(px(240.0)).h(px(160.0)).overflow_hidden().child(
+                jump_list().child(
+                    jump_list_group()
+                        .letter("a")
+                        .title(Some("Alpha".into()))
+                        .child(list_item().title("Alex")),
+                ),
             ),
         )
     }
@@ -5520,7 +5527,7 @@ mod tests {
     #[test]
     fn jump_list_overlay_uses_wp_presence_enter_and_exit() {
         let mut config = EngineConfig {
-            viewport: Viewport::new(px(360.0), px(640.0)),
+            viewport: Viewport::new(px(420.0), px(820.0)),
             clock: nsh_engine::Clock::manual(std::time::SystemTime::now()),
             ..EngineConfig::new(nsh_testing::windowed_root::<JumpListPresenceHarness>())
         };
@@ -5531,6 +5538,39 @@ mod tests {
 
         app.press("role:button[Jump group a]").unwrap();
         app.wait_for("text:JUMP TO").unwrap();
+        app.run_for(Duration::from_millis(220)).unwrap();
+
+        let leaf = app.screen().layout("text:JUMP TO").unwrap().unwrap();
+        assert!(!leaf.clipped);
+        let nodes = app.screen().layout_nodes();
+        let by_id: HashMap<_, _> = nodes.iter().map(|n| (n.id, n)).collect();
+        let mut cur = nodes
+            .iter()
+            .find(|n| {
+                (n.bounds.origin.x.0 - leaf.bounds.origin.x.0).abs() < 0.5
+                    && (n.bounds.origin.y.0 - leaf.bounds.origin.y.0).abs() < 0.5
+                    && (n.bounds.size.width.0 - leaf.bounds.size.width.0).abs() < 0.5
+                    && (n.bounds.size.height.0 - leaf.bounds.size.height.0).abs() < 0.5
+            })
+            .expect("JumpList text node");
+        let mut top = cur;
+        while let Some(&p) = by_id.get(&cur.parent) {
+            assert!(
+                !p.clips || (p.bounds.size.width.0 - 240.0).abs() > 1.0,
+                "JumpList overlay trapped in 240x160 container: {:?}",
+                p.bounds
+            );
+            top = cur;
+            cur = p;
+        }
+        assert!(
+            top.bounds.origin.x.0.abs() < 0.5
+                && top.bounds.origin.y.0.abs() < 0.5
+                && (top.bounds.size.width.0 - 420.0).abs() < 0.5
+                && (top.bounds.size.height.0 - 820.0).abs() < 0.5,
+            "JumpList overlay expected full 420x820, got {:?}",
+            top.bounds
+        );
 
         // Close button triggers WpPresence exit (140ms): stays mounted briefly, then unmounts.
         app.press("role:button[Close JumpList]").unwrap();

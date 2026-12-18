@@ -552,6 +552,8 @@ pub fn Select(props: SelectProps, cx: Scope<SelectEvent>) -> impl IntoElement {
                         view()
                             .w_full()
                             .h_full()
+                            .pt(move || px(safe_area().top.0))
+                            .pb(move || px(safe_area().bottom.0))
                             .flex_col()
                             .bg(move || t.chrome())
                             .child(
@@ -1560,6 +1562,8 @@ pub fn DatePicker(props: DatePickerProps, cx: Scope<DatePickerEvent>) -> impl In
                     view()
                         .w_full()
                         .h_full()
+                        .pt(move || px(safe_area().top.0))
+                        .pb(move || px(safe_area().bottom.0))
                         .flex_col()
                         .bg(move || t.chrome())
                         .child(
@@ -1982,6 +1986,8 @@ pub fn TimePicker(props: TimePickerProps, cx: Scope<TimePickerEvent>) -> impl In
                     view()
                         .w_full()
                         .h_full()
+                        .pt(move || px(safe_area().top.0))
+                        .pb(move || px(safe_area().bottom.0))
                         .flex_col()
                         .bg(move || t.chrome())
                         .child(

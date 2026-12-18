@@ -2192,87 +2192,101 @@ pub fn PickerFlyout(props: PickerFlyoutProps, cx: Scope<PickerFlyoutEvent>) -> i
     let presence = WpPresence::new(move || is_open.get(), 260.0, 160.0);
     let rotate_y = presence.progress.interpolate(&[0.0, 1.0], &[-24.0, 0.0]);
 
-    overlay().child(when(
+    when(
         move || presence.mounted.get(),
         move || {
-            wp_perspective_stage(
-                view()
-                    .w_full()
-                    .h_full()
-                    .pointer_events(move || presence.pointer_events()),
-            )
-            .child(
-                view()
-                    .size_full()
-                    .origin_left()
-                    .bg(move || t.background())
-                    .flex_col()
-                    .bind_opacity(&presence.progress)
-                    .bind_transform(TransformKind::RotateY, &rotate_y)
-                    .child(
+            overlay()
+                .absolute()
+                .inset_0()
+                .pointer_events(move || presence.pointer_events())
+                .on_cancel(move || {
+                    if !presence.closing.get_untracked() {
+                        cx.emit(PickerFlyoutEvent::Cancelled);
+                        set_open(false);
+                    }
+                })
+                .child(
+                    wp_perspective_stage(
                         view()
                             .w_full()
-                            .px(px(tokens::SPACE_6))
-                            .pt(px(tokens::SPACE_6))
-                            .pb(px(tokens::SPACE_3))
-                            .flex_col()
-                            .gap(px(2.0))
-                            .child(dynamic(move || {
-                                props.app_title.get().map(|k| {
-                                    typography::kicker(text(k))
-                                        .text_color(move || t.foreground())
-                                        .into_element()
-                                })
-                            }))
-                            .child(
-                                typography::subheader(text(move || {
-                                    props.title.get().to_lowercase()
-                                }))
-                                .text_color(move || t.foreground()),
-                            ),
+                            .h_full()
+                            .pointer_events(move || presence.pointer_events()),
                     )
                     .child(
-                        wp_scroll()
-                            .flex_1()
-                            .min_h(px(0.0))
-                            .w_full()
+                        view()
+                            .size_full()
+                            .origin_left()
+                            .bg(move || t.background())
+                            .pt(move || px(safe_area().top.0))
+                            .pb(move || px(safe_area().bottom.0))
+                            .flex_col()
+                            .bind_opacity(&presence.progress)
+                            .bind_transform(TransformKind::RotateY, &rotate_y)
                             .child(
                                 view()
                                     .w_full()
                                     .px(px(tokens::SPACE_6))
-                                    .pb(px(tokens::SPACE_6))
+                                    .pt(px(tokens::SPACE_6))
+                                    .pb(px(tokens::SPACE_3))
                                     .flex_col()
-                                    .gap(px(tokens::SPACE_3))
-                                    .child(props.children),
-                            ),
-                    )
-                    .child(when(
-                        move || props.confirmation_visible.get(),
-                        move || {
-                            application_bar()
-                                .child(
-                                    app_bar_button()
-                                        .label(move || crate::wp_text("done"))
-                                        .icon(IconName::Check)
-                                        .on_press(move || {
-                                            cx.emit(PickerFlyoutEvent::Confirmed);
-                                            set_open(false);
-                                        }),
-                                )
-                                .child(
-                                    app_bar_button()
-                                        .label(move || crate::wp_text("cancel"))
-                                        .icon(IconName::Close)
-                                        .on_press(move || {
-                                            cx.emit(PickerFlyoutEvent::Cancelled);
-                                            set_open(false);
-                                        }),
-                                )
-                        },
-                    )),
-            )
+                                    .gap(px(2.0))
+                                    .child(dynamic(move || {
+                                        props.app_title.get().map(|k| {
+                                            typography::kicker(text(k))
+                                                .text_color(move || t.foreground())
+                                                .into_element()
+                                        })
+                                    }))
+                                    .child(
+                                        typography::subheader(text(move || {
+                                            props.title.get().to_lowercase()
+                                        }))
+                                        .text_color(move || t.foreground()),
+                                    ),
+                            )
+                            .child(
+                                wp_scroll()
+                                    .flex_1()
+                                    .min_h(px(0.0))
+                                    .w_full()
+                                    .child(
+                                        view()
+                                            .w_full()
+                                            .px(px(tokens::SPACE_6))
+                                            .pb(px(tokens::SPACE_6))
+                                            .flex_col()
+                                            .gap(px(tokens::SPACE_3))
+                                            .child(props.children),
+                                    ),
+                            )
+                            .child(when(
+                                move || props.confirmation_visible.get(),
+                                move || {
+                                    application_bar()
+                                        .child(
+                                            app_bar_button()
+                                                .label(move || crate::wp_text("done"))
+                                                .icon(IconName::Check)
+                                                .on_press(move || {
+                                                    cx.emit(PickerFlyoutEvent::Confirmed);
+                                                    set_open(false);
+                                                }),
+                                        )
+                                        .child(
+                                            app_bar_button()
+                                                .label(move || crate::wp_text("cancel"))
+                                                .icon(IconName::Close)
+                                                .on_press(move || {
+                                                    cx.emit(PickerFlyoutEvent::Cancelled);
+                                                    set_open(false);
+                                                }),
+                                        )
+                                },
+                            )),
+                    ),
+                )
         },
-    ))
+    )
 }
 
 /// Props of [`ListPickerFlyout`].
@@ -2352,23 +2366,36 @@ pub fn ListPickerFlyout(
     let presence = WpPresence::new(move || is_open.get(), 260.0, 160.0);
     let rotate_y = presence.progress.interpolate(&[0.0, 1.0], &[-24.0, 0.0]);
 
-    overlay().child(when(
+    when(
         move || presence.mounted.get(),
         move || {
-            wp_perspective_stage(
-                view()
-                    .w_full()
-                    .h_full()
-                    .pointer_events(move || presence.pointer_events()),
-            )
-            .child(
-                view()
-                    .size_full()
-                    .origin_left()
-                    .bg(move || t.background())
-                    .flex_col()
-                    .bind_opacity(&presence.progress)
-                    .bind_transform(TransformKind::RotateY, &rotate_y)
+            overlay()
+                .absolute()
+                .inset_0()
+                .pointer_events(move || presence.pointer_events())
+                .on_cancel(move || {
+                    if !presence.closing.get_untracked() {
+                        cx.emit(ListPickerFlyoutEvent::Cancel);
+                        set_open(false);
+                    }
+                })
+                .child(
+                    wp_perspective_stage(
+                        view()
+                            .w_full()
+                            .h_full()
+                            .pointer_events(move || presence.pointer_events()),
+                    )
+                    .child(
+                        view()
+                            .size_full()
+                            .origin_left()
+                            .bg(move || t.background())
+                            .pt(move || px(safe_area().top.0))
+                            .pb(move || px(safe_area().bottom.0))
+                            .flex_col()
+                            .bind_opacity(&presence.progress)
+                            .bind_transform(TransformKind::RotateY, &rotate_y)
                     .child(
                         view()
                             .w_full()
@@ -2530,9 +2557,10 @@ pub fn ListPickerFlyout(
                                     }),
                             ),
                     ),
+                ),
             )
         },
-    ))
+    )
 }
 
 // ============================================================================
@@ -2871,93 +2899,117 @@ pub fn InputPrompt(props: InputPromptProps, cx: Scope<InputPromptEvent>) -> impl
 
     let presence = WpPresence::with_default(move || is_open.get());
 
-    overlay().child(when(
+    when(
         move || presence.mounted.get(),
         move || {
-            view()
-                .size_full()
-                .bg(move || t.scrim())
-                .flex_col()
-                .justify_start()
+            overlay()
+                .absolute()
+                .inset_0()
                 .pointer_events(move || presence.pointer_events())
-                .bind_opacity(&presence.progress)
+                .on_cancel(move || {
+                    if !presence.closing.get_untracked() {
+                        cx.emit(InputPromptEvent::Cancel);
+                        set_open(false);
+                    }
+                })
                 .child(
                     view()
-                        .w_full()
-                        .bg(move || t.chrome())
-                        .border_b_1()
-                        .border_color(move || t.border())
-                        .px(px(tokens::SPACE_6))
-                        .py(px(tokens::SPACE_6))
+                        .size_full()
+                        .bg(move || t.scrim())
                         .flex_col()
-                        .gap(px(tokens::SPACE_3))
-                        .child(
-                            typography::title(text(move || props.title.get().to_lowercase()))
-                                .text_color(move || t.foreground()),
-                        )
-                        .child(dynamic(move || {
-                            props.message.get().map(|m| {
-                                typography::body(text(m))
-                                    .text_color(move || t.subtle())
-                                    .into_element()
-                            })
-                        }))
-                        .child(dynamic(move || {
-                            if props.is_password.get() {
-                                password_box()
-                                    .placeholder(move || props.placeholder.get())
-                                    .value(move || Some(draft.get()))
-                                    .on_change(move |v: &SharedString| draft.set(v.clone()))
-                                    .into_element()
-                            } else {
-                                input()
-                                    .placeholder(move || props.placeholder.get())
-                                    .value(move || Some(draft.get()))
-                                    .on_change(move |v: &SharedString| draft.set(v.clone()))
-                                    .into_element()
-                            }
-                        }))
+                        .justify_start()
+                        .pointer_events(move || presence.pointer_events())
+                        .bind_opacity(&presence.progress)
                         .child(
                             view()
                                 .w_full()
-                                .pt(px(tokens::SPACE_2))
-                                .flex_row()
+                                .bg(move || t.chrome())
+                                .border_b_1()
+                                .border_color(move || t.border())
+                                .px(px(tokens::SPACE_6))
+                                .pt(move || px(tokens::SPACE_6 + safe_area().top.0))
+                                .pb(px(tokens::SPACE_6))
+                                .flex_col()
                                 .gap(px(tokens::SPACE_3))
                                 .child(
-                                    view().flex_1().child(
-                                        button(move || {
-                                            props
-                                                .submit_label
-                                                .get()
-                                                .unwrap_or_else(|| crate::wp_text("ok"))
-                                        })
-                                        .primary()
-                                        .on_press(move || {
-                                            cx.emit(InputPromptEvent::Submit(
-                                                draft.get_untracked(),
-                                            ));
-                                            set_open(false);
-                                        }),
-                                    ),
+                                    typography::title(text(move || props.title.get().to_lowercase()))
+                                        .text_color(move || t.foreground()),
                                 )
+                                .child(dynamic(move || {
+                                    props.message.get().map(|m| {
+                                        typography::body(text(m))
+                                            .text_color(move || t.subtle())
+                                            .into_element()
+                                    })
+                                }))
+                                .child(dynamic(move || {
+                                    if props.is_password.get() {
+                                        password_box()
+                                            .placeholder(move || props.placeholder.get())
+                                            .value(move || Some(draft.get()))
+                                            .on_change(move |v: &SharedString| draft.set(v.clone()))
+                                            .into_element()
+                                    } else {
+                                        input()
+                                            .placeholder(move || props.placeholder.get())
+                                            .value(move || Some(draft.get()))
+                                            .on_change(move |v: &SharedString| draft.set(v.clone()))
+                                            .into_element()
+                                    }
+                                }))
                                 .child(
-                                    view().flex_1().child(
-                                        button(move || {
-                                            props
-                                                .cancel_label
-                                                .get()
-                                                .unwrap_or_else(|| crate::wp_text("cancel"))
-                                        })
-                                        .on_press(move || {
-                                            cx.emit(InputPromptEvent::Cancel);
-                                            set_open(false);
-                                        }),
-                                    ),
+                                    view()
+                                        .w_full()
+                                        .pt(px(tokens::SPACE_2))
+                                        .flex_row()
+                                        .gap(px(tokens::SPACE_3))
+                                        .child(
+                                            view().flex_1().child(
+                                                button(move || {
+                                                    props
+                                                        .submit_label
+                                                        .get()
+                                                        .unwrap_or_else(|| crate::wp_text("ok"))
+                                                })
+                                                .primary()
+                                                .on_press(move || {
+                                                    cx.emit(InputPromptEvent::Submit(
+                                                        draft.get_untracked(),
+                                                    ));
+                                                    set_open(false);
+                                                }),
+                                            ),
+                                        )
+                                        .child(
+                                            view().flex_1().child(
+                                                button(move || {
+                                                    props
+                                                        .cancel_label
+                                                        .get()
+                                                        .unwrap_or_else(|| crate::wp_text("cancel"))
+                                                })
+                                                .on_press(move || {
+                                                    cx.emit(InputPromptEvent::Cancel);
+                                                    set_open(false);
+                                                }),
+                                            ),
+                                        ),
                                 ),
+                        )
+                        .child(
+                            view()
+                                .flex_1()
+                                .w_full()
+                                .on_press(move || {
+                                    if !presence.closing.get_untracked() {
+                                        cx.emit(InputPromptEvent::Cancel);
+                                        set_open(false);
+                                    }
+                                }),
                         ),
                 )
         },
-    ))
+    )
 }
 
 /// Props of [`AboutPrompt`].
@@ -3014,89 +3066,113 @@ pub fn AboutPrompt(props: AboutPromptProps, cx: Scope<AboutPromptEvent>) -> impl
 
     let presence = WpPresence::with_default(move || is_open.get());
 
-    overlay().child(when(
+    when(
         move || presence.mounted.get(),
         move || {
-            view()
-                .size_full()
-                .bg(move || t.scrim())
-                .flex_col()
-                .justify_start()
+            overlay()
+                .absolute()
+                .inset_0()
                 .pointer_events(move || presence.pointer_events())
-                .bind_opacity(&presence.progress)
+                .on_cancel(move || {
+                    if !presence.closing.get_untracked() {
+                        cx.emit(AboutPromptEvent::Close);
+                        set_open(false);
+                    }
+                })
                 .child(
                     view()
-                        .w_full()
-                        .bg(move || t.chrome())
-                        .border_b_1()
-                        .border_color(move || t.border())
-                        .px(px(tokens::SPACE_6))
-                        .py(px(tokens::SPACE_6))
+                        .size_full()
+                        .bg(move || t.scrim())
                         .flex_col()
-                        .gap(px(tokens::SPACE_2))
+                        .justify_start()
+                        .pointer_events(move || presence.pointer_events())
+                        .bind_opacity(&presence.progress)
                         .child(
-                            typography::kicker(text("ABOUT")).text_color(move || t.subtle()),
+                            view()
+                                .w_full()
+                                .bg(move || t.chrome())
+                                .border_b_1()
+                                .border_color(move || t.border())
+                                .px(px(tokens::SPACE_6))
+                                .pt(move || px(tokens::SPACE_6 + safe_area().top.0))
+                                .pb(px(tokens::SPACE_6))
+                                .flex_col()
+                                .gap(px(tokens::SPACE_2))
+                                .child(
+                                    typography::kicker(text("ABOUT")).text_color(move || t.subtle()),
+                                )
+                                .child(
+                                    typography::subheader(text(move || {
+                                        props.app_title.get().to_lowercase()
+                                    }))
+                                    .text_color(move || t.foreground()),
+                                )
+                                .child(dynamic(move || {
+                                    props.version.get().map(|v| {
+                                        typography::body(text(v))
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .text_color(move || t.accent())
+                                            .into_element()
+                                    })
+                                }))
+                                .child(dynamic(move || {
+                                    props.author.get().map(|a| {
+                                        typography::body(text(a))
+                                            .text_color(move || t.foreground())
+                                            .into_element()
+                                    })
+                                }))
+                                .child(dynamic(move || {
+                                    props.description.get().map(|d| {
+                                        typography::body(text(d))
+                                            .text_color(move || t.subtle())
+                                            .into_element()
+                                    })
+                                }))
+                                .child(dynamic(move || {
+                                    props.website.get().map(|w| {
+                                        typography::caption(text(w))
+                                            .text_color(move || t.accent())
+                                            .into_element()
+                                    })
+                                }))
+                                .child(dynamic(move || {
+                                    props.support_email.get().map(|e| {
+                                        typography::caption(text(e))
+                                            .text_color(move || t.accent())
+                                            .into_element()
+                                    })
+                                }))
+                                .child(dynamic(move || {
+                                    props.footer.get().map(|f| {
+                                        typography::caption(text(f))
+                                            .text_color(move || t.subtle())
+                                            .into_element()
+                                    })
+                                }))
+                                .child(
+                                    view().pt(px(tokens::SPACE_3)).child(
+                                        button(move || crate::wp_text("ok")).primary().on_press(move || {
+                                            cx.emit(AboutPromptEvent::Close);
+                                            set_open(false);
+                                        }),
+                                    ),
+                                ),
                         )
                         .child(
-                            typography::subheader(text(move || {
-                                props.app_title.get().to_lowercase()
-                            }))
-                            .text_color(move || t.foreground()),
-                        )
-                        .child(dynamic(move || {
-                            props.version.get().map(|v| {
-                                typography::body(text(v))
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(move || t.accent())
-                                    .into_element()
-                            })
-                        }))
-                        .child(dynamic(move || {
-                            props.author.get().map(|a| {
-                                typography::body(text(a))
-                                    .text_color(move || t.foreground())
-                                    .into_element()
-                            })
-                        }))
-                        .child(dynamic(move || {
-                            props.description.get().map(|d| {
-                                typography::body(text(d))
-                                    .text_color(move || t.subtle())
-                                    .into_element()
-                            })
-                        }))
-                        .child(dynamic(move || {
-                            props.website.get().map(|w| {
-                                typography::caption(text(w))
-                                    .text_color(move || t.accent())
-                                    .into_element()
-                            })
-                        }))
-                        .child(dynamic(move || {
-                            props.support_email.get().map(|e| {
-                                typography::caption(text(e))
-                                    .text_color(move || t.accent())
-                                    .into_element()
-                            })
-                        }))
-                        .child(dynamic(move || {
-                            props.footer.get().map(|f| {
-                                typography::caption(text(f))
-                                    .text_color(move || t.subtle())
-                                    .into_element()
-                            })
-                        }))
-                        .child(
-                            view().pt(px(tokens::SPACE_3)).child(
-                                button(move || crate::wp_text("ok")).primary().on_press(move || {
-                                    cx.emit(AboutPromptEvent::Close);
-                                    set_open(false);
+                            view()
+                                .flex_1()
+                                .w_full()
+                                .on_press(move || {
+                                    if !presence.closing.get_untracked() {
+                                        cx.emit(AboutPromptEvent::Close);
+                                        set_open(false);
+                                    }
                                 }),
-                            ),
                         ),
                 )
         },
-    ))
+    )
 }
 
 // ============================================================================
@@ -3280,23 +3356,35 @@ pub fn TimeSpanPicker(
                     .text_color(move || t.subtle()),
             ),
         )
-        .child(overlay().child(when(
+        .child(when(
             move || presence.mounted.get(),
             move || {
-                wp_perspective_stage(
-                    view()
-                        .w_full()
-                        .h_full()
-                        .pointer_events(move || presence.pointer_events()),
-                )
-                .child(
-                    view()
-                        .size_full()
-                        .origin_left()
-                        .bg(move || t.background())
-                        .flex_col()
-                        .bind_opacity(&presence.progress)
-                        .bind_transform(TransformKind::RotateY, &rotate_y)
+                overlay()
+                    .absolute()
+                    .inset_0()
+                    .pointer_events(move || presence.pointer_events())
+                    .on_cancel(move || {
+                        if !presence.closing.get_untracked() {
+                            open.set(false);
+                        }
+                    })
+                    .child(
+                        wp_perspective_stage(
+                            view()
+                                .w_full()
+                                .h_full()
+                                .pointer_events(move || presence.pointer_events()),
+                        )
+                        .child(
+                            view()
+                                .size_full()
+                                .origin_left()
+                                .bg(move || t.background())
+                                .pt(move || px(safe_area().top.0))
+                                .pb(move || px(safe_area().bottom.0))
+                                .flex_col()
+                                .bind_opacity(&presence.progress)
+                                .bind_transform(TransformKind::RotateY, &rotate_y)
                         .child(
                             view()
                                 .w_full()
@@ -3365,9 +3453,10 @@ pub fn TimeSpanPicker(
                                         .on_press(move || open.set(false)),
                                 ),
                         ),
-                )
+                        ),
+                    )
             },
-        )))
+        ))
 }
 
 // ============================================================================
@@ -3461,30 +3550,44 @@ pub fn CustomMessageBox(
         cx.emit(CustomMessageBoxEvent::OpenChanged(false));
     };
 
-    overlay().child(when(
+    when(
         move || presence.mounted.get(),
         move || {
             let full_screen = props.is_full_screen;
-            view()
-                .size_full()
-                .bg(move || t.scrim())
-                .flex_col()
-                .justify_start()
+            overlay()
+                .absolute()
+                .inset_0()
                 .pointer_events(move || presence.pointer_events())
-                .bind_opacity(&presence.progress)
+                .on_cancel(move || {
+                    if !presence.closing.get_untracked() {
+                        dismiss(CustomMessageBoxResult::None);
+                    }
+                })
                 .child(
                     view()
-                        .w_full()
-                        .bg(move || t.chrome())
-                        .border_b_1()
-                        .border_color(move || t.border())
-                        .px(px(tokens::SPACE_6))
-                        .pt(px(tokens::SPACE_4))
-                        .pb(px(tokens::SPACE_3))
+                        .size_full()
+                        .bg(move || t.scrim())
                         .flex_col()
-                        .justify_between()
-                        .gap(px(tokens::SPACE_3))
-                        .style_when(move || full_screen.get(), |s| s.flex_1().h_full())
+                        .justify_start()
+                        .pointer_events(move || presence.pointer_events())
+                        .bind_opacity(&presence.progress)
+                        .child(
+                            view()
+                                .w_full()
+                                .bg(move || t.chrome())
+                                .border_b_1()
+                                .border_color(move || t.border())
+                                .px(px(tokens::SPACE_6))
+                                .pt(move || px(tokens::SPACE_4 + safe_area().top.0))
+                                .pb(px(tokens::SPACE_3))
+                                .flex_col()
+                                .justify_between()
+                                .gap(px(tokens::SPACE_3))
+                                .style_when(move || full_screen.get(), |s| {
+                                    s.flex_1()
+                                        .h_full()
+                                        .pb(move || px(tokens::SPACE_3 + safe_area().bottom.0))
+                                })
                         .child(
                             view()
                                 .w_full()
@@ -3597,8 +3700,9 @@ pub fn CustomMessageBox(
                             .on_press(move || dismiss(CustomMessageBoxResult::None))
                     },
                 ))
+                )
         },
-    ))
+    )
 }
 
 // ============================================================================
@@ -4790,5 +4894,176 @@ mod tests {
         .unwrap();
         app.wait_for("text:tap=1 dbl=1 ds=1 dc=1 dir=Right")
             .unwrap();
+    }
+
+    #[component]
+    fn OverlayBoundsHarness() -> impl IntoElement {
+        crate::init();
+        let active = signal(0_u8);
+        let close_all = move || active.set(0);
+
+        view()
+            .size_full()
+            .flex_col()
+            .gap(px(8.0))
+            .p(px(12.0))
+            .child(
+                view()
+                    .flex_row()
+                    .flex_wrap()
+                    .gap(px(6.0))
+                    .child(button("OpenFlyout").on_press(move || active.set(1)))
+                    .child(button("OpenListFlyout").on_press(move || active.set(2)))
+                    .child(button("OpenTimeSpan").on_press(move || active.set(3)))
+                    .child(button("OpenAbout").on_press(move || active.set(4)))
+                    .child(button("OpenInput").on_press(move || active.set(5)))
+                    .child(button("OpenCustomBox").on_press(move || active.set(6))),
+            )
+            // Constrained clipped container to prove overlays escape parent bounds to full viewport.
+            .child(
+                view()
+                    .w(px(240.0))
+                    .h(px(160.0))
+                    .overflow_hidden()
+                    .child(
+                        picker_flyout()
+                            .open(move || Some(active.get() == 1))
+                            .on_open_change(move |o: &bool| if !*o { close_all(); })
+                            .title("Picker Flyout")
+                            .confirmation_visible(true)
+                            .child(text("FlyoutBody")),
+                    )
+                    .child(
+                        list_picker_flyout()
+                            .open(move || Some(active.get() == 2))
+                            .on_open_change(move |o: &bool| if !*o { close_all(); })
+                            .title("Choose Mode")
+                            .items(vec![SelectItem::new("a", "Mode A")]),
+                    )
+                    .child(
+                        about_prompt()
+                            .open(move || Some(active.get() == 4))
+                            .on_open_change(move |o: &bool| if !*o { close_all(); })
+                            .app_title("AboutApp"),
+                    )
+                    .child(
+                        input_prompt()
+                            .open(move || Some(active.get() == 5))
+                            .on_open_change(move |o: &bool| if !*o { close_all(); })
+                            .title("Rename Item"),
+                    )
+                    .child(
+                        custom_message_box()
+                            .open(move || active.get() == 6)
+                            .on_open_changed(move |o: &bool| if !*o { close_all(); })
+                            .caption("BoxCaption")
+                            .left_button_content("accept"),
+                    ),
+            )
+            .child(when(move || active.get() == 3, move || {
+                view().w(px(240.0)).h(px(160.0)).overflow_hidden().child(
+                    time_span_picker()
+                        .label("Duration")
+                        .default_value(TimeSpanValue::new(1, 20, 30)),
+                )
+            }))
+    }
+
+    fn assert_full_viewport_overlay(app: &Headless, marker: &str, name: &str) {
+        let leaf = app
+            .screen()
+            .layout(marker)
+            .unwrap()
+            .unwrap_or_else(|| panic!("{name}: missing {marker}"));
+        assert!(!leaf.clipped, "{name}: {marker} should not be clipped");
+        let nodes = app.screen().layout_nodes();
+        let by_id: HashMap<_, _> = nodes.iter().map(|n| (n.id, n)).collect();
+        let mut cur = nodes
+            .iter()
+            .find(|n| {
+                (n.bounds.origin.x.0 - leaf.bounds.origin.x.0).abs() < 0.5
+                    && (n.bounds.origin.y.0 - leaf.bounds.origin.y.0).abs() < 0.5
+                    && (n.bounds.size.width.0 - leaf.bounds.size.width.0).abs() < 0.5
+                    && (n.bounds.size.height.0 - leaf.bounds.size.height.0).abs() < 0.5
+            })
+            .unwrap_or_else(|| panic!("{name}: missing layout node for {marker}"));
+        let mut top = cur;
+        while let Some(&p) = by_id.get(&cur.parent) {
+            assert!(
+                !p.clips || (p.bounds.size.width.0 - 240.0).abs() > 1.0,
+                "{name}: overlay ancestor unexpectedly trapped in 240x160 container: {:?}",
+                p.bounds
+            );
+            top = cur;
+            cur = p;
+        }
+        assert!(
+            top.bounds.origin.x.0.abs() < 0.5
+                && top.bounds.origin.y.0.abs() < 0.5
+                && (top.bounds.size.width.0 - 420.0).abs() < 0.5
+                && (top.bounds.size.height.0 - 820.0).abs() < 0.5,
+            "{name}: expected (0, 0, 420, 820), got {:?}",
+            top.bounds
+        );
+    }
+
+    #[test]
+    fn toolkit_overlays_escape_constrained_parent_and_fill_viewport() {
+        let mut config = EngineConfig {
+            viewport: Viewport::new(px(420.0), px(820.0)),
+            clock: nsh_engine::Clock::manual(std::time::SystemTime::now()),
+            ..EngineConfig::new(nsh_testing::windowed_root::<OverlayBoundsHarness>())
+        };
+        config.environment.os = nsh_core::platform::Os::Linux;
+        let mut app = Headless::start(config).unwrap();
+        app.first_render().unwrap();
+        app.pause_clock().unwrap();
+
+        // 1. PickerFlyout fills 420x820 and closes on Escape
+        app.press("role:button[OpenFlyout]").unwrap();
+        app.wait_for("text:FlyoutBody").unwrap();
+        app.run_for(Duration::from_millis(300)).unwrap();
+        assert_full_viewport_overlay(&app, "text:FlyoutBody", "PickerFlyout");
+        let cancel_btn = app.screen().layout("role:button[cancel]").unwrap().unwrap();
+        assert!(!cancel_btn.clipped && cancel_btn.bounds.origin.y.0 > 700.0);
+        app.press_key("Escape").unwrap();
+        app.run_for(Duration::from_millis(220)).unwrap();
+        assert!(!app.shows("FlyoutBody"));
+
+        // 2. ListPickerFlyout fills 420x820 and closes on Escape
+        app.press("role:button[OpenListFlyout]").unwrap();
+        app.wait_for("text:Mode A").unwrap();
+        app.run_for(Duration::from_millis(300)).unwrap();
+        assert_full_viewport_overlay(&app, "text:Mode A", "ListPickerFlyout");
+        app.press_key("Escape").unwrap();
+        app.run_for(Duration::from_millis(220)).unwrap();
+        assert!(!app.shows("Mode A"));
+
+        // 3. TimeSpanPicker fills 420x820 and closes on Escape
+        app.press("role:button[OpenTimeSpan]").unwrap();
+        app.press("role:button[Duration]").unwrap();
+        app.wait_for("text:CHOOSE TIME SPAN").unwrap();
+        app.run_for(Duration::from_millis(300)).unwrap();
+        assert_full_viewport_overlay(&app, "text:CHOOSE TIME SPAN", "TimeSpanPicker");
+        let done_btn = app.screen().layout("role:button[done]").unwrap().unwrap();
+        assert!(!done_btn.clipped && done_btn.bounds.origin.y.0 > 700.0);
+        app.press_key("Escape").unwrap();
+        app.run_for(Duration::from_millis(220)).unwrap();
+        assert!(!app.shows("CHOOSE TIME SPAN"));
+
+        // 4. AboutPrompt, InputPrompt, CustomMessageBox all fill 420x820 scrim
+        for (trigger, marker, name) in [
+            ("OpenAbout", "text:ABOUT", "AboutPrompt"),
+            ("OpenInput", "text:rename item", "InputPrompt"),
+            ("OpenCustomBox", "text:BoxCaption", "CustomMessageBox"),
+        ] {
+            app.press(&format!("role:button[{trigger}]")).unwrap();
+            app.wait_for(marker).unwrap();
+            app.run_for(Duration::from_millis(220)).unwrap();
+            assert_full_viewport_overlay(&app, marker, name);
+            app.press_key("Escape").unwrap();
+            app.run_for(Duration::from_millis(220)).unwrap();
+            assert!(!app.screen().matches(marker).unwrap());
+        }
     }
 }
