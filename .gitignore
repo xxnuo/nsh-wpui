@@ -23,3 +23,10 @@ target/
 
 .nsh/
 /dist/
+
+# Documentation website build & generated static assets
+website/node_modules/
+website/dist/
+website/public/gallery/
+website/public/llms*.txt
+website/public/fonts/
