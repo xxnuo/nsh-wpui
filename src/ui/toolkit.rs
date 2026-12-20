@@ -16,13 +16,14 @@ use std::{
     cell::{Cell, RefCell},
     collections::HashMap,
     rc::Rc,
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 use nsh_core::{
     MouseEvent, PressEvent, TouchEvent, TouchPhase, TransformKind,
     element::{Painter, canvas, overlay},
     prelude::*,
+    time::Instant,
 };
 
 use crate::{
@@ -4134,7 +4135,7 @@ pub fn GestureListener(
                     return;
                 }
                 st.hold_gen = st.hold_gen.wrapping_add(1);
-                st.active = Some((src, (x, y), (x, y), Instant::now()));
+                st.active = Some((src, (x, y), (x, y), nsh_core::time::now()));
                 st.dragging = false;
                 st.held = false;
                 st.hold_gen
@@ -4228,7 +4229,7 @@ pub fn GestureListener(
                 let mut is_double = false;
                 if !cancelled && !dragging && !held {
                     st.pointer_handled_press = true;
-                    let now = Instant::now();
+                    let now = nsh_core::time::now();
                     let dbl_ms = props.double_tap_ms.get_untracked() as u128;
                     if let Some((prev_t, (px_prev, py_prev))) = st.last_tap {
                         if now.duration_since(prev_t).as_millis() <= dbl_ms
@@ -4337,7 +4338,7 @@ pub fn GestureListener(
                     st.pointer_handled_press = false;
                     return;
                 }
-                let now = Instant::now();
+                let now = nsh_core::time::now();
                 let dbl_ms = props.double_tap_ms.get_untracked() as u128;
                 if let Some((prev_t, _)) = st.last_tap {
                     if now.duration_since(prev_t).as_millis() <= dbl_ms {
