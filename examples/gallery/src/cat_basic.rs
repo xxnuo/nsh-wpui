@@ -585,6 +585,10 @@ pub fn cat_tiles_lists_data() -> AnyElement {
         ("P", "People · Phone · Photos"),
         ("S", "Settings · Storage Sense · Store"),
     ];
+    let t = wp::scoped_theme();
+    let swipe_status = signal(SharedString::from("—"));
+    let ptr_refreshing = signal(false);
+    let ptr_count = signal(0_u32);
 
     view()
         .w_full()
@@ -728,6 +732,124 @@ pub fn cat_tiles_lists_data() -> AnyElement {
                         .on_reorder(move |ev: &ListViewReorderEvent| {
                             list_items.set(ev.items.clone());
                         }),
+                ),
+        )
+        .child(
+            wp::metro_section()
+                .title(move || {
+                    if wp::is_chinese() {
+                        SharedString::from("SwipeItem 滑动操作")
+                    } else {
+                        SharedString::from("SwipeItem / SwipeActions")
+                    }
+                })
+                .description(move || {
+                    if wp::is_chinese() {
+                        SharedString::from(
+                            "左右滑动列表项（桌面端支持右键或方向键/Delete）展开快捷操作。",
+                        )
+                    } else {
+                        SharedString::from(
+                            "Swipe left/right on rows (or right-click / arrow keys / Delete on desktop) to reveal actions.",
+                        )
+                    }
+                })
+                .child(
+                    view()
+                        .w_full()
+                        .flex_col()
+                        .gap(px(tokens::SPACE_2))
+                        .child(wp::caption(move || {
+                            if wp::is_chinese() {
+                                format!("最近操作：{}", swipe_status.get())
+                            } else {
+                                format!("Last action: {}", swipe_status.get())
+                            }
+                        }))
+                        .child(
+                            wp::swipe_item()
+                                .leading_actions(vec![
+                                    wp::SwipeActionItem::new("pin", "pin")
+                                        .with_icon(IconName::Pin)
+                                        .accent(),
+                                ])
+                                .trailing_actions(vec![
+                                    wp::SwipeActionItem::new("archive", "archive")
+                                        .with_icon(IconName::Folder),
+                                    wp::SwipeActionItem::new("delete", "delete")
+                                        .with_icon(IconName::Delete)
+                                        .destructive(),
+                                ])
+                                .on_action(move |id: &SharedString| swipe_status.set(id.clone()))
+                                .child(
+                                    wp::list_item()
+                                        .title("Outlook Mail · Sync complete")
+                                        .subtitle("Swipe right to pin, swipe left to archive or delete")
+                                        .meta("10:42"),
+                                ),
+                        ),
+                ),
+        )
+        .child(
+            wp::metro_section()
+                .title(move || {
+                    if wp::is_chinese() {
+                        SharedString::from("PullToRefresh 下拉刷新")
+                    } else {
+                        SharedString::from("PullToRefresh")
+                    }
+                })
+                .description(move || {
+                    if wp::is_chinese() {
+                        SharedString::from("在顶部下拉或按 F5 / Ctrl+R 触发 Metro 刷新条与触感回弹。")
+                    } else {
+                        SharedString::from(
+                            "Pull down at the top or press F5 / Ctrl+R for Metro refresh bar & haptic detent.",
+                        )
+                    }
+                })
+                .child(
+                    view()
+                        .w_full()
+                        .h(px(190.0))
+                        .border_1()
+                        .border_color(move || t.border())
+                        .flex_col()
+                        .child(
+                            wp::pull_to_refresh()
+                                .refreshing(move || ptr_refreshing.get())
+                                .on_refresh(move || {
+                                    ptr_refreshing.set(true);
+                                    set_timeout(std::time::Duration::from_millis(650), move || {
+                                        ptr_count.update(|c| *c += 1);
+                                        ptr_refreshing.set(false);
+                                    });
+                                })
+                                .child(
+                                    view()
+                                        .w_full()
+                                        .p(px(tokens::SPACE_3))
+                                        .flex_col()
+                                        .gap(px(tokens::SPACE_2))
+                                        .child(wp::caption(move || {
+                                            if wp::is_chinese() {
+                                                format!("已刷新 {} 次", ptr_count.get())
+                                            } else {
+                                                format!("Refreshed {} times", ptr_count.get())
+                                            }
+                                        }))
+                                        .child(
+                                            wp::list_item()
+                                                .title("Live Tile Feed")
+                                                .subtitle("Weather · Mail · Calendar"),
+                                        )
+                                        .child(
+                                            wp::list_item()
+                                                .title("Windows Phone Store")
+                                                .subtitle("3 updates ready"),
+                                        ),
+                                ),
+                        ),
                 ),
         )
         .into_element()

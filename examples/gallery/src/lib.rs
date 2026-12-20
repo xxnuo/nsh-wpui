@@ -11,7 +11,11 @@ use std::{collections::HashMap, rc::Rc};
 use nsh_core::{
     Size as WindowSize,
     canvas::CanvasGradient,
-    element::{LayoutDirection, Painter, canvas, desktop::window as app_window},
+    desktop::MenuRole,
+    element::{
+        LayoutDirection, Painter, canvas,
+        desktop::{MenuItem as DesktopMenuItem, set_application_menu, window as app_window},
+    },
     geometry::{Percentage, point},
     i18n::{Translations, add_translations, available_locales},
     prelude::*,
@@ -202,6 +206,62 @@ fn gallery_body() -> impl IntoElement {
 
     let mode = signal(RootMode::Catalog);
     let active_cat = signal(None::<Category>);
+    let back_history = signal(Vec::<(RootMode, Option<Category>)>::new());
+    let forward_history = signal(Vec::<(RootMode, Option<Category>)>::new());
+
+    let navigate_to = move |next_mode: RootMode, next_cat: Option<Category>| {
+        let cur = (mode.get_untracked(), active_cat.get_untracked());
+        let next = (next_mode, next_cat);
+        if cur == next {
+            return;
+        }
+        back_history.update(|h| h.push(cur));
+        forward_history.set(Vec::new());
+        mode.set(next_mode);
+        active_cat.set(next_cat);
+    };
+
+    let navigate_back_route = move || -> bool {
+        let prev = back_history.with_untracked(|h| h.last().copied());
+        if let Some((pm, pc)) = prev {
+            let cur = (mode.get_untracked(), active_cat.get_untracked());
+            back_history.update(|h| {
+                let _ = h.pop();
+            });
+            forward_history.update(|f| f.push(cur));
+            mode.set(pm);
+            active_cat.set(pc);
+            true
+        } else if active_cat.get_untracked().is_some() {
+            let cur = (mode.get_untracked(), active_cat.get_untracked());
+            forward_history.update(|f| f.push(cur));
+            active_cat.set(None);
+            true
+        } else if mode.get_untracked() != RootMode::Catalog {
+            let cur = (mode.get_untracked(), active_cat.get_untracked());
+            forward_history.update(|f| f.push(cur));
+            mode.set(RootMode::Catalog);
+            true
+        } else {
+            false
+        }
+    };
+
+    let navigate_forward_route = move || -> bool {
+        let next = forward_history.with_untracked(|f| f.last().copied());
+        if let Some((nm, nc)) = next {
+            let cur = (mode.get_untracked(), active_cat.get_untracked());
+            forward_history.update(|f| {
+                let _ = f.pop();
+            });
+            back_history.update(|h| h.push(cur));
+            mode.set(nm);
+            active_cat.set(nc);
+            true
+        } else {
+            false
+        }
+    };
 
     let appbar_mode = signal(AppBarMode::Mini);
     let appbar_open = signal(false);
@@ -268,7 +328,7 @@ fn gallery_body() -> impl IntoElement {
     let bars_state = RootBarsState {
         appbar_mode,
         appbar_open,
-        open_panorama: Rc::new(move || mode.set(RootMode::Panorama)),
+        open_panorama: Rc::new(move || navigate_to(RootMode::Panorama, None)),
     };
 
     let overlay_launchers = RootOverlayLaunchers {
@@ -309,7 +369,7 @@ fn gallery_body() -> impl IntoElement {
             last_hud_event.set("Opened OobeWizard".into());
         }),
         open_os_shell: Rc::new(move || {
-            mode.set(RootMode::Os);
+            navigate_to(RootMode::Os, None);
         }),
         toggle_grid: Rc::new(move || {
             grid_helper.update(|g| *g = !*g);
@@ -346,17 +406,71 @@ fn gallery_body() -> impl IntoElement {
         wp::toast(t!("toast.lang", locale = next, lang = label));
     };
 
+    let dismiss_open_hud = move || -> bool {
+        if power_open.get_untracked() {
+            power_open.set(false);
+            true
+        } else if vol_open.get_untracked() {
+            vol_open.set(false);
+            true
+        } else if cortana_open.get_untracked() {
+            cortana_open.set(false);
+            true
+        } else if incoming_open.get_untracked() {
+            incoming_open.set(false);
+            true
+        } else if call_open.get_untracked() {
+            call_open.set(false);
+            true
+        } else if oobe_open.get_untracked() {
+            oobe_open.set(false);
+            true
+        } else if about_open.get_untracked() {
+            about_open.set(false);
+            true
+        } else if ac_open.get_untracked() {
+            ac_open.set(false);
+            true
+        } else if ts_open.get_untracked() {
+            ts_open.set(false);
+            true
+        } else if appbar_open.get_untracked() {
+            appbar_open.set(false);
+            true
+        } else {
+            false
+        }
+    };
+
+    let can_any_back = move || {
+        power_open.get_untracked()
+            || vol_open.get_untracked()
+            || cortana_open.get_untracked()
+            || incoming_open.get_untracked()
+            || call_open.get_untracked()
+            || oobe_open.get_untracked()
+            || about_open.get_untracked()
+            || ac_open.get_untracked()
+            || ts_open.get_untracked()
+            || appbar_open.get_untracked()
+            || !back_history.with_untracked(Vec::is_empty)
+            || active_cat.get_untracked().is_some()
+            || mode.get_untracked() != RootMode::Catalog
+    };
+
+    let handle_back = move || {
+        if !dismiss_open_hud() {
+            let _ = navigate_back_route();
+        }
+    };
+
     on_key("mod+t", move |_| toggle_theme());
     on_key("mod+l", move |_| toggle_language());
     on_key("mod+g", move |_| {
         grid_helper.update(|g| *g = !*g);
     });
     on_key("escape", move |_| {
-        if active_cat.get_untracked().is_some() {
-            active_cat.set(None);
-        } else if mode.get_untracked() != RootMode::Catalog {
-            mode.set(RootMode::Catalog);
-        }
+        handle_back();
     });
 
     let cycle_accent = move || {
@@ -367,6 +481,60 @@ fn gallery_body() -> impl IntoElement {
         let name = format!("{a:?}");
         wp::toast(t!("toast.accent", name = name));
     };
+
+    // Native desktop application menu (macOS menu bar / Linux & Windows window menu).
+    set_application_menu(vec![
+        DesktopMenuItem::submenu(
+            "Navigate",
+            [
+                DesktopMenuItem::new("Back")
+                    .shortcut("alt+left")
+                    .on_select(move || {
+                        handle_back();
+                    }),
+                DesktopMenuItem::new("Forward")
+                    .shortcut("alt+right")
+                    .on_select(move || {
+                        let _ = navigate_forward_route();
+                    }),
+                DesktopMenuItem::separator(),
+                DesktopMenuItem::new("Catalog Home").on_select(move || {
+                    navigate_to(RootMode::Catalog, None);
+                }),
+                DesktopMenuItem::new("Panorama Hub").on_select(move || {
+                    navigate_to(RootMode::Panorama, None);
+                }),
+                DesktopMenuItem::new("Windows Phone 8.1 OS Shell").on_select(move || {
+                    navigate_to(RootMode::Os, None);
+                }),
+                DesktopMenuItem::separator(),
+                DesktopMenuItem::role(MenuRole::Quit),
+            ],
+        ),
+        DesktopMenuItem::submenu(
+            "View",
+            [
+                DesktopMenuItem::new("Toggle Dark / Light Theme")
+                    .shortcut("mod+t")
+                    .on_select(move || toggle_theme()),
+                DesktopMenuItem::new("Cycle Accent Color").on_select(move || cycle_accent()),
+                DesktopMenuItem::new("Switch Language (EN / 中文)")
+                    .shortcut("mod+l")
+                    .on_select(move || toggle_language()),
+                DesktopMenuItem::new("Toggle 25px Metro Grid")
+                    .shortcut("mod+g")
+                    .on_select(move || {
+                        grid_helper.update(|g| *g = !*g);
+                    }),
+            ],
+        ),
+        DesktopMenuItem::submenu(
+            "Help",
+            [DesktopMenuItem::new("About NSH-WPUI Gallery").on_select(move || {
+                about_open.set(true);
+            })],
+        ),
+    ]);
 
     view()
         .relative()
@@ -384,8 +552,7 @@ fn gallery_body() -> impl IntoElement {
                 .show_hardware_strip(true)
                 .exit_label(move || Some(SharedString::from(t!("home.exit_os"))))
                 .on_exit(move || {
-                    active_cat.set(None);
-                    mode.set(RootMode::Catalog);
+                    navigate_to(RootMode::Catalog, None);
                 })
                 .into_element(),
 
@@ -394,8 +561,12 @@ fn gallery_body() -> impl IntoElement {
                 .status_bar(false)
                 .system_nav_bar(false)
                 .can_go_back(true)
-                .on_back(move || mode.set(RootMode::Catalog))
-                .on_start(move || mode.set(RootMode::Catalog))
+                .can_go_forward(move || !forward_history.with(Vec::is_empty))
+                .on_back(move || handle_back())
+                .on_forward(move || {
+                    let _ = navigate_forward_route();
+                })
+                .on_start(move || navigate_to(RootMode::Catalog, None))
                 .child(
                     wp::panorama()
                         .title(move || SharedString::from(t!("panorama.title")))
@@ -419,8 +590,7 @@ fn gallery_body() -> impl IntoElement {
                                             wp::button(move || t!("panorama.back_btn"))
                                                 .primary()
                                                 .on_press(move || {
-                                                    active_cat.set(None);
-                                                    mode.set(RootMode::Catalog);
+                                                    navigate_to(RootMode::Catalog, None);
                                                 }),
                                         ),
                                 ),
@@ -478,7 +648,7 @@ fn gallery_body() -> impl IntoElement {
                                                 })
                                                 .icon(IconName::Grid)
                                                 .accent(WpAccent::Emerald)
-                                                .on_press(move || mode.set(RootMode::Catalog)),
+                                                .on_press(move || navigate_to(RootMode::Catalog, None)),
                                         ),
                                 ),
                         ),
@@ -498,15 +668,23 @@ fn gallery_body() -> impl IntoElement {
                             .safe_area(true)
                             .status_bar(false)
                             .system_nav_bar(false)
-                            .can_go_back(move || active_cat.get().is_some())
+                            .can_go_back(move || {
+                                can_any_back()
+                                    || active_cat.get().is_some()
+                                    || !back_history.with(Vec::is_empty)
+                            })
+                            .can_go_forward(move || !forward_history.with(Vec::is_empty))
                             .action_center_open(move || Some(ac_open.get()))
                             .on_action_center_open_change(move |v: &bool| ac_open.set(*v))
                             .locked(move || Some(locked.get()))
                             .on_locked_change(move |v: &bool| locked.set(*v))
                             .task_switcher_open(move || Some(ts_open.get()))
                             .on_task_switcher_open_change(move |v: &bool| ts_open.set(*v))
-                            .on_back(move || active_cat.set(None))
-                            .on_start(move || active_cat.set(None))
+                            .on_back(move || handle_back())
+                            .on_forward(move || {
+                                let _ = navigate_forward_route();
+                            })
+                            .on_start(move || navigate_to(RootMode::Catalog, None))
                             .on_search(move || cortana_open.update(|v| *v = !*v))
                             .application_bar(
                                 wp::application_bar()
@@ -531,7 +709,7 @@ fn gallery_body() -> impl IntoElement {
                                                 SharedString::from(t!("appbar.panorama"))
                                             })
                                             .icon(IconName::Grid)
-                                            .on_press(move || mode.set(RootMode::Panorama)),
+                                            .on_press(move || navigate_to(RootMode::Panorama, None)),
                                     )
                                     .child(
                                         wp::app_bar_menu_item()
@@ -551,7 +729,7 @@ fn gallery_body() -> impl IntoElement {
                                     .child(
                                         wp::app_bar_menu_item()
                                             .label(move || SharedString::from(t!("appbar.os")))
-                                            .on_press(move || mode.set(RootMode::Os)),
+                                            .on_press(move || navigate_to(RootMode::Os, None)),
                                     ),
                             )
                             .action_center(
@@ -596,8 +774,8 @@ fn gallery_body() -> impl IntoElement {
                                     .on_select(move |id: &SharedString| {
                                         ts_open.set(false);
                                         match id.as_ref() {
-                                            "panorama" => mode.set(RootMode::Panorama),
-                                            "os" => mode.set(RootMode::Os),
+                                            "panorama" => navigate_to(RootMode::Panorama, None),
+                                            "os" => navigate_to(RootMode::Os, None),
                                             _ => {}
                                         }
                                     })
@@ -614,14 +792,14 @@ fn gallery_body() -> impl IntoElement {
                                     .child(dynamic(move || match active_cat.get() {
                                         None => catalog_home(
                                             filter_query,
-                                            active_cat,
+                                            move |cat| navigate_to(RootMode::Catalog, Some(cat)),
                                             toggle_theme,
                                             toggle_language,
                                             accent_idx,
                                         ),
                                         Some(cat) => catalog_detail(
                                             cat,
-                                            active_cat,
+                                            move || handle_back(),
                                             bars.clone(),
                                             hud.clone(),
                                         ),
@@ -728,7 +906,7 @@ fn gallery_body() -> impl IntoElement {
 
 fn catalog_home(
     filter_query: Signal<SharedString>,
-    active_cat: Signal<Option<Category>>,
+    on_select_cat: impl Fn(Category) + Copy + 'static,
     toggle_theme: impl Fn() + Clone + 'static,
     toggle_language: impl Fn() + Clone + 'static,
     accent_idx: Signal<usize>,
@@ -741,6 +919,7 @@ fn catalog_home(
             view()
                 .w(px(24.0))
                 .h(px(24.0))
+                .hit_slop(wp::touch_hit_slop(24.0, 24.0))
                 .bg(swatch_color)
                 .border_2()
                 .border_color(move || {
@@ -852,7 +1031,7 @@ fn catalog_home(
                                         wp::list_item()
                                             .title(move || cat.title())
                                             .subtitle(move || cat.subtitle())
-                                            .on_press(move || active_cat.set(Some(cat)))
+                                            .on_press(move || on_select_cat(cat))
                                     }))
                                     .into_element()
                             }
@@ -864,7 +1043,7 @@ fn catalog_home(
 
 fn catalog_detail(
     cat: Category,
-    active_cat: Signal<Option<Category>>,
+    on_back: impl Fn() + Copy + 'static,
     bars: RootBarsState,
     hud: RootOverlayLaunchers,
 ) -> AnyElement {
@@ -880,7 +1059,7 @@ fn catalog_detail(
                 .padded(false)
                 .back_label(move || Some(SharedString::from(t!("app.back_gallery"))))
                 .back_accessibility_label(move || Some(SharedString::from(t!("app.back_a11y"))))
-                .on_back(move || active_cat.set(None)),
+                .on_back(move || on_back()),
         );
 
     let scroll_edge_fade = canvas(move || {

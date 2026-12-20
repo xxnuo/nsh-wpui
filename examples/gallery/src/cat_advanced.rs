@@ -765,6 +765,19 @@ pub fn cat_media_maps_charts() -> AnyElement {
         ChartPoint::new("Music", 16.0),
         ChartPoint::new("Free", 12.0),
     ];
+    let viewer_open = signal(false);
+    let viewer_idx = signal(0_usize);
+    let viewer_items = vec![
+        wp::ImageViewerItem::new("")
+            .title("Seattle Waterfront")
+            .caption("Lumia 1020 · PureView 41MP · ISO 100"),
+        wp::ImageViewerItem::new("")
+            .title("Redmond Campus")
+            .caption("Wide lens · 1/640s · f/2.2"),
+        wp::ImageViewerItem::new("")
+            .title("Metro Night Skyline")
+            .caption("Rich Capture · HDR"),
+    ];
 
     wp::pivot()
         .default_active("media")
@@ -847,6 +860,60 @@ pub fn cat_media_maps_charts() -> AnyElement {
                                                             ink_count.set(strokes.len());
                                                         },
                                                     ),
+                                            ),
+                                    ),
+                            )
+                            .child(
+                                wp::metro_section()
+                                    .title(move || {
+                                        if wp::is_chinese() {
+                                            SharedString::from("ImageViewer 全屏图片查看器")
+                                        } else {
+                                            SharedString::from("ImageViewer Lightbox")
+                                        }
+                                    })
+                                    .description(move || {
+                                        if wp::is_chinese() {
+                                            SharedString::from(
+                                                "支持双指缩放、滚轮缩放、双击放大、左右滑动切图与下滑关闭。",
+                                            )
+                                        } else {
+                                            SharedString::from(
+                                                "Supports pinch/wheel/double-tap zoom, pan, swipe between photos, and swipe-down to dismiss.",
+                                            )
+                                        }
+                                    })
+                                    .child(
+                                        view()
+                                            .w_full()
+                                            .flex_row()
+                                            .items_center()
+                                            .gap(px(tokens::SPACE_3))
+                                            .child(
+                                                wp::button(move || {
+                                                    if wp::is_chinese() {
+                                                        SharedString::from("打开图片查看器")
+                                                    } else {
+                                                        SharedString::from("open image viewer")
+                                                    }
+                                                })
+                                                .primary()
+                                                .on_press(move || viewer_open.set(true)),
+                                            )
+                                            .child(wp::caption(move || {
+                                                format!("#{} / 3", viewer_idx.get() + 1)
+                                            }))
+                                            .child(
+                                                wp::image_viewer()
+                                                    .open(move || Some(viewer_open.get()))
+                                                    .index(move || Some(viewer_idx.get()))
+                                                    .items(viewer_items.clone())
+                                                    .on_open_change(move |o: &bool| {
+                                                        viewer_open.set(*o)
+                                                    })
+                                                    .on_index_change(move |i: &usize| {
+                                                        viewer_idx.set(*i)
+                                                    }),
                                             ),
                                     ),
                             ),
