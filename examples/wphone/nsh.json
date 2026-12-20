@@ -1,9 +1,0 @@
-{
-  "name": "NSH WPhone",
-  "id": "dev.wpui.nsh.wphone",
-  "version": "1.0.0",
-  "build": 1,
-  "theme": "../../themes/wpui.json",
-  "rust": ".",
-  "root": "WPhone"
-}
