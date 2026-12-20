@@ -1,0 +1,124 @@
+{
+  "guides": [
+    {
+      "slug": "introduction",
+      "enTitle": "Introduction",
+      "zhTitle": "简介"
+    },
+    {
+      "slug": "installation",
+      "enTitle": "Installation",
+      "zhTitle": "安装与构建"
+    },
+    {
+      "slug": "theming",
+      "enTitle": "Theming & Accents",
+      "zhTitle": "主题与强调色"
+    },
+    {
+      "slug": "typography-and-icons",
+      "enTitle": "Typography & Icons",
+      "zhTitle": "排版与图标"
+    },
+    {
+      "slug": "motion-and-gestures",
+      "enTitle": "Motion & Gestures",
+      "zhTitle": "动效与手势"
+    },
+    {
+      "slug": "i18n",
+      "enTitle": "Internationalization",
+      "zhTitle": "国际化"
+    },
+    {
+      "slug": "os-shell-and-kernel",
+      "enTitle": "OS Shell & Kernel",
+      "zhTitle": "系统外壳与内核"
+    },
+    {
+      "slug": "tsx-and-rust",
+      "enTitle": "TSX & Rust",
+      "zhTitle": "TSX 与 Rust"
+    }
+  ],
+  "components": [
+    {
+      "slug": "actions",
+      "enTitle": "Actions",
+      "zhTitle": "操作控件",
+      "galleryCategory": "buttons"
+    },
+    {
+      "slug": "display-and-typography",
+      "enTitle": "Display & Typography",
+      "zhTitle": "展示与排版",
+      "galleryCategory": "typography"
+    },
+    {
+      "slug": "feedback-and-progress",
+      "enTitle": "Feedback & Progress",
+      "zhTitle": "反馈与进度",
+      "galleryCategory": "dialogs"
+    },
+    {
+      "slug": "inputs-and-keyboards",
+      "enTitle": "Inputs & Keyboards",
+      "zhTitle": "输入与键盘",
+      "galleryCategory": "inputs"
+    },
+    {
+      "slug": "choices-and-pickers",
+      "enTitle": "Choices & Pickers",
+      "zhTitle": "选择与选择器",
+      "galleryCategory": "toggles"
+    },
+    {
+      "slug": "tiles-and-lists",
+      "enTitle": "Tiles & Lists",
+      "zhTitle": "磁贴与列表",
+      "galleryCategory": "tiles"
+    },
+    {
+      "slug": "tables-and-messaging",
+      "enTitle": "Tables & Messaging",
+      "zhTitle": "表格与消息",
+      "galleryCategory": "tiles"
+    },
+    {
+      "slug": "navigation-and-shells",
+      "enTitle": "Navigation & Shells",
+      "zhTitle": "导航与外壳",
+      "galleryCategory": "navigation"
+    },
+    {
+      "slug": "overlays-and-menus",
+      "enTitle": "Overlays & Menus",
+      "zhTitle": "浮层与菜单",
+      "galleryCategory": "dialogs"
+    },
+    {
+      "slug": "system-huds-and-contracts",
+      "enTitle": "System HUDs & Contracts",
+      "zhTitle": "系统浮层与契约选择器",
+      "galleryCategory": "overlays"
+    },
+    {
+      "slug": "media-maps-and-charts",
+      "enTitle": "Media, Maps & Charts",
+      "zhTitle": "媒体、地图与图表",
+      "galleryCategory": "media"
+    },
+    {
+      "slug": "toolkit-and-gestures",
+      "enTitle": "Toolkit & Gestures",
+      "zhTitle": "工具包与手势",
+      "galleryCategory": "toolkit"
+    },
+    {
+      "slug": "builtin-apps",
+      "enTitle": "Built-in Apps & OS Shell",
+      "zhTitle": "内置应用与系统外壳",
+      "galleryCategory": "os"
+    }
+  ]
+}
