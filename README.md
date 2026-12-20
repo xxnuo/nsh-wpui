@@ -33,7 +33,7 @@ pub fn App() -> impl IntoElement {
 
     wp::wp_shell()
         .safe_area(true)
-        .app_bar(
+        .application_bar(
             wp::application_bar()
                 .child(wp::app_bar_button("save", IconName::Save)),
         )
