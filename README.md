@@ -2,6 +2,10 @@
 
 Windows Phone 8.1 (Metro) UI component library and whole-system operating system shell for NSH (**Rust first**, plus TSX bindings).
 
+- **Live Gallery (WASM)**: [https://xxnuo.github.io/nsh-wpui/gallery](https://xxnuo.github.io/nsh-wpui/gallery)
+- **Documentation & Theme Studio**: [https://xxnuo.github.io/nsh-wpui/](https://xxnuo.github.io/nsh-wpui/)
+- **LLM Reference (`llms.txt`)**: [https://xxnuo.github.io/nsh-wpui/llms.txt](https://xxnuo.github.io/nsh-wpui/llms.txt)
+
 - **True OLED Dark (`#000000`) & Light (`#FFFFFF`)** dual themes with **20 official WP8 Accents**, **10 WP7 Accents**, and custom hex injection (`Theme` / `WpTheme`).
 - **Authentic Metro Geometry & Motion**: `0px` sharp corners, `2px` control borders, `3px` accent/error bars, `currentColor` monochrome `WindowsIcons` (1,263 glyphs), Reverse-Video + Tilt press feedback, and `Turnstile` / `Continuum` / `Swivel` / `Slide` transitions.
 - **Whole-System OS Shell**: `WpOsShell` (Start Screen, A-Z App List, Action Center, Lock Screen, Task Switcher, Volume/Power/Cortana/Call/OOBE HUDs, 9 system contract pickers, and 21 built-in WP8.1 apps) alongside composable primitives (`WpShell`, `StatusBar`, `ApplicationBar`, `SystemNavBar`, `Panorama`, `Pivot`).

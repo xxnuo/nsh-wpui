@@ -4445,7 +4445,7 @@ pub fn WpDateTimeText(props: WpDateTimeTextProps, _cx: Scope<NoEvent>) -> impl I
         let now = props
             .now_secs
             .get()
-            .unwrap_or_else(|| Utc::now().timestamp());
+            .unwrap_or_else(|| (nsh_core::time::unix_ms() / 1000.0) as i64);
         format_wp_date_time(props.format.get(), props.epoch_secs.get(), now)
     }))
     .tabular_nums()

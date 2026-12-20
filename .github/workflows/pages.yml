@@ -1,0 +1,99 @@
+name: Deploy Website & WASM Gallery to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install native build dependencies
+        run: sudo apt-get update && sudo apt-get install -y clang llvm libclang-dev
+
+      - name: Install Rust stable with wasm32 target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: Cache Rust targets
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            . -> target
+            examples/gallery -> target
+
+      - name: Install NSH CLI v0.10.1
+        run: |
+          curl -fsSL https://github.com/longbridge/nsh/releases/download/v0.10.1/install.sh | sh
+          echo "$HOME/.nsh/bin" >> "$GITHUB_PATH"
+
+      - name: Verify NSH and add web component
+        run: |
+          nsh --version
+          nsh component add web
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12.29.0
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: website/pnpm-lock.yaml
+
+      - name: Build WASM gallery
+        run: bash scripts/build-gallery.sh website/public/gallery
+
+      - name: Build llms.txt reference files
+        run: node scripts/build-llms.mjs website/public
+
+      - name: Install website dependencies and build
+        env:
+          SITE_BASE: /nsh-wpui/
+        run: |
+          pnpm --dir website install --frozen-lockfile
+          pnpm --dir website run build
+
+      - name: Verify Pages artifacts
+        run: |
+          test -f website/dist/index.html
+          test -f website/dist/404.html
+          test -f website/dist/gallery/index.html
+          test -f website/dist/llms.txt
+          test -f website/dist/llms-full.txt
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: website/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

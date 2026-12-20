@@ -317,7 +317,15 @@ fn format_bytes(bytes: u64) -> String {
 }
 
 fn current_clock_preview(h24: bool) -> SharedString {
-    let now = chrono::Local::now();
+    let ms = nsh_core::time::unix_ms();
+    let utc = chrono::DateTime::from_timestamp_millis(ms as i64).unwrap_or_default();
+    #[cfg(not(target_arch = "wasm32"))]
+    let now = {
+        use chrono::TimeZone;
+        chrono::Local.from_utc_datetime(&utc.naive_utc())
+    };
+    #[cfg(target_arch = "wasm32")]
+    let now = utc;
     if h24 {
         now.format("%H:%M  •  %A, %B %d").to_string().into()
     } else {
