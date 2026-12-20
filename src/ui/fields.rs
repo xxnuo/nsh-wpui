@@ -28,6 +28,7 @@ use nsh_core::{
 use crate::{
     foundation::{
         icons::{IconName, icon},
+        interaction::touch_hit_slop,
         motion,
         shorthand::{ButtonVariant, ControlSize},
     },
@@ -40,6 +41,19 @@ fn resolve_color(t: WpThemeHandle, color: AdaptiveColor) -> Hsla
     match t.mode() {
         ThemeMode::Dark => color.dark,
         ThemeMode::Light => color.light,
+    }
+}
+
+fn resolve_keyboard_appearance(
+    t: WpThemeHandle,
+    appearance: KeyboardAppearance,
+) -> KeyboardAppearance {
+    match appearance {
+        KeyboardAppearance::Default => match t.mode() {
+            ThemeMode::Dark => KeyboardAppearance::Dark,
+            ThemeMode::Light => KeyboardAppearance::Light,
+        },
+        other => other,
     }
 }
 
@@ -1610,6 +1624,15 @@ pub struct InputProps {
     /// Platform autofill hint (`autoComplete`).
     #[prop(default)]
     pub auto_fill: Prop<AutoComplete>,
+    /// Automatic capitalization mode for mobile keyboards.
+    #[prop(default)]
+    pub auto_capitalize: Prop<AutoCapitalize>,
+    /// Enables or disables mobile keyboard autocorrection (default `true`).
+    #[prop(default = true)]
+    pub auto_correct: Prop<bool>,
+    /// Software keyboard visual appearance (defaults to matching the active WP theme).
+    #[prop(default)]
+    pub keyboard_appearance: Prop<KeyboardAppearance>,
     /// Maximum allowed character count.
     pub max_length: Prop<Option<u32>>,
     /// Focuses the field when mounted.
@@ -1706,6 +1729,11 @@ pub fn Input(props: InputProps, cx: Scope<InputEvent>) -> impl IntoElement {
         .return_key_type(props.return_key_type)
         .submit_behavior(props.submit_behavior)
         .auto_fill(move || props.auto_fill.get().0)
+        .auto_capitalize(props.auto_capitalize)
+        .auto_correct(props.auto_correct)
+        .keyboard_appearance(move || {
+            resolve_keyboard_appearance(t, props.keyboard_appearance.get())
+        })
         .when(props.max_length.get_untracked().is_some(), |el| {
             el.max_length(move || props.max_length.get().unwrap_or(u32::MAX))
         })
@@ -1826,6 +1854,7 @@ pub fn Input(props: InputProps, cx: Scope<InputEvent>) -> impl IntoElement {
                     .flex_shrink_0()
                     .w(px(32.0))
                     .h_full()
+                    .hit_slop(touch_hit_slop(32.0, 40.0))
                     .items_center()
                     .justify_center()
                     .style_when(move || !show_clear(), |s| s.hidden())
@@ -1890,14 +1919,35 @@ pub struct TextareaProps {
     /// Draws the `3px` red WP validation error bar.
     #[prop(default)]
     pub invalid: Prop<bool>,
+    /// Software keyboard layout hint.
+    #[prop(default)]
+    pub keyboard_type: Prop<KeyboardType>,
+    /// Return key label hint.
+    #[prop(default)]
+    pub return_key_type: Prop<ReturnKeyType>,
     /// Return key behavior (`newline` by default).
     #[prop(default = SubmitBehavior::Newline)]
     pub submit_behavior: Prop<SubmitBehavior>,
+    /// Platform autofill hint (`autoComplete`).
+    #[prop(default)]
+    pub auto_fill: Prop<AutoComplete>,
+    /// Automatic capitalization mode for mobile keyboards.
+    #[prop(default)]
+    pub auto_capitalize: Prop<AutoCapitalize>,
+    /// Enables or disables mobile keyboard autocorrection (default `true`).
+    #[prop(default = true)]
+    pub auto_correct: Prop<bool>,
+    /// Software keyboard visual appearance (defaults to matching the active WP theme).
+    #[prop(default)]
+    pub keyboard_appearance: Prop<KeyboardAppearance>,
     /// Maximum allowed character count.
     pub max_length: Prop<Option<u32>>,
     /// Focuses the field when mounted.
     #[prop(default)]
     pub auto_focus: Prop<bool>,
+    /// Selects all text on focus.
+    #[prop(default)]
+    pub select_text_on_focus: Prop<bool>,
     /// Accessible name read by screen readers.
     pub accessibility_label: Prop<Option<SharedString>>,
 }
@@ -1965,11 +2015,20 @@ pub fn Textarea(props: TextareaProps, cx: Scope<TextareaEvent>) -> impl IntoElem
                 .map(|s| s.to_string())
                 .unwrap_or_default()
         })
+        .keyboard_type(props.keyboard_type)
+        .return_key_type(props.return_key_type)
         .submit_behavior(props.submit_behavior)
+        .auto_fill(move || props.auto_fill.get().0)
+        .auto_capitalize(props.auto_capitalize)
+        .auto_correct(props.auto_correct)
+        .keyboard_appearance(move || {
+            resolve_keyboard_appearance(t, props.keyboard_appearance.get())
+        })
         .when(props.max_length.get_untracked().is_some(), |el| {
             el.max_length(move || props.max_length.get().unwrap_or(u32::MAX))
         })
         .auto_focus(move || props.auto_focus.get() && !disabled.get())
+        .select_text_on_focus(props.select_text_on_focus)
         .readonly(move || props.readonly.get() || disabled.get())
         .disabled(move || disabled.get())
         .optional_label(label)
@@ -2094,9 +2153,32 @@ pub struct PasswordBoxProps {
     /// Initial plaintext visibility when `revealed` is uncontrolled.
     #[prop(default)]
     pub default_revealed: Prop<bool>,
+    /// Software keyboard layout hint.
+    #[prop(default)]
+    pub keyboard_type: Prop<KeyboardType>,
+    /// Return key label hint.
+    #[prop(default)]
+    pub return_key_type: Prop<ReturnKeyType>,
+    /// Behavior when Return is pressed (`blurAndSubmit`, `submit`, `newline`).
+    #[prop(default = SubmitBehavior::BlurAndSubmit)]
+    pub submit_behavior: Prop<SubmitBehavior>,
+    /// Automatic capitalization mode (defaults to `none` for passwords).
+    #[prop(default = AutoCapitalize::None)]
+    pub auto_capitalize: Prop<AutoCapitalize>,
+    /// Enables or disables autocorrection (defaults to `false` for passwords).
+    #[prop(default = false)]
+    pub auto_correct: Prop<bool>,
+    /// Software keyboard visual appearance (defaults to matching the active WP theme).
+    #[prop(default)]
+    pub keyboard_appearance: Prop<KeyboardAppearance>,
+    /// Maximum allowed character count.
+    pub max_length: Prop<Option<u32>>,
     /// Focuses the password field when mounted.
     #[prop(default)]
     pub auto_focus: Prop<bool>,
+    /// Selects all text on focus.
+    #[prop(default)]
+    pub select_text_on_focus: Prop<bool>,
     /// Accessible name read by screen readers.
     pub accessibility_label: Prop<Option<SharedString>>,
 }
@@ -2159,8 +2241,20 @@ pub fn PasswordBox(props: PasswordBoxProps, cx: Scope<InputEvent>) -> impl IntoE
                 .unwrap_or_default()
         })
         .masked(move || !is_revealed())
+        .keyboard_type(props.keyboard_type)
+        .return_key_type(props.return_key_type)
+        .submit_behavior(props.submit_behavior)
         .auto_fill(AutoFill::Password)
+        .auto_capitalize(props.auto_capitalize)
+        .auto_correct(props.auto_correct)
+        .keyboard_appearance(move || {
+            resolve_keyboard_appearance(t, props.keyboard_appearance.get())
+        })
+        .when(props.max_length.get_untracked().is_some(), |el| {
+            el.max_length(move || props.max_length.get().unwrap_or(u32::MAX))
+        })
         .auto_focus(move || props.auto_focus.get() && !disabled.get())
+        .select_text_on_focus(props.select_text_on_focus)
         .readonly(move || props.readonly.get() || disabled.get())
         .disabled(move || disabled.get())
         .optional_label(label)
@@ -2224,6 +2318,7 @@ pub fn PasswordBox(props: PasswordBoxProps, cx: Scope<InputEvent>) -> impl IntoE
         .flex_shrink_0()
         .w(px(40.0))
         .h_full()
+        .hit_slop(touch_hit_slop(40.0, 40.0))
         .items_center()
         .justify_center()
         .cursor(Cursor::Pointer)
@@ -2422,6 +2517,7 @@ pub fn InputGroupButton(
             .gap(px(tokens::SPACE_1))
             .h(px(28.0))
             .min_w(px(28.0))
+            .hit_slop(touch_hit_slop(28.0, 28.0))
             .px(px(tokens::SPACE_2))
             .rounded(px(tokens::RADIUS))
             .cursor(Cursor::Pointer)
@@ -2506,6 +2602,35 @@ pub struct InputGroupInputProps {
     /// Masks characters for password entry.
     #[prop(default)]
     pub masked: Prop<bool>,
+    /// Software keyboard layout hint.
+    #[prop(default)]
+    pub keyboard_type: Prop<KeyboardType>,
+    /// Return key label hint.
+    #[prop(default)]
+    pub return_key_type: Prop<ReturnKeyType>,
+    /// Behavior when Return is pressed (`blurAndSubmit`, `submit`, `newline`).
+    #[prop(default = SubmitBehavior::BlurAndSubmit)]
+    pub submit_behavior: Prop<SubmitBehavior>,
+    /// Platform autofill hint (`autoComplete`).
+    #[prop(default)]
+    pub auto_fill: Prop<AutoComplete>,
+    /// Automatic capitalization mode for mobile keyboards.
+    #[prop(default)]
+    pub auto_capitalize: Prop<AutoCapitalize>,
+    /// Enables or disables mobile keyboard autocorrection (default `true`).
+    #[prop(default = true)]
+    pub auto_correct: Prop<bool>,
+    /// Software keyboard visual appearance (defaults to matching the active WP theme).
+    #[prop(default)]
+    pub keyboard_appearance: Prop<KeyboardAppearance>,
+    /// Maximum allowed character count.
+    pub max_length: Prop<Option<u32>>,
+    /// Focuses the field when mounted.
+    #[prop(default)]
+    pub auto_focus: Prop<bool>,
+    /// Selects all text on focus.
+    #[prop(default)]
+    pub select_text_on_focus: Prop<bool>,
     /// Accessible name read by screen readers.
     pub accessibility_label: Prop<Option<SharedString>>,
 }
@@ -2521,6 +2646,16 @@ pub fn InputGroupInput(props: InputGroupInputProps, cx: Scope<InputEvent>) -> im
         .readonly(props.readonly)
         .invalid(props.invalid)
         .masked(props.masked)
+        .keyboard_type(props.keyboard_type)
+        .return_key_type(props.return_key_type)
+        .submit_behavior(props.submit_behavior)
+        .auto_fill(props.auto_fill)
+        .auto_capitalize(props.auto_capitalize)
+        .auto_correct(props.auto_correct)
+        .keyboard_appearance(props.keyboard_appearance)
+        .max_length(props.max_length)
+        .auto_focus(props.auto_focus)
+        .select_text_on_focus(props.select_text_on_focus)
         .accessibility_label(props.accessibility_label)
         .on_change(move |v: &SharedString| cx.emit(InputEvent::Change(v.clone())))
         .on_submit(move |v: &SharedString| cx.emit(InputEvent::Submit(v.clone())))
@@ -2550,6 +2685,35 @@ pub struct InputGroupTextareaProps {
     /// Marks the enclosing [`InputGroup`] invalid.
     #[prop(default)]
     pub invalid: Prop<bool>,
+    /// Software keyboard layout hint.
+    #[prop(default)]
+    pub keyboard_type: Prop<KeyboardType>,
+    /// Return key label hint.
+    #[prop(default)]
+    pub return_key_type: Prop<ReturnKeyType>,
+    /// Return key behavior (`newline` by default).
+    #[prop(default = SubmitBehavior::Newline)]
+    pub submit_behavior: Prop<SubmitBehavior>,
+    /// Platform autofill hint (`autoComplete`).
+    #[prop(default)]
+    pub auto_fill: Prop<AutoComplete>,
+    /// Automatic capitalization mode for mobile keyboards.
+    #[prop(default)]
+    pub auto_capitalize: Prop<AutoCapitalize>,
+    /// Enables or disables mobile keyboard autocorrection (default `true`).
+    #[prop(default = true)]
+    pub auto_correct: Prop<bool>,
+    /// Software keyboard visual appearance (defaults to matching the active WP theme).
+    #[prop(default)]
+    pub keyboard_appearance: Prop<KeyboardAppearance>,
+    /// Maximum allowed character count.
+    pub max_length: Prop<Option<u32>>,
+    /// Focuses the field when mounted.
+    #[prop(default)]
+    pub auto_focus: Prop<bool>,
+    /// Selects all text on focus.
+    #[prop(default)]
+    pub select_text_on_focus: Prop<bool>,
     /// Accessible name read by screen readers.
     pub accessibility_label: Prop<Option<SharedString>>,
 }
@@ -2568,6 +2732,16 @@ pub fn InputGroupTextarea(
         .disabled(props.disabled)
         .readonly(props.readonly)
         .invalid(props.invalid)
+        .keyboard_type(props.keyboard_type)
+        .return_key_type(props.return_key_type)
+        .submit_behavior(props.submit_behavior)
+        .auto_fill(props.auto_fill)
+        .auto_capitalize(props.auto_capitalize)
+        .auto_correct(props.auto_correct)
+        .keyboard_appearance(props.keyboard_appearance)
+        .max_length(props.max_length)
+        .auto_focus(props.auto_focus)
+        .select_text_on_focus(props.select_text_on_focus)
         .accessibility_label(props.accessibility_label)
         .on_change(move |v: &SharedString| cx.emit(TextareaEvent::Change(v.clone())))
         .on_submit(move |v: &SharedString| cx.emit(TextareaEvent::Submit(v.clone())))
@@ -2631,6 +2805,7 @@ pub fn InputGroupPasswordToggle(
         })
         .w(px(28.0))
         .h(px(28.0))
+        .hit_slop(touch_hit_slop(28.0, 28.0))
         .items_center()
         .justify_center()
         .cursor(Cursor::Pointer)
@@ -2809,7 +2984,7 @@ pub fn NumberInput(props: NumberInputProps, cx: Scope<NumberInputEvent>) -> impl
         )
         .flex_row()
         .items_center()
-        .w(px(184.0))
+        .w(px(196.0))
         .max_w(relative(1.0))
         .h(move || px(input_height(size.get())));
 
@@ -2844,7 +3019,7 @@ pub fn NumberInput(props: NumberInputProps, cx: Scope<NumberInputEvent>) -> impl
         move || {
             let h = input_height(size.get()) - tokens::BORDER * 2.0;
             let s = StyleRefinement::default()
-                .w(px(36.0))
+                .w(px(40.0))
                 .h(px(h))
                 .items_center()
                 .justify_center()
@@ -3303,6 +3478,7 @@ pub fn Combobox(props: ComboboxProps, cx: Scope<ComboboxEvent>) -> impl IntoElem
             view()
                 .w(px(36.0))
                 .h_full()
+                .hit_slop(touch_hit_slop(36.0, 40.0))
                 .items_center()
                 .justify_center()
                 .cursor(Cursor::Pointer)

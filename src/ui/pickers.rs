@@ -5,13 +5,18 @@
 use chrono::{Datelike, NaiveDate, NaiveTime, Timelike};
 use nsh_base::{CalendarValue, calendar as base_calendar, select as base_select};
 use nsh_core::{
+    KeyEvent,
     element::{IntoProp, Style, StyleRefinement, TextPartStyle, locale_settings, overlay},
     prelude::*,
 };
 
 use crate::{
     foundation::{
+        feedback::{WpHaptic, trigger_haptic},
         icons::{IconName, icon},
+        interaction::{
+            attach_drum_gestures, ime_bottom_inset, safe_left, safe_right, touch_hit_slop,
+        },
         motion,
         shorthand::ControlSize,
     },
@@ -367,21 +372,58 @@ pub fn Select(props: SelectProps, cx: Scope<SelectEvent>) -> impl IntoElement {
                         set_open(false);
                     }
                 });
+                let active_idx = signal(0_usize);
+                let filtered_items = move || -> Vec<SelectItem> {
+                    let q = search_query.get_untracked().trim().to_lowercase();
+                    props.items.with_untracked(|all| {
+                        all.iter()
+                            .filter(|i| {
+                                !i.disabled
+                                    && (q.is_empty()
+                                        || i.label.to_lowercase().contains(&q)
+                                        || i.value.to_lowercase().contains(&q))
+                            })
+                            .cloned()
+                            .collect()
+                    })
+                };
                 view()
                     .w_full()
                     .mt(px(-LIST_PICKER_BORDER))
+                    .focusable(true)
                     .flex_col()
                     .rounded(px(tokens::RADIUS))
                     .border(px(LIST_PICKER_BORDER))
                     .border_color(move || if invalid.get() { t.danger() } else { t.accent() })
                     .bg(move || t.chrome())
                     .overflow_hidden()
+                    .on_key_down(move |ev: &KeyEvent| {
+                        let items = filtered_items();
+                        if items.is_empty() {
+                            return;
+                        }
+                        let cur = active_idx.get_untracked().min(items.len() - 1);
+                        match ev.key.as_str() {
+                            "ArrowDown" => active_idx.set((cur + 1).min(items.len() - 1)),
+                            "ArrowUp" => active_idx.set(cur.saturating_sub(1)),
+                            "Home" => active_idx.set(0),
+                            "End" => active_idx.set(items.len() - 1),
+                            "Enter" => {
+                                trigger_haptic(WpHaptic::Selection);
+                                choose_value(Some(items[cur].value.clone()));
+                            }
+                            "Escape" => set_open(false),
+                            _ => {}
+                        }
+                    })
                     .child(when(props.searchable, move || {
                         input()
                             .value(move || Some(search_query.get()))
                             .placeholder("Search items...")
+                            .return_key_type(ReturnKeyType::Search)
                             .on_change(move |q: &SharedString| {
                                 search_query.set(q.clone());
+                                active_idx.set(0);
                             })
                     }))
                     .child(
@@ -482,6 +524,7 @@ pub fn Select(props: SelectProps, cx: Scope<SelectEvent>) -> impl IntoElement {
                                                 })
                                                 .on_press(move || {
                                                     if !item_disabled {
+                                                        trigger_haptic(WpHaptic::Selection);
                                                         choose_value(Some(val.clone()));
                                                     }
                                                 }),
@@ -544,6 +587,19 @@ pub fn Select(props: SelectProps, cx: Scope<SelectEvent>) -> impl IntoElement {
             )
             .child(when(is_open, move || {
                 clear_field_context();
+                let active_idx = signal(0_usize);
+                let filtered_fs = move || -> Vec<SelectItem> {
+                    let q = search_query.get_untracked().trim().to_lowercase();
+                    props.items.with_untracked(|all| {
+                        all.iter()
+                            .filter(|i| {
+                                !i.disabled
+                                    && (q.is_empty() || i.label.to_lowercase().contains(&q))
+                            })
+                            .cloned()
+                            .collect()
+                    })
+                };
                 overlay()
                     .absolute()
                     .inset_0()
@@ -552,10 +608,32 @@ pub fn Select(props: SelectProps, cx: Scope<SelectEvent>) -> impl IntoElement {
                         view()
                             .w_full()
                             .h_full()
+                            .focusable(true)
                             .pt(move || px(safe_area().top.0))
-                            .pb(move || px(safe_area().bottom.0))
+                            .pb(move || ime_bottom_inset(0.0))
+                            .pl(move || safe_left(0.0))
+                            .pr(move || safe_right(0.0))
                             .flex_col()
                             .bg(move || t.chrome())
+                            .on_key_down(move |ev: &KeyEvent| {
+                                let items = filtered_fs();
+                                if items.is_empty() {
+                                    return;
+                                }
+                                let cur = active_idx.get_untracked().min(items.len() - 1);
+                                match ev.key.as_str() {
+                                    "ArrowDown" => active_idx.set((cur + 1).min(items.len() - 1)),
+                                    "ArrowUp" => active_idx.set(cur.saturating_sub(1)),
+                                    "Home" => active_idx.set(0),
+                                    "End" => active_idx.set(items.len() - 1),
+                                    "Enter" => {
+                                        trigger_haptic(WpHaptic::Selection);
+                                        choose_value(Some(items[cur].value.clone()));
+                                    }
+                                    "Escape" => set_open(false),
+                                    _ => {}
+                                }
+                            })
                             .child(
                                 view()
                                     .flex_1()
@@ -584,8 +662,10 @@ pub fn Select(props: SelectProps, cx: Scope<SelectEvent>) -> impl IntoElement {
                                         input()
                                             .value(move || Some(search_query.get()))
                                             .placeholder("Search items...")
+                                            .return_key_type(ReturnKeyType::Search)
                                             .on_change(move |q: &SharedString| {
                                                 search_query.set(q.clone());
+                                                active_idx.set(0);
                                             })
                                     }))
                                     .child(
@@ -632,6 +712,7 @@ pub fn Select(props: SelectProps, cx: Scope<SelectEvent>) -> impl IntoElement {
                                                         })
                                                         .on_press(move || {
                                                             if !item_disabled {
+                                                                trigger_haptic(WpHaptic::Selection);
                                                                 choose_value(Some(val.clone()));
                                                             }
                                                         })
@@ -1007,7 +1088,8 @@ pub fn Calendar(props: CalendarProps, cx: Scope<CalendarEvent>) -> impl IntoElem
             .when(is_nav, |v| v.w(px(40.0)).flex_shrink_0())
             .when(is_toggle, |v| v.flex_shrink_0().px(px(tokens::SPACE_2)))
             .when(!is_nav && !is_toggle, |v| v.flex_1())
-            .h(px(36.0))
+            .h(px(40.0))
+            .hit_slop(touch_hit_slop(40.0, 40.0))
             .items_center()
             .justify_center()
             .rounded(px(tokens::RADIUS))
@@ -1066,6 +1148,7 @@ pub fn Calendar(props: CalendarProps, cx: Scope<CalendarEvent>) -> impl IntoElem
         .previous_accessibility_label("Previous month")
         .next_accessibility_label("Next month")
         .on_change(move |picked: &Date| {
+            trigger_haptic(WpHaptic::Selection);
             if props.value.get_untracked() == CalendarValue::Uncontrolled {
                 own.set(*picked);
             }
@@ -1086,7 +1169,7 @@ pub fn Calendar(props: CalendarProps, cx: Scope<CalendarEvent>) -> impl IntoElem
         TextPartStyle::from(Style::from(
             StyleRefinement::default()
                 .min_w(px(40.0))
-                .h(px(36.0))
+                .h(px(40.0))
                 .flex_row()
                 .items_stretch()
                 .rounded(px(tokens::RADIUS))
@@ -1180,116 +1263,141 @@ fn metro_loop_column(
     on_next: impl Fn() + Copy + 'static,
     column_name: &'static str,
 ) -> View {
-    view()
-        .flex_1()
-        .min_w(px(84.0))
-        .flex_col()
-        .items_stretch()
-        .gap(px(tokens::SPACE_1))
-        .child(
-            view()
-                .role(AccessibilityRole::Button)
-                .label(format!("Previous {column_name}"))
-                .h(px(36.0))
-                .items_center()
-                .justify_center()
-                .cursor(Cursor::Pointer)
-                .hover(move |s| s.bg(move || t.surface()))
-                .on_press(on_prev)
-                .child(
-                    icon(IconName::ChevronUp)
-                        .size(px(16.0))
-                        .text_color(move || t.subtle()),
-                ),
-        )
-        .child(
-            view()
-                .role(AccessibilityRole::Button)
-                .focusable(false)
-                .h(px(52.0))
-                .items_center()
-                .justify_center()
-                .border(px(tokens::ACCENT_BAR))
-                .border_color(move || t.subtle().opacity(0.45))
-                .cursor(Cursor::Pointer)
-                .on_press(on_prev)
-                .child(
-                    text(prev_label)
-                        .tabular_nums()
-                        .font_family(tokens::font_display())
-                        .font_weight(FontWeight::LIGHT)
-                        .text_size(px(tokens::TYPE_SUBTITLE))
-                        .text_color(move || t.dim()),
-                ),
-        )
-        .child(
-            view()
-                .h(px(84.0))
-                .px(px(tokens::SPACE_2))
-                .flex_col()
-                .items_start()
-                .justify_end()
-                .pb(px(tokens::SPACE_2))
-                .border(px(tokens::ACCENT_BAR))
-                .border_color(move || t.accent())
-                .bg(move || t.accent())
-                .child(
-                    text(curr_label)
-                        .tabular_nums()
+    let step_prev = move || {
+        trigger_haptic(WpHaptic::Selection);
+        on_prev();
+    };
+    let step_next = move || {
+        trigger_haptic(WpHaptic::Selection);
+        on_next();
+    };
+    attach_drum_gestures(
+        view()
+            .flex_1()
+            .min_w(px(84.0))
+            .focusable(true)
+            .label(column_name)
+            .flex_col()
+            .items_stretch()
+            .gap(px(tokens::SPACE_1)),
+        44.0,
+        move |delta| {
+            let steps = delta.unsigned_abs().min(10);
+            for _ in 0..steps {
+                if delta > 0 {
+                    on_next();
+                } else {
+                    on_prev();
+                }
+            }
+        },
+    )
+    .child(
+        view()
+            .role(AccessibilityRole::Button)
+            .label(format!("Previous {column_name}"))
+            .h(px(36.0))
+            .hit_slop(touch_hit_slop(44.0, 36.0))
+            .items_center()
+            .justify_center()
+            .cursor(Cursor::Pointer)
+            .hover(move |s| s.bg(move || t.surface()))
+            .on_press(step_prev)
+            .child(
+                icon(IconName::ChevronUp)
+                    .size(px(16.0))
+                    .text_color(move || t.subtle()),
+            ),
+    )
+    .child(
+        view()
+            .role(AccessibilityRole::Button)
+            .focusable(false)
+            .h(px(52.0))
+            .items_center()
+            .justify_center()
+            .border(px(tokens::ACCENT_BAR))
+            .border_color(move || t.subtle().opacity(0.45))
+            .cursor(Cursor::Pointer)
+            .on_press(step_prev)
+            .child(
+                text(prev_label)
+                    .tabular_nums()
+                    .font_family(tokens::font_display())
+                    .font_weight(FontWeight::LIGHT)
+                    .text_size(px(tokens::TYPE_SUBTITLE))
+                    .text_color(move || t.dim()),
+            ),
+    )
+    .child(
+        view()
+            .h(px(84.0))
+            .px(px(tokens::SPACE_2))
+            .flex_col()
+            .items_start()
+            .justify_end()
+            .pb(px(tokens::SPACE_2))
+            .border(px(tokens::ACCENT_BAR))
+            .border_color(move || t.accent())
+            .bg(move || t.accent())
+            .child(
+                text(curr_label)
+                    .tabular_nums()
+                    .font_family(tokens::font_body())
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_size(px(32.0))
+                    .line_height(px(36.0))
+                    .text_color(move || t.on_accent()),
+            )
+            .child(dynamic(move || {
+                let sub = curr_sub();
+                (!sub.is_empty()).then(|| {
+                    text(sub)
                         .font_family(tokens::font_body())
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_size(px(32.0))
-                        .line_height(px(36.0))
-                        .text_color(move || t.on_accent()),
-                )
-                .child(dynamic(move || {
-                    let sub = curr_sub();
-                    (!sub.is_empty()).then(|| {
-                        text(sub)
-                            .font_family(tokens::font_body())
-                            .text_size(px(tokens::TYPE_CAPTION))
-                            .line_height(px(16.0))
-                            .text_color(move || t.on_accent().opacity(0.85))
-                            .into_element()
-                    })
-                })),
-        )
-        .child(
-            view()
-                .role(AccessibilityRole::Button)
-                .focusable(false)
-                .h(px(52.0))
-                .items_center()
-                .justify_center()
-                .border(px(tokens::ACCENT_BAR))
-                .border_color(move || t.subtle().opacity(0.45))
-                .cursor(Cursor::Pointer)
-                .on_press(on_next)
-                .child(
-                    text(next_label)
-                        .tabular_nums()
-                        .font_family(tokens::font_display())
-                        .font_weight(FontWeight::LIGHT)
-                        .text_size(px(tokens::TYPE_SUBTITLE))
-                        .text_color(move || t.dim()),
-                ),
-        )
-        .child(
-            view()
-                .role(AccessibilityRole::Button)
-                .label(format!("Next {column_name}"))
-                .h(px(36.0))
-                .items_center()
-                .justify_center()
-                .cursor(Cursor::Pointer)
-                .hover(move |s| s.bg(move || t.surface()))
-                .on_press(on_next)
-                .child(
-                    icon(IconName::ChevronDown)
-                        .size(px(16.0))
-                        .text_color(move || t.subtle()),
-                ),
-        )
+                        .text_size(px(tokens::TYPE_CAPTION))
+                        .line_height(px(16.0))
+                        .text_color(move || t.on_accent().opacity(0.85))
+                        .into_element()
+                })
+            })),
+    )
+    .child(
+        view()
+            .role(AccessibilityRole::Button)
+            .focusable(false)
+            .h(px(52.0))
+            .items_center()
+            .justify_center()
+            .border(px(tokens::ACCENT_BAR))
+            .border_color(move || t.subtle().opacity(0.45))
+            .cursor(Cursor::Pointer)
+            .on_press(step_next)
+            .child(
+                text(next_label)
+                    .tabular_nums()
+                    .font_family(tokens::font_display())
+                    .font_weight(FontWeight::LIGHT)
+                    .text_size(px(tokens::TYPE_SUBTITLE))
+                    .text_color(move || t.dim()),
+            ),
+    )
+    .child(
+        view()
+            .role(AccessibilityRole::Button)
+            .label(format!("Next {column_name}"))
+            .h(px(36.0))
+            .hit_slop(touch_hit_slop(44.0, 36.0))
+            .items_center()
+            .justify_center()
+            .cursor(Cursor::Pointer)
+            .hover(move |s| s.bg(move || t.surface()))
+            .on_press(step_next)
+            .child(
+                icon(IconName::ChevronDown)
+                    .size(px(16.0))
+                    .text_color(move || t.subtle()),
+            ),
+    )
 }
 
 /// Windows Phone `DatePicker`: trigger showing the formatted date and opening a
@@ -1564,6 +1672,8 @@ pub fn DatePicker(props: DatePickerProps, cx: Scope<DatePickerEvent>) -> impl In
                         .h_full()
                         .pt(move || px(safe_area().top.0))
                         .pb(move || px(safe_area().bottom.0))
+                        .pl(move || safe_left(0.0))
+                        .pr(move || safe_right(0.0))
                         .flex_col()
                         .bg(move || t.chrome())
                         .child(
@@ -1988,6 +2098,8 @@ pub fn TimePicker(props: TimePickerProps, cx: Scope<TimePickerEvent>) -> impl In
                         .h_full()
                         .pt(move || px(safe_area().top.0))
                         .pb(move || px(safe_area().bottom.0))
+                        .pl(move || safe_left(0.0))
+                        .pr(move || safe_right(0.0))
                         .flex_col()
                         .bg(move || t.chrome())
                         .child(

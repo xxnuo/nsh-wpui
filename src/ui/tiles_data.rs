@@ -37,7 +37,9 @@ use nsh_core::{
 use crate::{
     foundation::{
         drag_scroll::{claim_pointer, release_pointer, wp_scroll, wp_scroll_x},
+        feedback::{WpHaptic, trigger_haptic},
         icons::{IconName, icon},
+        interaction::{safe_bottom, safe_left, safe_right, safe_top, touch_hit_slop},
         motion::{
             SlideDirection, WpPresence, control_tilt, loops_paused, norm_from_point, play_motion,
             press_tilt, slide_in, slide_out, tile_tilt, timing_fast, transition_colors,
@@ -906,6 +908,12 @@ pub fn JumpList(props: JumpListProps, cx: Scope<JumpListEvent>) -> impl IntoElem
                 }
                 v
             });
+            let letters_key = letters.clone();
+            let available_key = available.clone();
+            let focus_idx = signal(None::<usize>);
+            let tile_refs: Rc<Vec<ElementRef>> =
+                Rc::new((0..letters.len()).map(|_| element_ref()).collect());
+            let refs_key = tile_refs.clone();
             overlay()
                 .absolute()
                 .inset_0()
@@ -919,12 +927,58 @@ pub fn JumpList(props: JumpListProps, cx: Scope<JumpListEvent>) -> impl IntoElem
                     view()
                         .size_full()
                         .bg(move || t.scrim())
-                        .p(px(tokens::SPACE_4))
-                        .pt(move || px(tokens::SPACE_4 + safe_area().top.0))
-                        .pb(move || px(tokens::SPACE_4 + safe_area().bottom.0))
+                        .pt(move || safe_top(tokens::SPACE_4))
+                        .pb(move || safe_bottom(tokens::SPACE_4))
+                        .pl(move || safe_left(tokens::SPACE_4))
+                        .pr(move || safe_right(tokens::SPACE_4))
                         .flex_col()
                         .justify_center()
                         .bind_opacity(&overlay_presence.progress)
+                        .on_key_down(move |e: &KeyEvent| {
+                            let total = letters_key.len();
+                            if total == 0 {
+                                return;
+                            }
+                            match e.key.as_str() {
+                                "Escape" => {
+                                    set_open(false);
+                                }
+                                "ArrowRight" | "ArrowLeft" | "ArrowDown" | "ArrowUp" => {
+                                    let step: isize = match e.key.as_str() {
+                                        "ArrowRight" => 1,
+                                        "ArrowLeft" => -1,
+                                        "ArrowDown" => 4,
+                                        "ArrowUp" => -4,
+                                        _ => 0,
+                                    };
+                                    let cur = focus_idx.get_untracked().unwrap_or(0) as isize;
+                                    let next = (cur + step).clamp(0, (total - 1) as isize) as usize;
+                                    focus_idx.set(Some(next));
+                                    if let Some(r) = refs_key.get(next) {
+                                        r.focus();
+                                    }
+                                    trigger_haptic(WpHaptic::Selection);
+                                }
+                                ch if ch.len() == 1
+                                    && !e.modifiers.ctrl
+                                    && !e.modifiers.cmd
+                                    && !e.modifiers.alt =>
+                                {
+                                    if let Some(matched) = available_key
+                                        .iter()
+                                        .find(|k| k.eq_ignore_ascii_case(ch))
+                                    {
+                                        trigger_haptic(WpHaptic::Selection);
+                                        if props.active_key.get_untracked().is_none() {
+                                            own_active.set(Some(matched.clone()));
+                                        }
+                                        set_open(false);
+                                        cx.emit(JumpListEvent::Jump(matched.clone()));
+                                    }
+                                }
+                                _ => {}
+                            }
+                        })
                         .child(
                             view()
                                 .w_full()
@@ -954,6 +1008,11 @@ pub fn JumpList(props: JumpListProps, cx: Scope<JumpListEvent>) -> impl IntoElem
                                         .label("Close JumpList")
                                         .focusable(true)
                                         .cursor_pointer()
+                                        .hit_slop(touch_hit_slop(32.0, 32.0))
+                                        .focus_visible(move |s| {
+                                            s.outline(px(tokens::BORDER))
+                                                .outline_color(move || t.accent())
+                                        })
                                         .size(px(32.0))
                                         .flex_row()
                                         .items_center()
@@ -975,13 +1034,16 @@ pub fn JumpList(props: JumpListProps, cx: Scope<JumpListEvent>) -> impl IntoElem
                                 .children(
                                     letters
                                         .into_iter()
-                                        .map(move |letter| {
+                                        .enumerate()
+                                        .map(move |(idx, letter)| {
                                             let enabled = available
                                                 .iter()
                                                 .any(|k| k.eq_ignore_ascii_case(&letter));
                                             let k_sel = letter.clone();
                                             let k_lbl = letter.clone();
+                                            let tile_ref = tile_refs[idx].clone();
                                             view()
+                                                .element_ref(&tile_ref)
                                                 .role(AccessibilityRole::Button)
                                                 .focusable(enabled)
                                                 .disabled(!enabled)
@@ -1002,11 +1064,17 @@ pub fn JumpList(props: JumpListProps, cx: Scope<JumpListEvent>) -> impl IntoElem
                                                         t.surface()
                                                     }
                                                 })
+                                                .focus_visible(move |s| {
+                                                    s.outline(px(tokens::BORDER))
+                                                        .outline_color(move || t.foreground())
+                                                })
                                                 .flex_row()
                                                 .items_center()
                                                 .justify_center()
+                                                .on_focus(move || focus_idx.set(Some(idx)))
                                                 .on_press(move || {
                                                     if enabled {
+                                                        trigger_haptic(WpHaptic::Selection);
                                                         if props.active_key.get_untracked().is_none()
                                                         {
                                                             own_active.set(Some(k_sel.clone()));
@@ -2654,6 +2722,29 @@ pub fn Tree(props: TreeProps, cx: Scope<TreeEvent>) -> impl IntoElement {
 struct AccordionContext {
     open_values: Memo<Vec<SharedString>>,
     disabled: Prop<bool>,
+    triggers: Signal<Vec<ElementRef>>,
+}
+
+impl AccordionContext {
+    fn move_focus(self, current: &ElementRef, delta: isize) {
+        let list = self.triggers.get_untracked();
+        if list.len() < 2 {
+            return;
+        }
+        let idx = list.iter().position(|r| r == current).unwrap_or(0);
+        let next = (idx as isize + delta).rem_euclid(list.len() as isize) as usize;
+        if let Some(target) = list.get(next) {
+            target.focus();
+        }
+    }
+
+    fn focus_edge(self, first: bool) {
+        let list = self.triggers.get_untracked();
+        let target = if first { list.first() } else { list.last() };
+        if let Some(t) = target {
+            t.focus();
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -2695,10 +2786,12 @@ pub fn Accordion(props: AccordionProps, cx: Scope<AccordionEvent>) -> impl IntoE
     let t = scoped_theme();
     let own = signal(props.default_value.get_untracked());
     let open_values = computed(move || props.value.get().unwrap_or_else(|| own.get()));
+    let triggers = signal(Vec::<ElementRef>::new());
 
     provide_context(AccordionContext {
         open_values,
         disabled: props.disabled,
+        triggers,
     });
 
     base_accordion()
@@ -2706,6 +2799,7 @@ pub fn Accordion(props: AccordionProps, cx: Scope<AccordionEvent>) -> impl IntoE
         .multiple(props.multiple)
         .disabled(props.disabled)
         .on_change(move |next: &Vec<SharedString>| {
+            trigger_haptic(WpHaptic::Selection);
             trigger_wp_layout_spring();
             if props.value.get_untracked().is_none() {
                 own.set(next.clone());
@@ -2783,7 +2877,25 @@ pub fn AccordionTrigger(
     _cx: Scope<NoEvent>,
 ) -> impl IntoElement {
     let t = scoped_theme();
+    let acc = use_context::<AccordionContext>();
     let item = use_context::<AccordionItemContext>();
+    let trigger_ref = element_ref();
+    if let Some(a) = acc {
+        let reg = trigger_ref.clone();
+        a.triggers.update(|list| {
+            if !list.contains(&reg) {
+                list.push(reg);
+            }
+        });
+        let rm = trigger_ref.clone();
+        let rm_sig = a.triggers;
+        cleanup(move || {
+            if let Some(mut list) = untracked(|| rm_sig.try_get()) {
+                list.retain(|r| r != &rm);
+                rm_sig.try_set(list);
+            }
+        });
+    }
     let open = move || item.is_some_and(|i| i.open.get());
     let disabled = move || item.is_some_and(|i| i.disabled.get());
     let chevron_deg = animated_value(if open() { 180.0 } else { 0.0 });
@@ -2795,41 +2907,61 @@ pub fn AccordionTrigger(
             chevron_deg.spring(target, wp_spring_snappy());
         }
     });
+    let key_ref = trigger_ref.clone();
 
-    base_acc_header().w_full().flex_row().child(
-        base_acc_trigger()
-            .accessibility_label(props.accessibility_label)
-            .flex_1()
-            .min_h(px(tokens::TOUCH_TARGET))
-            .py(px(tokens::SPACE_2))
-            .flex_row()
-            .items_center()
-            .justify_between()
-            .gap(px(tokens::SPACE_3))
-            .cursor_pointer()
-            .hover(|s| s.bg(move || t.foreground().opacity(0.08)))
-            .active(move |s| press_tilt(s, disabled))
-            .disabled_style(|s| s.opacity(0.4))
-            .child(
-                view()
+    view()
+        .w_full()
+        .on_key_down(move |e: &KeyEvent| {
+            let Some(a) = acc else { return };
+            match e.key.as_str() {
+                "ArrowDown" => a.move_focus(&key_ref, 1),
+                "ArrowUp" => a.move_focus(&key_ref, -1),
+                "Home" => a.focus_edge(true),
+                "End" => a.focus_edge(false),
+                _ => {}
+            }
+        })
+        .child(
+            base_acc_header().w_full().flex_row().child(
+                base_acc_trigger()
+                    .element_ref(&trigger_ref)
+                    .accessibility_label(props.accessibility_label)
                     .flex_1()
+                    .min_h(px(tokens::TOUCH_TARGET))
+                    .py(px(tokens::SPACE_2))
                     .flex_row()
                     .items_center()
-                    .gap(px(tokens::SPACE_2))
-                    .children_each(props.children, move |child, _| {
-                        typography::label_or_as_is(child, || {
-                            typography::subtitle(text(""))
-                                .text_color(move || t.foreground())
-                        })
-                    }),
-            )
-            .child(
-                icon(IconName::ChevronDown)
-                    .size(px(16.0))
-                    .text_color(move || if open() { t.accent() } else { t.subtle() })
-                    .bind_rotate(&chevron_deg),
+                    .justify_between()
+                    .gap(px(tokens::SPACE_3))
+                    .cursor_pointer()
+                    .hover(|s| s.bg(move || t.foreground().opacity(0.08)))
+                    .focus_visible(move |s| {
+                        s.outline(px(tokens::BORDER))
+                            .outline_color(move || t.accent())
+                    })
+                    .active(move |s| press_tilt(s, disabled))
+                    .disabled_style(|s| s.opacity(0.4))
+                    .child(
+                        view()
+                            .flex_1()
+                            .flex_row()
+                            .items_center()
+                            .gap(px(tokens::SPACE_2))
+                            .children_each(props.children, move |child, _| {
+                                typography::label_or_as_is(child, || {
+                                    typography::subtitle(text(""))
+                                        .text_color(move || t.foreground())
+                                })
+                            }),
+                    )
+                    .child(
+                        icon(IconName::ChevronDown)
+                            .size(px(16.0))
+                            .text_color(move || if open() { t.accent() } else { t.subtle() })
+                            .bind_rotate(&chevron_deg),
+                    ),
             ),
-    )
+        )
 }
 
 /// Props of [`AccordionPanel`].
@@ -3097,7 +3229,10 @@ pub fn Carousel(props: CarouselProps, cx: Scope<CarouselEvent>) -> impl IntoElem
         })
         .looping(props.looping)
         .accessibility_label(props.accessibility_label)
-        .on_change(move |index: &u32| cx.emit(CarouselEvent::Select(*index)))
+        .on_change(move |index: &u32| {
+            trigger_haptic(WpHaptic::Selection);
+            cx.emit(CarouselEvent::Select(*index));
+        })
         .relative()
         .w_full()
         .child(props.children)
@@ -3180,7 +3315,7 @@ pub fn CarouselPrevious(
                 .or_else(|| Some("Previous slide".into()))
         })
         .cursor_pointer()
-        .size(px(36.0))
+        .size(px(tokens::TOUCH_TARGET))
         .bg(move || t.chrome())
         .border_2()
         .border_color(move || t.control_border())
@@ -3188,6 +3323,10 @@ pub fn CarouselPrevious(
         .items_center()
         .justify_center()
         .hover(|s| s.bg(move || t.accent()))
+        .focus_visible(move |s| {
+            s.outline(px(tokens::BORDER))
+                .outline_color(move || t.accent())
+        })
         .child(
             icon(IconName::ChevronLeft)
                 .size(px(16.0))
@@ -3207,7 +3346,7 @@ pub fn CarouselNext(props: CarouselControlProps, _cx: Scope<NoEvent>) -> impl In
                 .or_else(|| Some("Next slide".into()))
         })
         .cursor_pointer()
-        .size(px(36.0))
+        .size(px(tokens::TOUCH_TARGET))
         .bg(move || t.chrome())
         .border_2()
         .border_color(move || t.control_border())
@@ -3215,6 +3354,10 @@ pub fn CarouselNext(props: CarouselControlProps, _cx: Scope<NoEvent>) -> impl In
         .items_center()
         .justify_center()
         .hover(|s| s.bg(move || t.accent()))
+        .focus_visible(move |s| {
+            s.outline(px(tokens::BORDER))
+                .outline_color(move || t.accent())
+        })
         .child(
             icon(IconName::ChevronRight)
                 .size(px(16.0))
@@ -4857,9 +5000,11 @@ pub fn ListView(props: ListViewProps, cx: Scope<ListViewEvent>) -> impl IntoElem
 
     // Active drag state: (from_index, start_page_y, current_dy, target_to_index)
     let drag_state = signal(None::<(usize, f32, f32, usize)>);
+    let focused_idx = signal(None::<usize>);
     let row_height = signal(58.0_f32);
 
     let set_reorder_mode = move |next: bool| {
+        trigger_haptic(WpHaptic::Selection);
         trigger_wp_layout_spring();
         if props.reorder_mode.get_untracked().is_none() {
             own_reorder.set(next);
@@ -4872,6 +5017,7 @@ pub fn ListView(props: ListViewProps, cx: Scope<ListViewEvent>) -> impl IntoElem
         if from >= list.len() || to >= list.len() || from == to {
             return;
         }
+        trigger_haptic(WpHaptic::Selection);
         trigger_wp_layout_spring();
         let item = list.remove(from);
         list.insert(to, item);
@@ -4888,6 +5034,7 @@ pub fn ListView(props: ListViewProps, cx: Scope<ListViewEvent>) -> impl IntoElem
         match mode {
             ListViewSelectionMode::None => {}
             ListViewSelectionMode::Single => {
+                trigger_haptic(WpHaptic::Selection);
                 let next = vec![id];
                 if props.selected_ids.get_untracked().is_none() {
                     own_selected.set(next.clone());
@@ -4895,6 +5042,7 @@ pub fn ListView(props: ListViewProps, cx: Scope<ListViewEvent>) -> impl IntoElem
                 cx.emit(ListViewEvent::SelectionChange(next));
             }
             ListViewSelectionMode::Multiple => {
+                trigger_haptic(WpHaptic::Selection);
                 let mut next = current_selected.get_untracked();
                 if let Some(pos) = next.iter().position(|x| x == &id) {
                     next.remove(pos);
@@ -4956,6 +5104,11 @@ pub fn ListView(props: ListViewProps, cx: Scope<ListViewEvent>) -> impl IntoElem
                             })
                             .focusable(true)
                             .cursor_pointer()
+                            .hit_slop(touch_hit_slop(44.0, 34.0))
+                            .focus_visible(move |s| {
+                                s.outline(px(tokens::BORDER))
+                                    .outline_color(move || t.accent())
+                            })
                             .h(px(34.0))
                             .px(px(tokens::SPACE_3))
                             .border(px(tokens::BORDER))
@@ -5018,6 +5171,80 @@ pub fn ListView(props: ListViewProps, cx: Scope<ListViewEvent>) -> impl IntoElem
     view()
         .w_full()
         .flex_col()
+        .on_key_down(move |e: &KeyEvent| {
+            let list = own_items.get_untracked();
+            if list.is_empty() {
+                return;
+            }
+            match e.key.as_str() {
+                "Escape" => {
+                    if is_reorder.get_untracked() {
+                        set_reorder_mode(false);
+                    }
+                }
+                "ArrowUp" => {
+                    let cur = focused_idx.get_untracked().unwrap_or(0);
+                    if e.modifiers.alt && is_reorder.get_untracked() && cur > 0 {
+                        move_item(cur, cur - 1);
+                        focused_idx.set(Some(cur - 1));
+                    } else if cur > 0 {
+                        let next = cur - 1;
+                        focused_idx.set(Some(next));
+                        if matches!(
+                            props.selection_mode.get_untracked(),
+                            ListViewSelectionMode::Single
+                        ) && let Some(item) = list.get(next)
+                            && !item.disabled
+                        {
+                            toggle_select(item.id.clone());
+                        }
+                    }
+                }
+                "ArrowDown" => {
+                    let cur = focused_idx.get_untracked().unwrap_or(0);
+                    let last = list.len().saturating_sub(1);
+                    if e.modifiers.alt && is_reorder.get_untracked() && cur < last {
+                        move_item(cur, cur + 1);
+                        focused_idx.set(Some(cur + 1));
+                    } else if cur < last {
+                        let next = cur + 1;
+                        focused_idx.set(Some(next));
+                        if matches!(
+                            props.selection_mode.get_untracked(),
+                            ListViewSelectionMode::Single
+                        ) && let Some(item) = list.get(next)
+                            && !item.disabled
+                        {
+                            toggle_select(item.id.clone());
+                        }
+                    }
+                }
+                ch if (e.modifiers.ctrl || e.modifiers.cmd)
+                    && ch.eq_ignore_ascii_case("a")
+                    && matches!(
+                        props.selection_mode.get_untracked(),
+                        ListViewSelectionMode::Multiple
+                    ) =>
+                {
+                    let all_ids: Vec<SharedString> = list
+                        .iter()
+                        .filter(|i| !i.disabled)
+                        .map(|i| i.id.clone())
+                        .collect();
+                    let next = if current_selected.get_untracked().len() == all_ids.len() {
+                        Vec::new()
+                    } else {
+                        all_ids
+                    };
+                    trigger_haptic(WpHaptic::Selection);
+                    if props.selected_ids.get_untracked().is_none() {
+                        own_selected.set(next.clone());
+                    }
+                    cx.emit(ListViewEvent::SelectionChange(next));
+                }
+                _ => {}
+            }
+        })
         .on_touch(move |ev: &TouchEvent| {
             if let Some(pt) = ev.points.first() {
                 match ev.phase {
@@ -5134,10 +5361,16 @@ pub fn ListView(props: ListViewProps, cx: Scope<ListViewEvent>) -> impl IntoElem
                                     .flex_row()
                                     .items_center()
                                     .gap(px(tokens::SPACE_3))
+                                    .focus_visible(move |s| {
+                                        s.outline(px(tokens::BORDER))
+                                            .outline_color(move || t.accent())
+                                    })
+                                    .on_focus(move || focused_idx.set(Some(idx)))
                                     .on_press(move || {
                                         if disabled || reordering {
                                             return;
                                         }
+                                        focused_idx.set(Some(idx));
                                         toggle_select(id_press.clone());
                                         cx.emit(ListViewEvent::Press(id_press.clone()));
                                     }),
@@ -5148,6 +5381,7 @@ pub fn ListView(props: ListViewProps, cx: Scope<ListViewEvent>) -> impl IntoElem
                                         .role(AccessibilityRole::Button)
                                         .label(format!("Drag {}", item_title))
                                         .cursor(Cursor::Grab)
+                                        .hit_slop(touch_hit_slop(32.0, 32.0))
                                         .size(px(32.0))
                                         .flex_row()
                                         .items_center()
@@ -5158,6 +5392,8 @@ pub fn ListView(props: ListViewProps, cx: Scope<ListViewEvent>) -> impl IntoElem
                                                 && let Some(pt) = ev.points.first()
                                             {
                                                 claim_pointer(pt.id);
+                                                trigger_haptic(WpHaptic::Light);
+                                                focused_idx.set(Some(idx));
                                                 drag_state.set(Some((
                                                     idx,
                                                     pt.page.y.0,
@@ -5241,6 +5477,11 @@ pub fn ListView(props: ListViewProps, cx: Scope<ListViewEvent>) -> impl IntoElem
                                                 .focusable(can_up)
                                                 .disabled(!can_up)
                                                 .cursor_pointer()
+                                                .hit_slop(touch_hit_slop(32.0, 32.0))
+                                                .focus_visible(move |s| {
+                                                    s.outline(px(tokens::BORDER))
+                                                        .outline_color(move || t.accent())
+                                                })
                                                 .size(px(32.0))
                                                 .border_1()
                                                 .border_color(move || t.border())
@@ -5271,6 +5512,11 @@ pub fn ListView(props: ListViewProps, cx: Scope<ListViewEvent>) -> impl IntoElem
                                                 .focusable(can_down)
                                                 .disabled(!can_down)
                                                 .cursor_pointer()
+                                                .hit_slop(touch_hit_slop(32.0, 32.0))
+                                                .focus_visible(move |s| {
+                                                    s.outline(px(tokens::BORDER))
+                                                        .outline_color(move || t.accent())
+                                                })
                                                 .size(px(32.0))
                                                 .border_1()
                                                 .border_color(move || t.border())
@@ -5318,6 +5564,618 @@ pub fn ListView(props: ListViewProps, cx: Scope<ListViewEvent>) -> impl IntoElem
         }))
 }
 
+// ============================================================================
+// PullToRefresh
+// ============================================================================
+
+/// Props of [`PullToRefresh`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct PullToRefreshProps {
+    /// Controlled refreshing state; shows the Metro accent progress strip while `true`.
+    #[prop(default)]
+    pub refreshing: Prop<bool>,
+    /// Downward pull distance in points required to arm a refresh (default `64pt`).
+    #[prop(default = 64.0)]
+    pub threshold: Prop<f32>,
+    /// Label shown while pulling before reaching `threshold`.
+    pub pull_label: Prop<Option<SharedString>>,
+    /// Label shown once the pull exceeds `threshold`.
+    pub release_label: Prop<Option<SharedString>>,
+    /// Label shown while `refreshing` is `true`.
+    pub refreshing_label: Prop<Option<SharedString>>,
+    /// Disables pull-to-refresh and keyboard refresh shortcuts when `true`.
+    #[prop(default)]
+    pub disabled: Prop<bool>,
+    /// Scrollable content hosted inside the pull-to-refresh container.
+    pub children: Prop<Children>,
+}
+
+/// Events emitted by [`PullToRefresh`].
+#[derive(Debug, Clone, PartialEq, Event)]
+pub enum PullToRefreshEvent {
+    /// User pulled past `threshold` and released, or pressed `F5` / `Ctrl+R` / `Cmd+R`.
+    Refresh,
+}
+
+/// Cross-platform Metro pull-to-refresh container combining touch pull-down at the
+/// top of a vertical scroll view with haptic threshold detent and desktop `F5` /
+/// `Ctrl+R` / `Cmd+R` refresh parity.
+#[component]
+pub fn PullToRefresh(
+    props: PullToRefreshProps,
+    cx: Scope<PullToRefreshEvent>,
+) -> impl IntoElement {
+    let t = scoped_theme();
+    let scroll_y = signal(0.0_f32);
+    let drag_start = signal(None::<(f32, f32)>);
+    let pull_px = signal(0.0_f32);
+    let armed_haptic = signal(false);
+
+    let trigger_refresh = move || {
+        if props.disabled.get_untracked() || props.refreshing.get_untracked() {
+            return;
+        }
+        trigger_haptic(WpHaptic::Medium);
+        cx.emit(PullToRefreshEvent::Refresh);
+    };
+
+    on_key("f5", move |_| trigger_refresh());
+    on_key("mod+r", move |_| trigger_refresh());
+
+    let progress = computed(move || {
+        let thr = props.threshold.get().max(16.0);
+        (pull_px.get() / thr).clamp(0.0, 1.0)
+    });
+    let show_header = computed(move || props.refreshing.get() || pull_px.get() > 2.0);
+    let header_h = computed(move || {
+        if props.refreshing.get() {
+            36.0
+        } else {
+            pull_px.get().clamp(0.0, 52.0)
+        }
+    });
+
+    let status_text = move || -> SharedString {
+        if props.refreshing.get() {
+            props
+                .refreshing_label
+                .get()
+                .unwrap_or_else(|| SharedString::from("refreshing..."))
+        } else if progress.get() >= 1.0 {
+            props
+                .release_label
+                .get()
+                .unwrap_or_else(|| SharedString::from("release to refresh"))
+        } else {
+            props
+                .pull_label
+                .get()
+                .unwrap_or_else(|| SharedString::from("pull to refresh"))
+        }
+    };
+
+    let on_start = move |x: f32, y: f32| {
+        if props.disabled.get_untracked()
+            || props.refreshing.get_untracked()
+            || scroll_y.get_untracked() > 1.0
+        {
+            drag_start.set(None);
+            return;
+        }
+        drag_start.set(Some((x, y)));
+        armed_haptic.set(false);
+    };
+
+    let on_move = move |x: f32, y: f32| {
+        let Some((sx, sy)) = drag_start.get_untracked() else {
+            return;
+        };
+        if scroll_y.get_untracked() > 1.0 {
+            drag_start.set(None);
+            pull_px.set(0.0);
+            return;
+        }
+        let dy = y - sy;
+        let dx = x - sx;
+        if dy > 4.0 && dy > dx.abs() * 1.1 {
+            let thr = props.threshold.get_untracked().max(16.0);
+            let damped = (dy * 0.5).clamp(0.0, thr * 1.6);
+            pull_px.set(damped);
+            if damped >= thr && !armed_haptic.get_untracked() {
+                armed_haptic.set(true);
+                trigger_haptic(WpHaptic::Medium);
+            } else if damped < thr {
+                armed_haptic.set(false);
+            }
+        } else if dy <= 0.0 {
+            pull_px.set(0.0);
+        }
+    };
+
+    let on_end = move |cancelled: bool| {
+        if drag_start.get_untracked().is_none() {
+            return;
+        }
+        let pulled = pull_px.get_untracked();
+        let thr = props.threshold.get_untracked().max(16.0);
+        drag_start.set(None);
+        pull_px.set(0.0);
+        armed_haptic.set(false);
+        if !cancelled && pulled >= thr {
+            trigger_refresh();
+        }
+    };
+
+    view()
+        .w_full()
+        .flex_1()
+        .min_h(px(0.0))
+        .flex_col()
+        .overflow_hidden()
+        .on_key_down(move |e: &KeyEvent| {
+            let is_f5 = e.key.as_str() == "F5";
+            let is_mod_r = (e.modifiers.ctrl || e.modifiers.cmd) && e.key.eq_ignore_ascii_case("r");
+            if is_f5 || is_mod_r {
+                trigger_refresh();
+            }
+        })
+        .on_touch(move |e: &TouchEvent| match e.phase {
+            TouchPhase::Start => {
+                if let Some(pt) = e.points.first() {
+                    on_start(pt.location.x.0, pt.location.y.0);
+                }
+            }
+            TouchPhase::Move => {
+                if let Some(pt) = e.points.first() {
+                    on_move(pt.location.x.0, pt.location.y.0);
+                }
+            }
+            TouchPhase::End => on_end(false),
+            TouchPhase::Cancel => on_end(true),
+        })
+        .on_press_down(move |e: &PressEvent| on_start(e.position.x.0, e.position.y.0))
+        .on_mouse_move(move |e: &MouseEvent| {
+            if drag_start.get_untracked().is_some() {
+                on_move(e.position.x.0, e.position.y.0);
+            }
+        })
+        .on_press_up(move |_e: &PressEvent| on_end(false))
+        .child(when(
+            move || show_header.get(),
+            move || {
+                view()
+                    .w_full()
+                    .h(move || px(header_h.get()))
+                    .overflow_hidden()
+                    .bg(move || t.chrome())
+                    .flex_col()
+                    .justify_between()
+                    .child(
+                        view()
+                            .w_full()
+                            .h(px(tokens::ACCENT_BAR))
+                            .bg(move || t.border())
+                            .child(
+                                view()
+                                    .h_full()
+                                    .w(move || {
+                                        if props.refreshing.get() {
+                                            relative(1.0)
+                                        } else {
+                                            relative(progress.get())
+                                        }
+                                    })
+                                    .bg(move || t.accent()),
+                            ),
+                    )
+                    .child(
+                        view()
+                            .flex_1()
+                            .w_full()
+                            .px(px(tokens::SPACE_3))
+                            .flex_row()
+                            .items_center()
+                            .justify_center()
+                            .gap(px(tokens::SPACE_2))
+                            .child(
+                                icon(IconName::Refresh)
+                                    .size(px(14.0))
+                                    .text_color(move || {
+                                        if props.refreshing.get() || progress.get() >= 1.0 {
+                                            t.accent()
+                                        } else {
+                                            t.subtle()
+                                        }
+                                    }),
+                            )
+                            .child(
+                                typography::caption(text(status_text))
+                                    .text_color(move || {
+                                        if props.refreshing.get() || progress.get() >= 1.0 {
+                                            t.accent()
+                                        } else {
+                                            t.subtle()
+                                        }
+                                    }),
+                            ),
+                    )
+            },
+        ))
+        .child(
+            wp_scroll()
+                .flex_1()
+                .min_h(px(0.0))
+                .w_full()
+                .on_scroll(move |e: &ScrollEvent| scroll_y.set(e.offset.y.0))
+                .child(props.children),
+        )
+}
+
+// ============================================================================
+// SwipeItem / SwipeActions
+// ============================================================================
+
+/// Action button descriptor revealed on the leading or trailing side of a [`SwipeItem`].
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct SwipeActionItem {
+    /// Action identifier emitted with [`SwipeItemEvent::Action`].
+    pub id: SharedString,
+    /// Short visible label rendered inside the sharp Metro action strip.
+    pub label: SharedString,
+    /// Optional Windows Phone icon shown above the label.
+    pub icon: Option<IconName>,
+    /// Renders the action in destructive `danger` red when `true`.
+    pub destructive: bool,
+    /// Renders the action in active `accent` fill when `true`.
+    pub accent: bool,
+}
+
+impl SwipeActionItem {
+    /// Creates a standard Metro [`SwipeActionItem`].
+    pub fn new(id: impl Into<SharedString>, label: impl Into<SharedString>) -> Self {
+        Self {
+            id: id.into(),
+            label: label.into(),
+            icon: None,
+            destructive: false,
+            accent: false,
+        }
+    }
+
+    /// Attaches a Windows Phone icon to the swipe action button.
+    pub fn with_icon(mut self, ic: IconName) -> Self {
+        self.icon = Some(ic);
+        self
+    }
+
+    /// Styles the action as a destructive (`danger`) action.
+    pub fn destructive(mut self) -> Self {
+        self.destructive = true;
+        self
+    }
+
+    /// Styles the action with the active Windows Phone accent color.
+    pub fn accent(mut self) -> Self {
+        self.accent = true;
+        self
+    }
+}
+
+/// Props of [`SwipeItem`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct SwipeItemProps {
+    /// Actions revealed by swiping right (leading edge).
+    #[prop(default)]
+    pub leading_actions: Prop<Vec<SwipeActionItem>>,
+    /// Actions revealed by swiping left (trailing edge).
+    #[prop(default)]
+    pub trailing_actions: Prop<Vec<SwipeActionItem>>,
+    /// Width in points of each sharp Metro action button (default `76pt`).
+    #[prop(default = 76.0)]
+    pub action_width: Prop<f32>,
+    /// Disables horizontal swipe gestures and keyboard shortcuts when `true`.
+    #[prop(default)]
+    pub disabled: Prop<bool>,
+    /// Foreground row content that slides to reveal actions.
+    pub children: Prop<Children>,
+}
+
+/// Events emitted by [`SwipeItem`].
+#[derive(Debug, Clone, PartialEq, Event)]
+pub enum SwipeItemEvent {
+    /// User pressed or triggered one of the swipe actions.
+    #[args(id)]
+    Action(SharedString),
+    /// Revealed action tray opened (`true`) or closed (`false`).
+    #[args(open)]
+    OpenChange(bool),
+}
+
+/// Cross-platform Metro swipeable list row (`SwipeItem` / `SwipeActions`) supporting
+/// touch and mouse horizontal drag-to-reveal, haptic detent, desktop right-click
+/// toggle, and keyboard (`ArrowLeft` / `ArrowRight` / `Delete` / `Escape`) fallback.
+#[component]
+pub fn SwipeItem(props: SwipeItemProps, cx: Scope<SwipeItemEvent>) -> impl IntoElement {
+    let t = scoped_theme();
+    // Positive offset = leading revealed (swiped right); negative = trailing revealed (swiped left).
+    let offset_x = signal(0.0_f32);
+    let drag_start = signal(None::<(f32, f32, f32)>);
+    let was_open = signal(false);
+
+    let leading_extent = move || {
+        props.leading_actions.with_untracked(Vec::len) as f32
+            * props.action_width.get_untracked().max(48.0)
+    };
+    let trailing_extent = move || {
+        props.trailing_actions.with_untracked(Vec::len) as f32
+            * props.action_width.get_untracked().max(48.0)
+    };
+
+    let set_offset = move |next: f32| {
+        offset_x.set(next);
+        let now_open = next.abs() > 1.0;
+        if was_open.get_untracked() != now_open {
+            was_open.set(now_open);
+            cx.emit(SwipeItemEvent::OpenChange(now_open));
+        }
+    };
+
+    let invoke_action = move |id: SharedString| {
+        trigger_haptic(WpHaptic::Light);
+        set_offset(0.0);
+        cx.emit(SwipeItemEvent::Action(id));
+    };
+
+    let begin_drag = move |x: f32, y: f32| {
+        if props.disabled.get_untracked() {
+            return;
+        }
+        drag_start.set(Some((x, y, offset_x.get_untracked())));
+    };
+
+    let update_drag = move |x: f32, y: f32| {
+        let Some((sx, sy, base)) = drag_start.get_untracked() else {
+            return;
+        };
+        let dx = x - sx;
+        let dy = y - sy;
+        if base.abs() < 1.0 && dy.abs() > dx.abs() * 1.25 && dx.abs() < 14.0 {
+            return;
+        }
+        let max_pos = leading_extent();
+        let max_neg = -trailing_extent();
+        offset_x.set((base + dx).clamp(max_neg, max_pos));
+    };
+
+    let finish_drag = move |cancelled: bool| {
+        if drag_start.get_untracked().is_none() {
+            return;
+        }
+        drag_start.set(None);
+        if cancelled {
+            set_offset(0.0);
+            return;
+        }
+        let cur = offset_x.get_untracked();
+        let lead = leading_extent();
+        let trail = trailing_extent();
+        if cur > 0.0 && lead > 0.0 && cur >= lead * 0.4 {
+            trigger_haptic(WpHaptic::Light);
+            set_offset(lead);
+        } else if cur < 0.0 && trail > 0.0 && cur.abs() >= trail * 0.4 {
+            trigger_haptic(WpHaptic::Light);
+            set_offset(-trail);
+        } else {
+            set_offset(0.0);
+        }
+    };
+
+    let render_strip = move |actions: Vec<SwipeActionItem>| {
+        let w = props.action_width.get().max(48.0);
+        view()
+            .h_full()
+            .flex_row()
+            .items_stretch()
+            .children(actions.into_iter().map(move |act| {
+                let id_press = act.id.clone();
+                let destructive = act.destructive;
+                let accent = act.accent;
+                let ic = act.icon;
+                let lbl = act.label.clone();
+                view()
+                    .role(AccessibilityRole::Button)
+                    .label(act.label)
+                    .focusable(true)
+                    .cursor_pointer()
+                    .w(px(w))
+                    .min_h(px(tokens::TOUCH_TARGET))
+                    .px(px(tokens::SPACE_2))
+                    .bg(move || {
+                        if destructive {
+                            t.danger()
+                        } else if accent {
+                            t.accent()
+                        } else {
+                            t.chrome()
+                        }
+                    })
+                    .flex_col()
+                    .items_center()
+                    .justify_center()
+                    .gap(px(4.0))
+                    .focus_visible(move |s| {
+                        s.outline(px(tokens::BORDER))
+                            .outline_color(move || t.foreground())
+                    })
+                    .on_press(move || invoke_action(id_press.clone()))
+                    .child(ic.map(|name| {
+                        icon(name)
+                            .size(px(16.0))
+                            .text_color(move || {
+                                if destructive || accent {
+                                    t.on_accent()
+                                } else {
+                                    t.foreground()
+                                }
+                            })
+                            .into_element()
+                    }))
+                    .child(
+                        typography::caption(text(lbl))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(move || {
+                                if destructive || accent {
+                                    t.on_accent()
+                                } else {
+                                    t.foreground()
+                                }
+                            }),
+                    )
+                    .into_element()
+            }))
+    };
+
+    view()
+        .relative()
+        .w_full()
+        .overflow_hidden()
+        .focusable(move || !props.disabled.get())
+        .focus_visible(move |s| {
+            s.outline(px(tokens::BORDER))
+                .outline_color(move || t.accent())
+        })
+        .on_context_menu(move |_e: &ContextMenuEvent| {
+            if props.disabled.get_untracked() {
+                return;
+            }
+            let trail = trailing_extent();
+            let lead = leading_extent();
+            if offset_x.get_untracked().abs() > 1.0 {
+                set_offset(0.0);
+            } else if trail > 0.0 {
+                trigger_haptic(WpHaptic::Light);
+                set_offset(-trail);
+            } else if lead > 0.0 {
+                trigger_haptic(WpHaptic::Light);
+                set_offset(lead);
+            }
+        })
+        .on_key_down(move |e: &KeyEvent| {
+            if props.disabled.get_untracked() {
+                return;
+            }
+            match e.key.as_str() {
+                "ArrowLeft" => {
+                    let cur = offset_x.get_untracked();
+                    let trail = trailing_extent();
+                    if cur > 1.0 {
+                        set_offset(0.0);
+                    } else if trail > 0.0 {
+                        trigger_haptic(WpHaptic::Light);
+                        set_offset(-trail);
+                    }
+                }
+                "ArrowRight" => {
+                    let cur = offset_x.get_untracked();
+                    let lead = leading_extent();
+                    if cur < -1.0 {
+                        set_offset(0.0);
+                    } else if lead > 0.0 {
+                        trigger_haptic(WpHaptic::Light);
+                        set_offset(lead);
+                    }
+                }
+                "Escape" => {
+                    if offset_x.get_untracked().abs() > 1.0 {
+                        set_offset(0.0);
+                    }
+                }
+                "Delete" | "Backspace" => {
+                    let found = props
+                        .trailing_actions
+                        .with_untracked(|v| v.iter().find(|a| a.destructive).map(|a| a.id.clone()))
+                        .or_else(|| {
+                            props.leading_actions.with_untracked(|v| {
+                                v.iter().find(|a| a.destructive).map(|a| a.id.clone())
+                            })
+                        });
+                    if let Some(id) = found {
+                        invoke_action(id);
+                    }
+                }
+                _ => {}
+            }
+        })
+        // Underlying leading & trailing Metro action strips
+        .child(
+            view()
+                .absolute()
+                .inset_0()
+                .flex_row()
+                .items_stretch()
+                .justify_between()
+                .child(dynamic(move || {
+                    let actions = props.leading_actions.get();
+                    if actions.is_empty() {
+                        view().into_element()
+                    } else {
+                        render_strip(actions).into_element()
+                    }
+                }))
+                .child(dynamic(move || {
+                    let actions = props.trailing_actions.get();
+                    if actions.is_empty() {
+                        view().into_element()
+                    } else {
+                        render_strip(actions).into_element()
+                    }
+                })),
+        )
+        // Sliding foreground content
+        .child(
+            view()
+                .w_full()
+                .bg(move || t.background())
+                .translate_x(move || px(offset_x.get()))
+                .on_touch(move |e: &TouchEvent| match e.phase {
+                    TouchPhase::Start => {
+                        if let Some(pt) = e.points.first() {
+                            begin_drag(pt.location.x.0, pt.location.y.0);
+                        }
+                    }
+                    TouchPhase::Move => {
+                        if let Some(pt) = e.points.first() {
+                            update_drag(pt.location.x.0, pt.location.y.0);
+                        }
+                    }
+                    TouchPhase::End => finish_drag(false),
+                    TouchPhase::Cancel => finish_drag(true),
+                })
+                .on_press_down(move |e: &PressEvent| begin_drag(e.position.x.0, e.position.y.0))
+                .on_mouse_move(move |e: &MouseEvent| {
+                    if drag_start.get_untracked().is_some() {
+                        update_drag(e.position.x.0, e.position.y.0);
+                    }
+                })
+                .on_press_up(move |_e: &PressEvent| finish_drag(false))
+                .child(props.children),
+        )
+}
+
+/// Rust alias for [`SwipeItem`].
+pub type SwipeActions = SwipeItem;
+/// Rust alias for [`SwipeItemProps`].
+pub type SwipeActionsProps = SwipeItemProps;
+/// Rust alias for [`SwipeItemEvent`].
+pub type SwipeActionsEvent = SwipeItemEvent;
+/// Rust alias for [`SwipeItemElement`].
+pub type SwipeActionsElement = SwipeItemElement;
+
+/// Creates a [`SwipeActions`] element (alias for [`swipe_item`]).
+pub fn swipe_actions() -> SwipeActionsElement {
+    swipe_item()
+}
+
 pub(crate) fn register(registry: &mut Registry) {
     registry
         .register::<Tile>()
@@ -5327,6 +6185,8 @@ pub(crate) fn register(registry: &mut Registry) {
         .register::<JumpListGroup>()
         .register::<ListItem>()
         .register::<ListView>()
+        .register::<PullToRefresh>()
+        .register::<SwipeItem>()
         .register::<Item>()
         .register::<ItemGroup>()
         .register::<ItemSeparator>()

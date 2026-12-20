@@ -15,7 +15,7 @@
 
 use chrono::{DateTime, Datelike, Timelike, Utc};
 use nsh_core::{
-    PointerEvents, TouchEvent, TouchPhase, TransformKind,
+    KeyEvent, PointerEvents, TouchEvent, TouchPhase, TransformKind,
     canvas::CanvasGradient as Gradient,
     element::{ImageSrc, Painter, canvas, overlay},
     geometry::{Axis, Bounds, Percentage, point},
@@ -25,8 +25,12 @@ use nsh_core::{
 use crate::{
     foundation::{
         drag_scroll::{claim_pointer, release_pointer, wp_scroll},
-        feedback::{WpSound, play_sound},
+        feedback::{WpHaptic, WpSound, play_sound, trigger_haptic},
         icons::{IconName, icon},
+        interaction::{
+            attach_drum_gestures, attach_wheel_step, ime_bottom_inset, safe_left, safe_right,
+            touch_hit_slop,
+        },
         motion::{
             WpPresence, press_tilt, transition_colors, trigger_wp_layout_spring,
             wp_perspective_stage,
@@ -39,7 +43,7 @@ use crate::{
     tokens,
     ui::{
         feedback::performance_progress_bar,
-        fields::{SelectItem, field, input, password_box},
+        fields::{AutoComplete, SelectItem, field, input, password_box},
         shells::{app_bar_button, application_bar},
         toolkit::round_button,
     },
@@ -125,7 +129,6 @@ pub fn LoopingSelector(
     let t = scoped_theme();
     let own_val = signal(props.default_value.get_untracked());
     let own_expanded = signal(props.default_expanded.get_untracked());
-    let drag_state = signal(None::<(u32, f32)>);
 
     let is_expanded = computed(move || {
         props
@@ -166,54 +169,35 @@ pub fn LoopingSelector(
             own_val.set(Some(next_val.clone()));
         }
         play_sound(WpSound::Tap);
+        trigger_haptic(WpHaptic::Selection);
         cx.emit(LoopingSelectorEvent::Change(next_val));
     };
 
-    view()
-        .flex_col()
-        .items_center()
-        .gap(move || px(props.item_margin.get().max(2.0)))
-        .on_touch(move |ev: &TouchEvent| {
+    attach_drum_gestures(
+        view()
+            .focusable(true)
+            .flex_col()
+            .items_center()
+            .gap(move || px(props.item_margin.get().max(2.0)))
+            .on_key_down(move |ev: &KeyEvent| match ev.key.as_str() {
+                "Enter" | " " => set_expanded(!is_expanded.get_untracked()),
+                "Escape" => set_expanded(false),
+                _ => {}
+            }),
+        36.0,
+        move |delta| {
+            let items_len = props.items.with_untracked(Vec::len);
+            if items_len <= 1 {
+                return;
+            }
             if !is_expanded.get_untracked() {
-                return;
+                set_expanded(true);
             }
-            let Some(pt) = ev.points.first() else {
-                return;
-            };
-            let y = f32::from(pt.page.y);
-            let step_px = (props.item_size.get_untracked().max(56.0) * 0.55).max(32.0);
-            match ev.phase {
-                TouchPhase::Start => {
-                    claim_pointer(pt.id);
-                    drag_state.set(Some((pt.id, y)));
-                }
-                TouchPhase::Move => {
-                    if let Some((pid, last_y)) = drag_state.get_untracked()
-                        && pid == pt.id
-                    {
-                        let dy = y - last_y;
-                        if dy.abs() >= step_px {
-                            let items_len = props.items.with_untracked(Vec::len);
-                            if items_len > 1 {
-                                let cur = active_index.get_untracked() as isize;
-                                let delta = if dy < 0.0 { 1 } else { -1 };
-                                let next = (cur + delta).rem_euclid(items_len as isize) as usize;
-                                select_index(next);
-                                drag_state.set(Some((pid, y)));
-                            }
-                        }
-                    }
-                }
-                TouchPhase::End | TouchPhase::Cancel => {
-                    if let Some((pid, _)) = drag_state.get_untracked()
-                        && pid == pt.id
-                    {
-                        release_pointer(pid);
-                        drag_state.set(None);
-                    }
-                }
-            }
-        })
+            let cur = active_index.get_untracked() as isize;
+            let next = (cur + delta as isize).rem_euclid(items_len as isize) as usize;
+            select_index(next);
+        },
+    )
         .child(dynamic(move || {
             let items = props.items.get();
             let side = props.item_size.get().max(56.0);
@@ -506,6 +490,8 @@ pub fn RecurringDaysPicker(
                                 .bg(move || t.background())
                                 .pt(move || px(safe_area().top.0))
                                 .pb(move || px(safe_area().bottom.0))
+                                .pl(move || safe_left(0.0))
+                                .pr(move || safe_right(0.0))
                                 .flex_col()
                                 .bind_opacity(&presence.progress)
                                 .bind_transform(TransformKind::RotateY, &rotate_y)
@@ -666,6 +652,30 @@ pub struct SpeechTextBoxProps {
     /// Candidate phrases recognized when tapping the microphone in offline/simulated mode.
     #[prop(default)]
     pub sample_phrases: Prop<Vec<SharedString>>,
+    /// Software keyboard layout hint.
+    #[prop(default)]
+    pub keyboard_type: Prop<KeyboardType>,
+    /// Return key label hint.
+    #[prop(default)]
+    pub return_key_type: Prop<ReturnKeyType>,
+    /// Behavior when Return is pressed.
+    #[prop(default = SubmitBehavior::BlurAndSubmit)]
+    pub submit_behavior: Prop<SubmitBehavior>,
+    /// Platform autofill hint (`autoComplete`).
+    #[prop(default)]
+    pub auto_fill: Prop<AutoComplete>,
+    /// Automatic capitalization mode for mobile keyboards.
+    #[prop(default)]
+    pub auto_capitalize: Prop<AutoCapitalize>,
+    /// Enables or disables mobile keyboard autocorrection (default `true`).
+    #[prop(default = true)]
+    pub auto_correct: Prop<bool>,
+    /// Software keyboard visual appearance.
+    #[prop(default)]
+    pub keyboard_appearance: Prop<KeyboardAppearance>,
+    /// Focuses the field when mounted.
+    #[prop(default)]
+    pub auto_focus: Prop<bool>,
     /// Disables editing and speech input when `true`.
     #[prop(default)]
     pub disabled: Prop<bool>,
@@ -677,6 +687,9 @@ pub enum SpeechTextBoxEvent {
     /// Text value changed.
     #[args(value)]
     Change(SharedString),
+    /// Return key submitted the text value.
+    #[args(value)]
+    Submit(SharedString),
     /// Speech phrase was recognized and committed into the text box.
     #[args(phrase)]
     SpeechRecognized(SharedString),
@@ -737,12 +750,23 @@ pub fn SpeechTextBox(
                             .or_else(|| Some(SharedString::from("tap mic to dictate")))
                     })
                     .value(move || Some(cur_val.get()))
+                    .keyboard_type(props.keyboard_type)
+                    .return_key_type(props.return_key_type)
+                    .submit_behavior(props.submit_behavior)
+                    .auto_fill(props.auto_fill)
+                    .auto_capitalize(props.auto_capitalize)
+                    .auto_correct(props.auto_correct)
+                    .keyboard_appearance(props.keyboard_appearance)
+                    .auto_focus(props.auto_focus)
                     .disabled(is_disabled)
                     .on_change(move |v: &SharedString| {
                         if props.value.get_untracked().is_none() {
                             own_val.set(v.clone());
                         }
                         cx.emit(SpeechTextBoxEvent::Change(v.clone()));
+                    })
+                    .on_submit(move |v: &SharedString| {
+                        cx.emit(SpeechTextBoxEvent::Submit(v.clone()));
                     }),
             ),
         )
@@ -1117,6 +1141,27 @@ pub struct ChatBubbleTextBoxProps {
     /// Corner placement of the speech-bubble triangle tail.
     #[prop(default)]
     pub bubble_direction: Prop<ChatBubbleDirection>,
+    /// Software keyboard layout hint.
+    #[prop(default)]
+    pub keyboard_type: Prop<KeyboardType>,
+    /// Return key label hint (defaults to `send`).
+    #[prop(default = ReturnKeyType::Send)]
+    pub return_key_type: Prop<ReturnKeyType>,
+    /// Behavior when Return is pressed.
+    #[prop(default = SubmitBehavior::BlurAndSubmit)]
+    pub submit_behavior: Prop<SubmitBehavior>,
+    /// Automatic capitalization mode for mobile keyboards.
+    #[prop(default)]
+    pub auto_capitalize: Prop<AutoCapitalize>,
+    /// Enables or disables mobile keyboard autocorrection (default `true`).
+    #[prop(default = true)]
+    pub auto_correct: Prop<bool>,
+    /// Software keyboard visual appearance.
+    #[prop(default)]
+    pub keyboard_appearance: Prop<KeyboardAppearance>,
+    /// Focuses the field when mounted.
+    #[prop(default)]
+    pub auto_focus: Prop<bool>,
     /// Disables editing when `true`.
     #[prop(default)]
     pub disabled: Prop<bool>,
@@ -1128,6 +1173,9 @@ pub enum ChatBubbleTextBoxEvent {
     /// Text value changed.
     #[args(value)]
     Change(SharedString),
+    /// Return/Send key submitted the message.
+    #[args(value)]
+    Submit(SharedString),
 }
 
 fn render_chat_bubble_tail(
@@ -1228,12 +1276,22 @@ pub fn ChatBubbleTextBox(
             input()
                 .placeholder(move || props.hint.get())
                 .value(move || Some(cur_val.get()))
+                .keyboard_type(props.keyboard_type)
+                .return_key_type(props.return_key_type)
+                .submit_behavior(props.submit_behavior)
+                .auto_capitalize(props.auto_capitalize)
+                .auto_correct(props.auto_correct)
+                .keyboard_appearance(props.keyboard_appearance)
+                .auto_focus(props.auto_focus)
                 .disabled(is_disabled)
                 .on_change(move |v: &SharedString| {
                     if props.value.get_untracked().is_none() {
                         own_val.set(v.clone());
                     }
                     cx.emit(ChatBubbleTextBoxEvent::Change(v.clone()));
+                })
+                .on_submit(move |v: &SharedString| {
+                    cx.emit(ChatBubbleTextBoxEvent::Submit(v.clone()));
                 }),
         )
         .child(when(
@@ -1458,6 +1516,8 @@ pub fn AppBarPrompt(props: AppBarPromptProps, cx: Scope<AppBarPromptEvent>) -> i
                                 .border_color(move || t.border())
                                 .pt(px(tokens::SPACE_2))
                                 .pb(move || px(tokens::SPACE_2 + safe_area().bottom.0))
+                                .pl(move || safe_left(0.0))
+                                .pr(move || safe_right(0.0))
                                 .flex_col()
                                 .bind_translate_y(&slide_y)
                                 .child(dynamic(move || {
@@ -1651,12 +1711,90 @@ pub fn MetroFlow(props: MetroFlowProps, cx: Scope<MetroFlowEvent>) -> impl IntoE
             .unwrap_or_else(|| own_idx.get())
     });
 
-    view()
-        .w_full()
-        .h(move || px(props.height.get().max(80.0)))
-        .flex_row()
-        .items_stretch()
-        .gap(px(6.0))
+    let select_idx = move |idx: usize| {
+        let len = props.items.with_untracked(Vec::len);
+        if len == 0 {
+            return;
+        }
+        let clamped = idx.min(len - 1);
+        if active_idx.get_untracked() as usize != clamped {
+            trigger_wp_layout_spring();
+            play_sound(WpSound::Tap);
+            trigger_haptic(WpHaptic::Selection);
+            if props.selected_index.get_untracked().is_none() {
+                own_idx.set(clamped as u32);
+            }
+            cx.emit(MetroFlowEvent::SelectionChange(clamped as u32));
+        }
+    };
+    let swipe_start = stored(None::<(f32, f32)>);
+
+    attach_wheel_step(
+        view()
+            .w_full()
+            .h(move || px(props.height.get().max(80.0)))
+            .focusable(true)
+            .flex_row()
+            .items_stretch()
+            .gap(px(6.0))
+            .on_key_down(move |ev: &KeyEvent| {
+                let len = props.items.with_untracked(Vec::len);
+                if len == 0 {
+                    return;
+                }
+                let cur = (active_idx.get_untracked() as usize).min(len - 1);
+                match ev.key.as_str() {
+                    "ArrowRight" => select_idx((cur + 1).min(len - 1)),
+                    "ArrowLeft" => select_idx(cur.saturating_sub(1)),
+                    "Home" => select_idx(0),
+                    "End" => select_idx(len - 1),
+                    _ => {}
+                }
+            })
+            .on_touch(move |ev: &TouchEvent| {
+                let Some(pt) = ev.points.first() else {
+                    return;
+                };
+                let (x, y) = (f32::from(pt.page.x), f32::from(pt.page.y));
+                match ev.phase {
+                    TouchPhase::Start => {
+                        swipe_start.replace(Some((x, y)));
+                    }
+                    TouchPhase::End => {
+                        if let Some((sx, sy)) = swipe_start.replace(None) {
+                            let dx = x - sx;
+                            let dy = y - sy;
+                            let len = props.items.with_untracked(Vec::len);
+                            if len > 1 && dx.abs() > 36.0 && dx.abs() > dy.abs() * 1.2 {
+                                let cur = (active_idx.get_untracked() as usize).min(len - 1);
+                                if dx < 0.0 {
+                                    select_idx((cur + 1).min(len - 1));
+                                } else {
+                                    select_idx(cur.saturating_sub(1));
+                                }
+                            }
+                        }
+                    }
+                    TouchPhase::Cancel => {
+                        swipe_start.replace(None);
+                    }
+                    TouchPhase::Move => {}
+                }
+            }),
+        true,
+        move |dir| {
+            let len = props.items.with_untracked(Vec::len);
+            if len <= 1 {
+                return;
+            }
+            let cur = (active_idx.get_untracked() as usize).min(len - 1);
+            if dir > 0 {
+                select_idx((cur + 1).min(len - 1));
+            } else {
+                select_idx(cur.saturating_sub(1));
+            }
+        },
+    )
         .child(dynamic(move || {
             let items = props.items.get();
             let cur = active_idx.get() as usize;
@@ -2101,7 +2239,32 @@ pub fn SuperSlider(props: SuperSliderProps, cx: Scope<SuperSliderEvent>) -> impl
                     },
                 ))
         }))
-        .child(
+        .child({
+            let step_by = move |delta_steps: f32| {
+            if is_disabled() {
+                return;
+            }
+            let lo = props.min.get_untracked();
+            let hi = props.max.get_untracked();
+            let raw_step = props.step_frequency.get_untracked();
+            let step = if raw_step > 0.0 {
+                raw_step
+            } else {
+                ((hi - lo) / 20.0).max(0.01)
+            };
+            let next = snap_super_slider_value(
+                own_val.get_untracked() + delta_steps * step,
+                lo,
+                hi,
+                raw_step,
+            );
+            if (own_val.get_untracked() - next).abs() > 1e-5 {
+                trigger_haptic(WpHaptic::Selection);
+                own_val.set(next);
+                cx.emit(SuperSliderEvent::Changed(next));
+            }
+        };
+        attach_wheel_step(
             view()
                 .role(AccessibilityRole::Adjustable)
                 .label(move || {
@@ -2116,6 +2279,28 @@ pub fn SuperSlider(props: SuperSliderProps, cx: Scope<SuperSliderEvent>) -> impl
                 .w_full()
                 .min_h(px(tokens::TOUCH_TARGET))
                 .justify_center()
+                .on_key_down(move |ev: &KeyEvent| {
+                    if is_disabled() {
+                        return;
+                    }
+                    match ev.key.as_str() {
+                        "ArrowLeft" | "ArrowDown" => step_by(-1.0),
+                        "ArrowRight" | "ArrowUp" => step_by(1.0),
+                        "PageDown" => step_by(-10.0),
+                        "PageUp" => step_by(10.0),
+                        "Home" => {
+                            let lo = props.min.get_untracked();
+                            own_val.set(lo);
+                            cx.emit(SuperSliderEvent::Changed(lo));
+                        }
+                        "End" => {
+                            let hi = props.max.get_untracked();
+                            own_val.set(hi);
+                            cx.emit(SuperSliderEvent::Changed(hi));
+                        }
+                        _ => {}
+                    }
+                })
                 .on_layout(move |b: &Bounds<Points>| {
                     bar_width.set(b.size.width.0.max(1.0));
                 })
@@ -2155,8 +2340,11 @@ pub fn SuperSlider(props: SuperSliderProps, cx: Scope<SuperSliderEvent>) -> impl
                             dragging.set(false);
                         }
                     }
-                })
-                .child(
+                }),
+            false,
+            move |dir| step_by(if dir < 0 { 1.0 } else { -1.0 }),
+        )
+        .child(
                     view()
                         .relative()
                         .w_full()
@@ -2175,8 +2363,8 @@ pub fn SuperSlider(props: SuperSliderProps, cx: Scope<SuperSliderEvent>) -> impl
                                     }
                                 }),
                         ),
-                ),
-        )
+                )
+        })
 }
 
 // ============================================================================
@@ -2256,63 +2444,97 @@ pub fn ColorSlider(props: ColorSliderProps, cx: Scope<ColorSliderEvent>) -> impl
 
     let thick = move || props.thickness.get().clamp(16.0, 48.0);
 
-    let spectrum_track = view()
-        .role(AccessibilityRole::Adjustable)
-        .label("Hue spectrum")
-        .focusable(move || !is_disabled())
-        .disabled(is_disabled)
-        .cursor_pointer()
-        .relative()
-        .overflow_hidden()
-        .style_when(
-            move || !is_vert(),
-            move |s| s.flex_1().min_w(px(80.0)).h(px(thick())),
-        )
-        .style_when(
-            is_vert,
-            move |s| s.w(px(thick())).flex_1().min_h(px(120.0)),
-        )
-        .on_layout(move |b: &Bounds<Points>| {
-            bar_size.set((b.size.width.0.max(1.0), b.size.height.0.max(1.0)));
-        })
-        .on_press_down(move |ev: &PressEvent| {
-            if !is_disabled() {
-                dragging.set(true);
-                scrub_pos(ev.position.x.0, ev.position.y.0);
-            }
-        })
-        .on_mouse_move(move |ev: &MouseEvent| {
-            if dragging.get_untracked() {
-                scrub_pos(ev.position.x.0, ev.position.y.0);
-            }
-        })
-        .on_press_up(move |_: &PressEvent| dragging.set(false))
-        .on_mouse_leave(move |_: &MouseEvent| dragging.set(false))
-        .on_touch(move |ev: &TouchEvent| {
-            if is_disabled() {
-                return;
-            }
-            let Some(pt) = ev.points.first() else {
-                return;
-            };
-            match ev.phase {
-                TouchPhase::Start => {
-                    claim_pointer(pt.id);
-                    dragging.set(true);
-                    scrub_pos(pt.location.x.0, pt.location.y.0);
+    let step_hue = move |delta: f32| {
+        if is_disabled() {
+            return;
+        }
+        let next_hue = (own_hue.get_untracked() + delta).clamp(0.0, 359.5);
+        if (own_hue.get_untracked() - next_hue).abs() > 0.05 {
+            trigger_haptic(WpHaptic::Selection);
+            own_hue.set(next_hue);
+            let (_, hex) = swatch_from_hsv(next_hue, 1.0, 1.0);
+            cx.emit(ColorSliderEvent::HueChanged(next_hue));
+            cx.emit(ColorSliderEvent::Changed(hex));
+        }
+    };
+
+    let spectrum_track = attach_wheel_step(
+        view()
+            .role(AccessibilityRole::Adjustable)
+            .label("Hue spectrum")
+            .focusable(move || !is_disabled())
+            .disabled(is_disabled)
+            .cursor_pointer()
+            .hit_slop(move || {
+                if is_vert() {
+                    touch_hit_slop(thick(), 120.0)
+                } else {
+                    touch_hit_slop(80.0, thick())
                 }
-                TouchPhase::Move => {
-                    if dragging.get_untracked() {
+            })
+            .relative()
+            .overflow_hidden()
+            .style_when(
+                move || !is_vert(),
+                move |s| s.flex_1().min_w(px(80.0)).h(px(thick())),
+            )
+            .style_when(
+                is_vert,
+                move |s| s.w(px(thick())).flex_1().min_h(px(120.0)),
+            )
+            .on_key_down(move |ev: &KeyEvent| match ev.key.as_str() {
+                "ArrowLeft" | "ArrowUp" => step_hue(-6.0),
+                "ArrowRight" | "ArrowDown" => step_hue(6.0),
+                "PageUp" => step_hue(-30.0),
+                "PageDown" => step_hue(30.0),
+                "Home" => step_hue(-360.0),
+                "End" => step_hue(360.0),
+                _ => {}
+            })
+            .on_layout(move |b: &Bounds<Points>| {
+                bar_size.set((b.size.width.0.max(1.0), b.size.height.0.max(1.0)));
+            })
+            .on_press_down(move |ev: &PressEvent| {
+                if !is_disabled() {
+                    dragging.set(true);
+                    scrub_pos(ev.position.x.0, ev.position.y.0);
+                }
+            })
+            .on_mouse_move(move |ev: &MouseEvent| {
+                if dragging.get_untracked() {
+                    scrub_pos(ev.position.x.0, ev.position.y.0);
+                }
+            })
+            .on_press_up(move |_: &PressEvent| dragging.set(false))
+            .on_mouse_leave(move |_: &MouseEvent| dragging.set(false))
+            .on_touch(move |ev: &TouchEvent| {
+                if is_disabled() {
+                    return;
+                }
+                let Some(pt) = ev.points.first() else {
+                    return;
+                };
+                match ev.phase {
+                    TouchPhase::Start => {
+                        claim_pointer(pt.id);
+                        dragging.set(true);
                         scrub_pos(pt.location.x.0, pt.location.y.0);
                     }
+                    TouchPhase::Move => {
+                        if dragging.get_untracked() {
+                            scrub_pos(pt.location.x.0, pt.location.y.0);
+                        }
+                    }
+                    TouchPhase::End | TouchPhase::Cancel => {
+                        release_pointer(pt.id);
+                        dragging.set(false);
+                    }
                 }
-                TouchPhase::End | TouchPhase::Cancel => {
-                    release_pointer(pt.id);
-                    dragging.set(false);
-                }
-            }
-        })
-        .child(
+            }),
+        false,
+        move |dir| step_hue(if dir > 0 { 6.0 } else { -6.0 }),
+    )
+    .child(
             canvas(move || {
                 let (w, h) = bar_size.get();
                 let vert = is_vert();
@@ -2581,6 +2803,23 @@ pub fn ColorSpectrumPicker(
                         .label("Color saturation and brightness")
                         .focusable(move || !is_disabled())
                         .disabled(is_disabled)
+                        .on_key_down(move |ev: &KeyEvent| {
+                            if is_disabled() {
+                                return;
+                            }
+                            let mut s = own_s.get_untracked();
+                            let mut v = own_v.get_untracked();
+                            match ev.key.as_str() {
+                                "ArrowLeft" => s = (s - 0.05).clamp(0.0, 1.0),
+                                "ArrowRight" => s = (s + 0.05).clamp(0.0, 1.0),
+                                "ArrowUp" => v = (v + 0.05).clamp(0.0, 1.0),
+                                "ArrowDown" => v = (v - 0.05).clamp(0.0, 1.0),
+                                _ => return,
+                            }
+                            own_s.set(s);
+                            own_v.set(v);
+                            emit_current();
+                        })
                         .cursor_pointer()
                         .relative()
                         .flex_1()
@@ -3266,7 +3505,8 @@ pub fn MessagePrompt(props: MessagePromptProps, cx: Scope<MessagePromptEvent>) -
                         .child(
                             view()
                                 .w_full()
-                                .px(px(10.0))
+                                .pl(move || safe_left(10.0))
+                                .pr(move || safe_right(10.0))
                                 .pt(move || px(10.0 + safe_area().top.0))
                                 .pb(px(10.0))
                                 .bind_translate_y(&slide_y)
@@ -3425,6 +3665,7 @@ pub fn PasswordInputPrompt(
                     view()
                         .size_full()
                         .bg(move || t.scrim())
+                        .pb(move || ime_bottom_inset(0.0))
                         .flex_col()
                         .justify_start()
                         .pointer_events(move || presence.pointer_events())
@@ -3432,7 +3673,8 @@ pub fn PasswordInputPrompt(
                         .child(
                             view()
                                 .w_full()
-                                .px(px(10.0))
+                                .pl(move || safe_left(10.0))
+                                .pr(move || safe_right(10.0))
                                 .pt(move || px(10.0 + safe_area().top.0))
                                 .pb(px(10.0))
                                 .bind_translate_y(&slide_y)
@@ -3458,6 +3700,8 @@ pub fn PasswordInputPrompt(
                                         }))
                                         .child(
                                             password_box()
+                                                .auto_focus(true)
+                                                .return_key_type(ReturnKeyType::Done)
                                                 .placeholder(move || {
                                                     props.placeholder.get().or_else(|| {
                                                         Some(SharedString::from("enter password"))
@@ -3577,6 +3821,8 @@ pub fn ToastPrompt(props: ToastPromptProps, cx: Scope<ToastPromptEvent>) -> impl
     when(
         move || presence.mounted.get(),
         move || {
+            let swipe_start = stored(None::<(f32, f32)>);
+            let swiped = stored(false);
             overlay()
                 .absolute()
                 .top_0()
@@ -3591,6 +3837,7 @@ pub fn ToastPrompt(props: ToastPromptProps, cx: Scope<ToastPromptEvent>) -> impl
                 .child(
                     view()
                         .role(AccessibilityRole::Alert)
+                        .focusable(true)
                         .label(move || {
                             props
                                 .title
@@ -3601,7 +3848,8 @@ pub fn ToastPrompt(props: ToastPromptProps, cx: Scope<ToastPromptEvent>) -> impl
                         .cursor_pointer()
                         .w_full()
                         .bg(move || t.accent())
-                        .px(px(tokens::SPACE_6))
+                        .pl(move || safe_left(tokens::SPACE_6))
+                        .pr(move || safe_right(tokens::SPACE_6))
                         .pt(move || px(tokens::SPACE_4 + safe_area().top.0))
                         .pb(px(tokens::SPACE_3))
                         .pointer_events(move || presence.pointer_events())
@@ -3611,7 +3859,43 @@ pub fn ToastPrompt(props: ToastPromptProps, cx: Scope<ToastPromptEvent>) -> impl
                         .items_center()
                         .justify_between()
                         .gap(px(tokens::SPACE_3))
+                        .on_key_down(move |ev: &KeyEvent| {
+                            if ev.key == "Escape" && !presence.closing.get_untracked() {
+                                dismiss(false);
+                            }
+                        })
+                        .on_touch(move |ev: &TouchEvent| {
+                            let Some(pt) = ev.points.first() else {
+                                return;
+                            };
+                            let (x, y) = (f32::from(pt.page.x), f32::from(pt.page.y));
+                            match ev.phase {
+                                TouchPhase::Start => {
+                                    swiped.replace(false);
+                                    swipe_start.replace(Some((x, y)));
+                                }
+                                TouchPhase::End => {
+                                    if let Some((sx, sy)) = swipe_start.replace(None) {
+                                        let dx = x - sx;
+                                        let dy = y - sy;
+                                        if (dy < -28.0 || dx > 64.0)
+                                            && !presence.closing.get_untracked()
+                                        {
+                                            swiped.replace(true);
+                                            dismiss(false);
+                                        }
+                                    }
+                                }
+                                TouchPhase::Cancel => {
+                                    swipe_start.replace(None);
+                                }
+                                TouchPhase::Move => {}
+                            }
+                        })
                         .on_press(move || {
+                            if swiped.replace(false) {
+                                return;
+                            }
                             play_sound(WpSound::Tap);
                             dismiss(true);
                         })
@@ -3667,6 +3951,7 @@ pub fn ToastPrompt(props: ToastPromptProps, cx: Scope<ToastPromptEvent>) -> impl
                                 .focusable(true)
                                 .cursor_pointer()
                                 .p(px(4.0))
+                                .hit_slop(touch_hit_slop(22.0, 22.0))
                                 .flex_shrink_0()
                                 .on_press(move || dismiss(false))
                                 .child(

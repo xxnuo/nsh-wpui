@@ -12,7 +12,7 @@
 use std::{rc::Rc, time::Duration};
 
 use nsh_core::{
-    AccessibilityState, Checked, PressEvent, TouchEvent, TouchPhase,
+    AccessibilityState, Checked, KeyEvent, TouchEvent, TouchPhase,
     element::{input, overlay},
     prelude::*,
 };
@@ -22,6 +22,10 @@ use crate::{
         drag_scroll::{claim_pointer, release_pointer, wp_scroll},
         feedback::{WpHaptic, WpSound, play_dtmf, play_sound, trigger_haptic},
         icons::{IconName, icon},
+        interaction::{
+            attach_wheel_step, bind_system_back, ime_bottom_inset, safe_left, safe_right,
+            touch_hit_slop,
+        },
         motion::{
             VelocityTracker, WpPresence, loops_paused, play_motion, press_tilt,
             transition_colors, turnstile_back_in, turnstile_forward_in, wp_ease_out,
@@ -183,6 +187,7 @@ pub fn VolumeOverlay(
         let clamped = next.min(30);
         bump();
         play_sound(WpSound::Tap);
+        trigger_haptic(WpHaptic::Selection);
         if props.ringer_volume.get_untracked().is_none() {
             own_ringer.set(clamped);
         }
@@ -193,6 +198,7 @@ pub fn VolumeOverlay(
         let clamped = next.min(30);
         bump();
         play_sound(WpSound::Tap);
+        trigger_haptic(WpHaptic::Selection);
         if props.media_volume.get_untracked().is_none() {
             own_media.set(clamped);
         }
@@ -225,7 +231,73 @@ pub fn VolumeOverlay(
                                  on_set: Rc<dyn Fn(u32)>| {
         let dec = on_set.clone();
         let inc = on_set.clone();
-        let bar_click = on_set;
+        let bar_touch = on_set.clone();
+        let bar_wheel = on_set.clone();
+        let bar_key = on_set;
+        let bar_bounds = signal((0.0_f32, 220.0_f32));
+        let bar_dragging = stored(false);
+        let slider_bar = attach_wheel_step(
+            view()
+                .flex_1()
+                .h(px(28.0))
+                .role(AccessibilityRole::Adjustable)
+                .label(label_str)
+                .focusable(true)
+                .justify_center()
+                .cursor_pointer()
+                .hit_slop(touch_hit_slop(44.0, 28.0))
+                .on_layout(move |b: &Bounds<Points>| {
+                    bar_bounds.set((b.origin.x.0, b.size.width.0.max(1.0)));
+                })
+                .on_touch(move |ev: &TouchEvent| {
+                    let Some(pt) = ev.points.first() else {
+                        return;
+                    };
+                    let (ox, w) = bar_bounds.get_untracked();
+                    let update = |page_x: f32| {
+                        let ratio = ((page_x - ox) / w.max(1.0)).clamp(0.0, 1.0);
+                        let target = (ratio * 30.0).round() as u32;
+                        if target != value_sig.get_untracked() {
+                            bar_touch(target);
+                        }
+                    };
+                    match ev.phase {
+                        TouchPhase::Start => {
+                            claim_pointer(pt.id);
+                            bar_dragging.replace(true);
+                            update(f32::from(pt.page.x));
+                        }
+                        TouchPhase::Move => {
+                            if bar_dragging.get() {
+                                update(f32::from(pt.page.x));
+                            }
+                        }
+                        TouchPhase::End | TouchPhase::Cancel => {
+                            release_pointer(pt.id);
+                            bar_dragging.replace(false);
+                        }
+                    }
+                })
+                .on_key_down(move |ev: &KeyEvent| {
+                    let cur = value_sig.get_untracked();
+                    match ev.key.as_str() {
+                        "ArrowLeft" | "ArrowDown" => bar_key(cur.saturating_sub(1)),
+                        "ArrowRight" | "ArrowUp" => bar_key((cur + 1).min(30)),
+                        "Home" => bar_key(0),
+                        "End" => bar_key(30),
+                        _ => {}
+                    }
+                }),
+            false,
+            move |dir| {
+                let cur = value_sig.get_untracked();
+                if dir < 0 {
+                    bar_wheel((cur + 1).min(30));
+                } else {
+                    bar_wheel(cur.saturating_sub(1));
+                }
+            },
+        );
         view()
             .w_full()
             .flex_col()
@@ -257,6 +329,7 @@ pub fn VolumeOverlay(
                             .focusable(true)
                             .cursor_pointer()
                             .size(px(32.0))
+                            .hit_slop(touch_hit_slop(32.0, 32.0))
                             .bg(move || t.inset())
                             .items_center()
                             .justify_center()
@@ -264,27 +337,18 @@ pub fn VolumeOverlay(
                             .child(icon(IconName::Minus).size(px(14.0))),
                     )
                     .child(
-                        view()
-                            .flex_1()
-                            .h(px(28.0))
-                            .justify_center()
-                            .cursor_pointer()
-                            .on_press_down(move |ev: &PressEvent| {
-                                let ratio = (ev.position.x.0 / 220.0).clamp(0.0, 1.0);
-                                bar_click((ratio * 30.0).round() as u32);
-                            })
-                            .child(
-                                view()
-                                    .w_full()
-                                    .h(px(4.0))
-                                    .bg(move || t.inset())
-                                    .child(
-                                        view()
-                                            .h_full()
-                                            .w(move || relative((value_sig.get() as f32) / 30.0))
-                                            .bg(move || t.accent()),
-                                    ),
-                            ),
+                        slider_bar.child(
+                            view()
+                                .w_full()
+                                .h(px(4.0))
+                                .bg(move || t.inset())
+                                .child(
+                                    view()
+                                        .h_full()
+                                        .w(move || relative((value_sig.get() as f32) / 30.0))
+                                        .bg(move || t.accent()),
+                                ),
+                        ),
                     )
                     .child(
                         view()
@@ -293,6 +357,7 @@ pub fn VolumeOverlay(
                             .focusable(true)
                             .cursor_pointer()
                             .size(px(32.0))
+                            .hit_slop(touch_hit_slop(32.0, 32.0))
                             .bg(move || t.inset())
                             .items_center()
                             .justify_center()
@@ -307,10 +372,12 @@ pub fn VolumeOverlay(
         move || {
             let close_btn = set_open.clone();
             let close_esc = set_open.clone();
+            let close_swipe = set_open.clone();
             let toggle_vib = toggle_vibrate.clone();
             let toggle_exp = toggle_expanded.clone();
             let r_row = render_channel("ringer + notifications", ringer_val, set_ringer.clone());
             let set_media_exp = set_media.clone();
+            let swipe_start_y = stored(None::<f32>);
 
             overlay()
                 .absolute()
@@ -331,9 +398,33 @@ pub fn VolumeOverlay(
                         .bind_translate_y(&slide_y)
                         .bg(move || t.chrome())
                         .text_color(move || t.foreground())
-                        .px(px(tokens::SPACE_6))
                         .py(px(tokens::SPACE_3))
                         .pt(move || px(tokens::SPACE_3 + safe_area().top.0))
+                        .pl(move || safe_left(tokens::SPACE_6))
+                        .pr(move || safe_right(tokens::SPACE_6))
+                        .on_touch(move |ev: &TouchEvent| {
+                            let Some(pt) = ev.points.first() else {
+                                return;
+                            };
+                            let y = f32::from(pt.page.y);
+                            match ev.phase {
+                                TouchPhase::Start => {
+                                    swipe_start_y.replace(Some(y));
+                                }
+                                TouchPhase::End => {
+                                    if let Some(sy) = swipe_start_y.replace(None)
+                                        && y - sy < -36.0
+                                        && !presence.closing.get_untracked()
+                                    {
+                                        close_swipe(false);
+                                    }
+                                }
+                                TouchPhase::Cancel => {
+                                    swipe_start_y.replace(None);
+                                }
+                                TouchPhase::Move => {}
+                            }
+                        })
                         .flex_col()
                         .gap(px(tokens::SPACE_3))
                 .child(
@@ -398,6 +489,7 @@ pub fn VolumeOverlay(
                                         .focusable(true)
                                         .cursor_pointer()
                                         .size(px(32.0))
+                                        .hit_slop(touch_hit_slop(32.0, 32.0))
                                         .items_center()
                                         .justify_center()
                                         .on_press(move || toggle_exp())
@@ -417,6 +509,7 @@ pub fn VolumeOverlay(
                                         .focusable(true)
                                         .cursor_pointer()
                                         .size(px(36.0))
+                                        .hit_slop(touch_hit_slop(36.0, 36.0))
                                         .border_1()
                                         .border_color(move || t.border())
                                         .items_center()
@@ -475,6 +568,7 @@ pub fn VolumeOverlay(
                                                         .label("Previous track")
                                                         .cursor_pointer()
                                                         .size(px(36.0))
+                                                        .hit_slop(touch_hit_slop(36.0, 36.0))
                                                         .rounded_full()
                                                         .border_2()
                                                         .border_color(move || t.control_border())
@@ -516,6 +610,7 @@ pub fn VolumeOverlay(
                                                         .label("Next track")
                                                         .cursor_pointer()
                                                         .size(px(36.0))
+                                                        .hit_slop(touch_hit_slop(36.0, 36.0))
                                                         .rounded_full()
                                                         .border_2()
                                                         .border_color(move || t.control_border())
@@ -633,6 +728,21 @@ pub fn OobeWizard(props: OobeWizardProps, cx: Scope<OobeWizardEvent>) -> impl In
         }
     });
 
+    let go_step_back = go_step.clone();
+    let close_sys_back = close_wizard.clone();
+    bind_system_back(
+        move || is_open.get_untracked() && !presence.closing.get_untracked(),
+        move || {
+            let cur = step.get_untracked();
+            if cur > 0 {
+                go_step_back(cur - 1);
+            } else {
+                close_sys_back();
+                cx.emit(OobeWizardEvent::Cancel);
+            }
+        },
+    );
+
     let toggle_switch_row = move |label_str: &'static str, sig: Signal<bool>| {
         view()
             .role(AccessibilityRole::Switch)
@@ -681,6 +791,7 @@ pub fn OobeWizard(props: OobeWizardProps, cx: Scope<OobeWizardEvent>) -> impl In
         move || {
             let go_step_next = go_step.clone();
             let go_step_prev = go_step.clone();
+            let go_step_submit = go_step.clone();
             let close_cancel = close_wizard.clone();
             let close_esc = close_wizard.clone();
             let close_finish = close_wizard.clone();
@@ -702,9 +813,10 @@ pub fn OobeWizard(props: OobeWizardProps, cx: Scope<OobeWizardEvent>) -> impl In
                         .bind_opacity(&presence.progress)
                         .bg(move || t.background())
                         .text_color(move || t.foreground())
-                        .p(px(tokens::SPACE_6))
                         .pt(move || px(tokens::SPACE_6 + safe_area().top.0))
-                        .pb(move || px(tokens::SPACE_6 + safe_area().bottom.0))
+                        .pb(move || ime_bottom_inset(tokens::SPACE_6))
+                        .pl(move || safe_left(tokens::SPACE_6))
+                        .pr(move || safe_right(tokens::SPACE_6))
                         .flex_col()
                         .justify_between()
                 .child(
@@ -725,6 +837,7 @@ pub fn OobeWizard(props: OobeWizardProps, cx: Scope<OobeWizardEvent>) -> impl In
                                 .cursor_pointer()
                                 .px(px(tokens::SPACE_2))
                                 .py(px(tokens::SPACE_1))
+                                .hit_slop(touch_hit_slop(36.0, 28.0))
                                 .on_press(move || {
                                     close_cancel();
                                     cx.emit(OobeWizardEvent::Cancel);
@@ -788,9 +901,16 @@ pub fn OobeWizard(props: OobeWizardProps, cx: Scope<OobeWizardEvent>) -> impl In
                                                 .w_full()
                                                 .value(move || owner_name.get().to_string())
                                                 .placeholder("Your name")
+                                                .return_key_type(ReturnKeyType::Next)
                                                 .text_color(move || t.input_fg())
                                                 .on_change(move |v: &str| {
                                                     owner_name.set(v.to_owned().into());
+                                                })
+                                                .on_submit({
+                                                    let next_step = go_step_submit.clone();
+                                                    move |_: &str| {
+                                                        next_step(2);
+                                                    }
                                                 }),
                                         ),
                                 )
@@ -983,7 +1103,6 @@ pub fn PowerOffCurtain(
     let drag_y_val = stored(0.0_f32);
     let viewport_h = signal(640.0_f32);
     let tracker = VelocityTracker::new();
-    let mouse_start_y = stored(None::<f32>);
     let touch_start_y = stored(None::<f32>);
     let goodbye = signal(false);
     let prev_open = stored(false);
@@ -995,7 +1114,6 @@ pub fn PowerOffCurtain(
         if open && !was_open {
             drag_y_val.replace(0.0);
             goodbye.set(false);
-            mouse_start_y.replace(None);
             touch_start_y.replace(None);
             reset_tracker.reset();
             if reduce_motion() {
@@ -1005,7 +1123,6 @@ pub fn PowerOffCurtain(
                 let _ = curtain_y.spring(0.0, wp_spring_snappy());
             }
         } else if !open && was_open {
-            mouse_start_y.replace(None);
             touch_start_y.replace(None);
             reset_tracker.reset();
             if !reduce_motion() && !goodbye.get_untracked() {
@@ -1057,11 +1174,100 @@ pub fn PowerOffCurtain(
         move || {
             let cancel_btn = set_open.clone();
             let cancel_esc = set_open.clone();
-            let finish_mouse = finish_drag.clone();
+            let cancel_key = set_open.clone();
             let finish_touch = finish_drag.clone();
-            let t_down = tracker.clone();
-            let t_move = tracker.clone();
+            let finish_wheel = finish_drag.clone();
+            let finish_key = finish_drag.clone();
             let t_touch = tracker.clone();
+
+            let curtain_card = attach_wheel_step(
+                view()
+                    .w_full()
+                    .focusable(true)
+                    .bg(move || t.background())
+                    .text_color(move || t.foreground())
+                    .border_b(px(tokens::BORDER))
+                    .border_color(move || t.accent())
+                    .py(px(tokens::SPACE_6))
+                    .pt(move || px(tokens::SPACE_6 + safe_area().top.0))
+                    .pl(move || safe_left(tokens::SPACE_6))
+                    .pr(move || safe_right(tokens::SPACE_6))
+                    .bind_translate_y(&curtain_y)
+                    .flex_col()
+                    .items_center()
+                    .gap(px(tokens::SPACE_4))
+                    .on_key_down(move |ev: &KeyEvent| {
+                        if presence.closing.get_untracked() || goodbye.get_untracked() {
+                            return;
+                        }
+                        match ev.key.as_str() {
+                            "ArrowDown" | "Enter" => {
+                                let thresh = props.threshold.get_untracked().max(40.0);
+                                drag_y_val.replace(thresh);
+                                finish_key();
+                            }
+                            "Escape" => {
+                                cancel_key(false);
+                                cx.emit(PowerOffCurtainEvent::Cancel);
+                            }
+                            _ => {}
+                        }
+                    })
+                    .on_touch(move |ev: &TouchEvent| {
+                        let Some(pt) = ev.points.first() else {
+                            return;
+                        };
+                        let y = f32::from(pt.page.y);
+                        match ev.phase {
+                            TouchPhase::Start => {
+                                if presence.closing.get_untracked()
+                                    || goodbye.get_untracked()
+                                {
+                                    return;
+                                }
+                                claim_pointer(pt.id);
+                                touch_start_y.replace(Some(y));
+                                t_touch.reset();
+                                t_touch.push(0.0, y, ev.timestamp);
+                            }
+                            TouchPhase::Move => {
+                                if let Some(sy) = touch_start_y.get() {
+                                    let max_drag =
+                                        (viewport_h.get_untracked() * 0.65).max(260.0);
+                                    let dy = (y - sy).clamp(0.0, max_drag);
+                                    drag_y_val.replace(dy);
+                                    curtain_y.set(dy);
+                                    t_touch.push(0.0, y, ev.timestamp);
+                                }
+                            }
+                            TouchPhase::End | TouchPhase::Cancel => {
+                                release_pointer(pt.id);
+                                if touch_start_y.replace(None).is_some() {
+                                    finish_touch();
+                                }
+                            }
+                        }
+                    }),
+                false,
+                move |dir| {
+                    if presence.closing.get_untracked() || goodbye.get_untracked() {
+                        return;
+                    }
+                    if dir > 0 {
+                        let thresh = props.threshold.get_untracked().max(40.0);
+                        let next = (drag_y_val.get() + 48.0).min(thresh);
+                        drag_y_val.replace(next);
+                        curtain_y.set(next);
+                        if next >= thresh {
+                            finish_wheel();
+                        }
+                    } else if drag_y_val.get() > 0.0 {
+                        let next = (drag_y_val.get() - 48.0).max(0.0);
+                        drag_y_val.replace(next);
+                        curtain_y.set(next);
+                    }
+                },
+            );
 
             overlay()
                 .absolute()
@@ -1086,56 +1292,7 @@ pub fn PowerOffCurtain(
                         .flex_col()
                         .justify_between()
                 .child(
-                    view()
-                        .w_full()
-                        .bg(move || t.background())
-                        .text_color(move || t.foreground())
-                        .border_b(px(tokens::BORDER))
-                        .border_color(move || t.accent())
-                        .p(px(tokens::SPACE_6))
-                        .pt(move || px(tokens::SPACE_6 + safe_area().top.0))
-                        .bind_translate_y(&curtain_y)
-                        .flex_col()
-                        .items_center()
-                        .gap(px(tokens::SPACE_4))
-                        .on_touch({
-                            let _ = (&mouse_start_y, &t_down, &t_move, &finish_mouse);
-                            move |ev: &TouchEvent| {
-                                let Some(pt) = ev.points.first() else {
-                                    return;
-                                };
-                                let y = f32::from(pt.page.y);
-                                match ev.phase {
-                                    TouchPhase::Start => {
-                                        if presence.closing.get_untracked()
-                                            || goodbye.get_untracked()
-                                        {
-                                            return;
-                                        }
-                                        claim_pointer(pt.id);
-                                        touch_start_y.replace(Some(y));
-                                        t_touch.reset();
-                                        t_touch.push(0.0, y, ev.timestamp);
-                                    }
-                                    TouchPhase::Move => {
-                                        if let Some(sy) = touch_start_y.get() {
-                                            let max_drag =
-                                                (viewport_h.get_untracked() * 0.65).max(260.0);
-                                            let dy = (y - sy).clamp(0.0, max_drag);
-                                            drag_y_val.replace(dy);
-                                            curtain_y.set(dy);
-                                            t_touch.push(0.0, y, ev.timestamp);
-                                        }
-                                    }
-                                    TouchPhase::End | TouchPhase::Cancel => {
-                                        release_pointer(pt.id);
-                                        if touch_start_y.replace(None).is_some() {
-                                            finish_touch();
-                                        }
-                                    }
-                                }
-                            }
-                        })
+                    curtain_card
                         .child(dynamic(move || {
                             if goodbye.get() {
                                 header(text("Goodbye"))
@@ -1167,7 +1324,9 @@ pub fn PowerOffCurtain(
                 .child(
                     view()
                         .w_full()
-                        .p(px(tokens::SPACE_6))
+                        .py(px(tokens::SPACE_6))
+                        .pl(move || safe_left(tokens::SPACE_6))
+                        .pr(move || safe_right(tokens::SPACE_6))
                         .items_center()
                         .child(wp_action_button(
                             t,
@@ -1544,9 +1703,10 @@ pub fn CortanaOverlay(
                         .bind_translate_y(&slide_y)
                         .bg(move || t.background())
                         .text_color(move || t.foreground())
-                        .p(px(tokens::SPACE_6))
                         .pt(move || px(tokens::SPACE_6 + safe_area().top.0))
-                        .pb(move || px(tokens::SPACE_6 + safe_area().bottom.0))
+                        .pb(move || ime_bottom_inset(tokens::SPACE_6))
+                        .pl(move || safe_left(tokens::SPACE_6))
+                        .pr(move || safe_right(tokens::SPACE_6))
                         .flex_col()
                         .gap(px(tokens::SPACE_4))
                 // Top minimal header + right Notebook / Close buttons
@@ -1575,6 +1735,7 @@ pub fn CortanaOverlay(
                                             .focusable(true)
                                             .cursor_pointer()
                                             .size(px(36.0))
+                                            .hit_slop(touch_hit_slop(36.0, 36.0))
                                             .items_center()
                                             .justify_center()
                                             .on_press(move || {
@@ -1590,6 +1751,7 @@ pub fn CortanaOverlay(
                                         .focusable(true)
                                         .cursor_pointer()
                                         .size(px(36.0))
+                                        .hit_slop(touch_hit_slop(36.0, 36.0))
                                         .items_center()
                                         .justify_center()
                                         .on_press(move || close_btn(false))
@@ -1808,6 +1970,7 @@ pub fn CortanaOverlay(
                                         .flex_1()
                                         .value(move || active_query.get().to_string())
                                         .placeholder("ask Cortana or search...")
+                                        .return_key_type(ReturnKeyType::Search)
                                         .text_color(move || t.input_fg())
                                         .on_change(move |v: &str| {
                                             if props.query.get_untracked().is_none() {
@@ -1922,6 +2085,9 @@ pub fn IncomingCallBanner(
             let close_ign = close_it.clone();
             let close_txt = close_it.clone();
             let close_esc = close_it.clone();
+            let close_swipe = close_it.clone();
+            let close_key = close_it.clone();
+            let swipe_start_y = stored(None::<f32>);
             overlay()
                 .absolute()
                 .top_0()
@@ -1937,13 +2103,63 @@ pub fn IncomingCallBanner(
                 .child(
                     view()
                         .w_full()
+                        .focusable(true)
                         .pointer_events(move || presence.pointer_events())
                         .bind_opacity(&presence.progress)
                         .bind_translate_y(&slide_y)
                         .bg(move || t.chrome())
                         .text_color(move || t.foreground())
-                        .p(px(tokens::SPACE_6))
+                        .py(px(tokens::SPACE_6))
                         .pt(move || px(tokens::SPACE_6 + safe_area().top.0))
+                        .pl(move || safe_left(tokens::SPACE_6))
+                        .pr(move || safe_right(tokens::SPACE_6))
+                        .on_touch(move |ev: &TouchEvent| {
+                            let Some(pt) = ev.points.first() else {
+                                return;
+                            };
+                            let y = f32::from(pt.page.y);
+                            match ev.phase {
+                                TouchPhase::Start => {
+                                    swipe_start_y.replace(Some(y));
+                                }
+                                TouchPhase::End => {
+                                    if let Some(sy) = swipe_start_y.replace(None)
+                                        && !presence.closing.get_untracked()
+                                    {
+                                        let dy = y - sy;
+                                        if dy < -36.0 {
+                                            close_swipe();
+                                            cx.emit(IncomingCallBannerEvent::Ignore);
+                                        } else if dy > 48.0 {
+                                            play_sound(WpSound::Tap);
+                                            close_swipe();
+                                            cx.emit(IncomingCallBannerEvent::Answer);
+                                        }
+                                    }
+                                }
+                                TouchPhase::Cancel => {
+                                    swipe_start_y.replace(None);
+                                }
+                                TouchPhase::Move => {}
+                            }
+                        })
+                        .on_key_down(move |ev: &KeyEvent| {
+                            if presence.closing.get_untracked() {
+                                return;
+                            }
+                            match ev.key.as_str() {
+                                "Enter" => {
+                                    play_sound(WpSound::Tap);
+                                    close_key();
+                                    cx.emit(IncomingCallBannerEvent::Answer);
+                                }
+                                "Escape" => {
+                                    close_key();
+                                    cx.emit(IncomingCallBannerEvent::Ignore);
+                                }
+                                _ => {}
+                            }
+                        })
                         .flex_col()
                         .gap(px(tokens::SPACE_3))
                 .child(
@@ -2182,9 +2398,10 @@ pub fn PhoneCallScreen(
                         .bind_translate_y(&slide_y)
                         .bg(move || t.background())
                         .text_color(move || t.foreground())
-                        .p(px(tokens::SPACE_6))
                         .pt(move || px(tokens::SPACE_6 + safe_area().top.0))
                         .pb(move || px(tokens::SPACE_6 + safe_area().bottom.0))
+                        .pl(move || safe_left(tokens::SPACE_6))
+                        .pr(move || safe_right(tokens::SPACE_6))
                         .flex_col()
                         .justify_between()
                         .gap(px(tokens::SPACE_4))

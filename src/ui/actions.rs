@@ -7,19 +7,71 @@
 //! [`press_tilt`] sink feedback, WP lowercase default button casing (overridable
 //! via `preserve_case`), and reactive [`ThemeScope`](crate::ThemeScope) tokens.
 
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+};
+
 use nsh_base::{
     LinkOpenWith, button as base_button, link as base_link, toggle as base_toggle,
     toggle_group as base_toggle_group,
 };
-use nsh_core::{AccessibilityState, Checked, geometry::Axis, prelude::*};
+use nsh_core::{AccessibilityState, Checked, KeyEvent, geometry::Axis, prelude::*};
 
+use crate::foundation::feedback::{WpHaptic, trigger_haptic};
 use crate::foundation::icons::{IconName, icon};
+use crate::foundation::interaction::touch_hit_slop;
 use crate::foundation::motion::{
     control_tilt, duration_fast, norm_from_point, press_tilt, spin_loop,
 };
 use crate::foundation::shorthand::{ButtonVariant, ControlSize};
 use crate::theme::WpThemeHandle;
 use crate::tokens;
+
+#[derive(Clone, Default)]
+struct ButtonGroupFocus {
+    items: Rc<RefCell<Vec<ElementRef>>>,
+    active_index: Rc<Cell<Option<usize>>>,
+}
+
+impl ButtonGroupFocus {
+    fn register(&self, node: ElementRef) {
+        self.items.borrow_mut().push(node);
+        let list = self.items.clone();
+        cleanup(move || {
+            list.borrow_mut().retain(|el| *el != node);
+        });
+    }
+
+    fn handle_key(&self, ev: &KeyEvent, orientation: Axis) {
+        let items = self.items.borrow();
+        let len = items.len();
+        if len == 0 {
+            return;
+        }
+        let next = match (orientation, ev.key.as_str()) {
+            (Axis::Horizontal, "ArrowRight") | (Axis::Vertical, "ArrowDown") => {
+                match self.active_index.get() {
+                    Some(i) => (i + 1) % len,
+                    None => 0,
+                }
+            }
+            (Axis::Horizontal, "ArrowLeft") | (Axis::Vertical, "ArrowUp") => {
+                match self.active_index.get() {
+                    Some(i) => (i + len - 1) % len,
+                    None => len - 1,
+                }
+            }
+            (_, "Home") => 0,
+            (_, "End") => len - 1,
+            _ => return,
+        };
+        self.active_index.set(Some(next));
+        if let Some(el) = items.get(next) {
+            el.focus();
+        }
+    }
+}
 
 // ---------------------------------------------------------------------------
 // ButtonGroup Context & Shared Helpers
@@ -435,6 +487,11 @@ mod components {
         let selected = props.selected;
 
         let group = use_context::<ButtonGroupContext>();
+        let group_focus = use_context::<ButtonGroupFocus>();
+        let btn_ref = element_ref();
+        if let Some(gf) = group_focus {
+            gf.register(btn_ref);
+        }
         let size = move || group.map_or_else(|| props.size.get(), |g| g.size.get());
         let off = move || props.disabled.get() || group.is_some_and(|g| g.disabled.get());
         let disabled = move || off() || loading.get();
@@ -442,6 +499,7 @@ mod components {
         let measured = signal((0.0_f32, 0.0_f32));
 
         let v = base_button()
+            .element_ref(&btn_ref)
             .disabled(disabled)
             .selected(selected)
             .busy(loading)
@@ -585,12 +643,18 @@ mod components {
         let glyph = props.icon;
 
         let group = use_context::<ButtonGroupContext>();
+        let group_focus = use_context::<ButtonGroupFocus>();
+        let btn_ref = element_ref();
+        if let Some(gf) = group_focus {
+            gf.register(btn_ref);
+        }
         let size = move || group.map_or_else(|| props.size.get(), |g| g.size.get());
         let off = move || props.disabled.get() || group.is_some_and(|g| g.disabled.get());
         let disabled = move || off() || loading.get();
         let is_square = move || square.get() || variant.get() == IconButtonVariant::Square;
 
         let v = base_button()
+            .element_ref(&btn_ref)
             .disabled(disabled)
             .selected(selected)
             .busy(loading)
@@ -600,6 +664,10 @@ mod components {
             .items_center()
             .justify_center()
             .size(move || px(icon_button_side(size())))
+            .hit_slop(move || {
+                let s = icon_button_side(size());
+                touch_hit_slop(s, s)
+            })
             .style_when(is_square, |s| s.rounded(px(tokens::RADIUS)))
             .style_when(move || !is_square(), |s| s.rounded_full())
             .border(move || {
@@ -771,16 +839,21 @@ mod components {
     #[component]
     pub fn ButtonGroup(props: ButtonGroupProps, _cx: Scope<NoEvent>) -> impl IntoElement {
         let orientation = props.orientation;
+        let focus_ctx = ButtonGroupFocus::default();
         provide_context(ButtonGroupContext {
             size: props.size,
             disabled: props.disabled,
             orientation,
         });
+        provide_context(focus_ctx.clone());
         view()
             .role(AccessibilityRole::Group)
             .optional_label(props.accessibility_label)
             .self_start()
             .items_stretch()
+            .on_key_down(move |ev: &KeyEvent| {
+                focus_ctx.handle_key(ev, orientation.get_untracked());
+            })
             .style_when(
                 move || orientation.get() == Axis::Horizontal,
                 |s| s.flex_row().pl(px(tokens::BORDER)),
@@ -1041,6 +1114,7 @@ mod components {
         let disabled = move || props.disabled.get() || group.is_some_and(|g| g.disabled.get());
 
         let request = move |next: bool| {
+            trigger_haptic(WpHaptic::Selection);
             match (group, value_prop.get_untracked()) {
                 (Some(g), Some(v)) => g.request.with(|f| f(v, next)),
                 _ if pressed_prop.get_untracked().is_none() => own.set(next),
@@ -1103,7 +1177,13 @@ mod components {
             )
             .self_start()
             .role(AccessibilityRole::Button)
+            .focusable(move || !disabled())
+            .cursor_pointer()
             .disabled(disabled)
+            .focus_visible(move |s| {
+                s.outline(px(tokens::BORDER))
+                    .outline_color(move || t.accent())
+            })
             .optional_label(move || props.accessibility_label.get().or_else(|| label.get()))
             .accessibility_state(move || AccessibilityState {
                 pressed: Some(if on.get() { Checked::True } else { Checked::False }),

@@ -9,7 +9,7 @@ use nsh_base::{
     slider as base_slider,
 };
 use nsh_core::{
-    AccessibilityState, Checked, TouchEvent, TouchPhase,
+    AccessibilityState, Checked, KeyEvent, TouchEvent, TouchPhase,
     element::layout_rtl,
     geometry::Axis,
     keymap::When,
@@ -19,7 +19,9 @@ use nsh_core::{
 use crate::{
     foundation::{
         drag_scroll::{claim_pointer, release_pointer},
+        feedback::{WpHaptic, trigger_haptic},
         icons::{IconName, icon},
+        interaction::{attach_wheel_step, touch_hit_slop},
         motion,
         shorthand::ControlSize,
     },
@@ -110,6 +112,7 @@ pub fn Checkbox(props: CheckboxProps, cx: Scope<CheckedEvent>) -> impl IntoEleme
         })
         .accessibility_described_by(move || field_cx.and_then(|f| f.described_by.get()))
         .on_change(move |next: &bool| {
+            trigger_haptic(WpHaptic::Selection);
             state.set(*next);
             cx.emit(CheckedEvent::Change(*next));
         })
@@ -370,8 +373,14 @@ pub fn Switch(props: SwitchProps, cx: Scope<CheckedEvent>) -> impl IntoElement {
         .child(frame)
         .child(thumb);
 
+    let dragged = Rc::new(Cell::new(false));
+    let dragged_press = dragged.clone();
+    let dragged_touch = dragged;
+
     let toggle = view()
         .role(AccessibilityRole::Switch)
+        .focusable(move || !disabled.get())
+        .cursor_pointer()
         .disabled(move || disabled.get())
         .optional_label(move || fallback_label().or_else(effective_header))
         .accessibility_described_by_target(move || field_cx.and_then(|f| f.described_by.get()))
@@ -383,15 +392,41 @@ pub fn Switch(props: SwitchProps, cx: Scope<CheckedEvent>) -> impl IntoElement {
             }),
             ..AccessibilityState::default()
         })
+        .focus_visible(move |s| {
+            s.outline(px(tokens::BORDER))
+                .outline_color(move || t.accent())
+        })
+        .on_key_down(move |ev: &KeyEvent| {
+            if untracked(|| disabled.get()) {
+                return;
+            }
+            let rtl = layout_rtl();
+            let desired = match ev.key.as_str() {
+                "ArrowRight" => Some(!rtl),
+                "ArrowLeft" => Some(rtl),
+                _ => None,
+            };
+            if let Some(next) = desired
+                && state.get_untracked() != next
+            {
+                trigger_haptic(WpHaptic::Selection);
+                state.set(next);
+                cx.emit(CheckedEvent::Change(next));
+            }
+        })
         .on_press(move || {
+            if dragged_press.replace(false) {
+                return;
+            }
             if !untracked(|| disabled.get()) {
+                trigger_haptic(WpHaptic::Selection);
                 let next = !state.get_untracked();
                 state.set(next);
                 cx.emit(CheckedEvent::Change(next));
             }
         })
         .on_touch({
-            let drag_start = Cell::new(None::<(u32, f32, f32, bool)>);
+            let drag_start = Cell::new(None::<(u32, f32, f32, f32, bool)>);
             move |ev: &TouchEvent| {
                 if untracked(|| disabled.get()) {
                     drag_start.set(None);
@@ -403,9 +438,17 @@ pub fn Switch(props: SwitchProps, cx: Scope<CheckedEvent>) -> impl IntoElement {
                 let x = f32::from(pt.page.x);
                 let y = f32::from(pt.page.y);
                 match ev.phase {
-                    TouchPhase::Start => drag_start.set(Some((pt.id, x, y, false))),
+                    TouchPhase::Start => {
+                        dragged_touch.set(false);
+                        let base = if state.get_untracked() {
+                            SWITCH_TRAVEL
+                        } else {
+                            0.0
+                        };
+                        drag_start.set(Some((pt.id, x, y, base, false)));
+                    }
                     TouchPhase::Move => {
-                        if let Some((pid, sx, sy, mut claimed)) = drag_start.get()
+                        if let Some((pid, sx, sy, base, mut claimed)) = drag_start.get()
                             && pid == pt.id
                         {
                             let dx = x - sx;
@@ -413,22 +456,33 @@ pub fn Switch(props: SwitchProps, cx: Scope<CheckedEvent>) -> impl IntoElement {
                             if !claimed && dx.abs() > 8.0 && dx.abs() > dy.abs() {
                                 claimed = true;
                                 claim_pointer(pid);
-                                drag_start.set(Some((pid, sx, sy, true)));
+                                dragged_touch.set(true);
+                                drag_start.set(Some((pid, sx, sy, base, true)));
                             }
-                            if claimed && dx.abs() >= 14.0 {
-                                let desired = dx > 0.0;
-                                if state.get_untracked() != desired {
-                                    state.set(desired);
-                                    cx.emit(CheckedEvent::Change(desired));
-                                }
+                            if claimed {
+                                let live = (base + dx).clamp(0.0, SWITCH_TRAVEL);
+                                thumb_x.set(live);
                             }
                         }
                     }
                     TouchPhase::End | TouchPhase::Cancel => {
-                        if let Some((pid, _, _, claimed)) = drag_start.replace(None)
+                        if let Some((pid, sx, _, base, claimed)) = drag_start.replace(None)
                             && claimed
                         {
                             release_pointer(pid);
+                            let live = (base + (x - sx)).clamp(0.0, SWITCH_TRAVEL);
+                            let desired = live >= SWITCH_TRAVEL * 0.5;
+                            let target = if desired { SWITCH_TRAVEL } else { 0.0 };
+                            if reduce_motion() {
+                                thumb_x.set(target);
+                            } else {
+                                let _ = thumb_x.spring(target, Spring::new(180.0));
+                            }
+                            if state.get_untracked() != desired {
+                                trigger_haptic(WpHaptic::Selection);
+                                state.set(desired);
+                                cx.emit(CheckedEvent::Change(desired));
+                            }
                         }
                     }
                 }
@@ -558,6 +612,7 @@ pub fn RadioGroup(props: RadioGroupProps, cx: Scope<RadioGroupEvent>) -> impl In
         disabled,
         invalid,
         choose: Rc::new(move |next: SharedString| {
+            trigger_haptic(WpHaptic::Selection);
             if props.value.get_untracked().is_none() {
                 own.set(Some(next.clone()));
             }
@@ -823,6 +878,7 @@ pub fn Slider(props: SliderProps, cx: Scope<SliderEvent>) -> impl IntoElement {
             cx.emit(SliderEvent::Change(*next));
         })
         .on_change_end(move |next: &SliderValue| {
+            trigger_haptic(WpHaptic::Selection);
             cx.emit(SliderEvent::ChangeEnd(*next));
         })
         .track_style(|s| {
@@ -853,11 +909,41 @@ pub fn Slider(props: SliderProps, cx: Scope<SliderEvent>) -> impl IntoElement {
                 .opacity(if disabled.get() { 0.4_f32 } else { 1.0_f32 })
         });
 
-    view()
-        .w_full()
-        .max_w(relative(1.0))
-        .flex_col()
-        .gap(px(tokens::SPACE_1))
+    attach_wheel_step(
+        view()
+            .w_full()
+            .max_w(relative(1.0))
+            .flex_col()
+            .gap(px(tokens::SPACE_1)),
+        false,
+        move |dir| {
+            if disabled.get_untracked() {
+                return;
+            }
+            let min_v = props.min.get_untracked();
+            let max_v = props.max.get_untracked().max(min_v);
+            let raw_step = props.step.get_untracked();
+            let step_v = if raw_step > 0.0 {
+                raw_step
+            } else {
+                (max_v - min_v) / 20.0
+            };
+            let delta = if dir < 0 { step_v } else { -step_v };
+            let next = match value.get_untracked() {
+                SliderValue::Single(v) => SliderValue::Single((v + delta).clamp(min_v, max_v)),
+                SliderValue::Range(a, b) => {
+                    let nb = (b + delta).clamp(a, max_v);
+                    SliderValue::Range(a, nb)
+                }
+            };
+            if props.value.get_untracked().is_none() {
+                own.set(next);
+            }
+            trigger_haptic(WpHaptic::Selection);
+            cx.emit(SliderEvent::Change(next));
+            cx.emit(SliderEvent::ChangeEnd(next));
+        },
+    )
         .child(when(has_header, move || {
             view()
                 .w_full()
@@ -990,6 +1076,9 @@ pub fn Rating(props: RatingProps, cx: Scope<RatingEvent>) -> impl IntoElement {
             return;
         }
         let clamped = next.clamp(0.0, untracked(max_stars) as f64);
+        if (state.get_untracked() - clamped).abs() > 0.001 {
+            trigger_haptic(WpHaptic::Selection);
+        }
         state.set(clamped);
         cx.emit(RatingEvent::Change(clamped));
     };
@@ -1030,19 +1119,57 @@ pub fn Rating(props: RatingProps, cx: Scope<RatingEvent>) -> impl IntoElement {
 
     let label = spoken_label(props.accessibility_label);
 
-    view()
-        .role(AccessibilityRole::Adjustable)
-        .focusable(interactive)
-        .disabled(move || disabled.get())
-        .optional_label(move || label().or_else(|| Some(SharedString::from("Rating"))))
-        .on_focus(move || focused.set(true))
-        .on_blur(move || focused.set(false))
-        .flex_row()
-        .items_center()
-        .min_h(px(tokens::TOUCH_TARGET))
-        .gap(px(tokens::SPACE_1))
-        .opacity(move || if disabled.get() { 0.4_f32 } else { 1.0_f32 })
-        .on_mouse_leave(move |_: &MouseEvent| hovered_val.set(None))
+    attach_wheel_step(
+        view()
+            .role(AccessibilityRole::Adjustable)
+            .focusable(interactive)
+            .cursor_pointer()
+            .disabled(move || disabled.get())
+            .optional_label(move || label().or_else(|| Some(SharedString::from("Rating"))))
+            .focus_visible(move |s| {
+                s.outline(px(tokens::BORDER))
+                    .outline_color(move || t.accent())
+            })
+            .on_key_down(move |ev: &KeyEvent| {
+                if !untracked(interactive) {
+                    return;
+                }
+                match ev.key.as_str() {
+                    "Home" => set_rating(0.0),
+                    "End" => set_rating(untracked(max_stars) as f64),
+                    k if k.len() == 1 => {
+                        if let Some(d) = k.chars().next().and_then(|c| c.to_digit(10)) {
+                            let max_v = untracked(max_stars);
+                            if d <= max_v {
+                                set_rating(d as f64);
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            })
+            .on_focus(move || focused.set(true))
+            .on_blur(move || focused.set(false))
+            .flex_row()
+            .items_center()
+            .min_h(px(tokens::TOUCH_TARGET))
+            .gap(px(tokens::SPACE_1))
+            .opacity(move || if disabled.get() { 0.4_f32 } else { 1.0_f32 })
+            .on_mouse_leave(move |_: &MouseEvent| hovered_val.set(None)),
+        false,
+        move |dir| {
+            if !untracked(interactive) {
+                return;
+            }
+            let step = if props.allow_half_item.get_untracked() {
+                0.5_f64
+            } else {
+                1.0_f64
+            };
+            let delta = if dir < 0 { step } else { -step };
+            set_rating((state.get_untracked() + delta).clamp(0.0, untracked(max_stars) as f64));
+        },
+    )
         .child(dynamic(move || {
             let count = max_stars();
             let sz = star_size(props.size.get());
@@ -1127,6 +1254,8 @@ pub fn Rating(props: RatingProps, cx: Scope<RatingEvent>) -> impl IntoElement {
                             .label(format!("{idx} of {count} stars"))
                             .min_w(px(sz + 8.0))
                             .min_h(px(tokens::TOUCH_TARGET))
+                            .hit_slop(touch_hit_slop(sz + 8.0, tokens::TOUCH_TARGET))
+                            .cursor_pointer()
                             .items_start()
                             .justify_center()
                             .on_mouse_enter(move |_: &MouseEvent| {
@@ -1286,6 +1415,7 @@ pub fn ColorPicker(props: ColorPickerProps, cx: Scope<ColorPickerEvent>) -> impl
                 let _ = crate::theme::set_custom_accent(&normalized);
             }
         }
+        trigger_haptic(WpHaptic::Selection);
         cx.emit(ColorPickerEvent::Change(normalized));
     };
 
@@ -1310,6 +1440,28 @@ pub fn ColorPicker(props: ColorPickerProps, cx: Scope<ColorPickerEvent>) -> impl
                 .flex_row()
                 .flex_wrap()
                 .gap(px(tokens::SPACE_2))
+                .on_key_down(move |ev: &KeyEvent| {
+                    if disabled.get_untracked() {
+                        return;
+                    }
+                    let all = WpAccent::ALL;
+                    let cur_hex = current_hex.get_untracked();
+                    let cur_i = all
+                        .iter()
+                        .position(|p| p.hex().eq_ignore_ascii_case(cur_hex.trim()))
+                        .unwrap_or(0);
+                    let next_i = match ev.key.as_str() {
+                        "ArrowRight" => (cur_i + 1) % all.len(),
+                        "ArrowLeft" => (cur_i + all.len() - 1) % all.len(),
+                        "ArrowDown" => (cur_i + 5).min(all.len() - 1),
+                        "ArrowUp" => cur_i.saturating_sub(5),
+                        "Home" => 0,
+                        "End" => all.len() - 1,
+                        _ => return,
+                    };
+                    let preset = all[next_i];
+                    select_hex(SharedString::from(preset.hex()), Some(preset));
+                })
                 .children(WpAccent::ALL.iter().copied().map(move |preset| {
                     let tile_hsla = Theme::dark(preset).accent();
                     let tile_color = AdaptiveColor::new(tile_hsla, tile_hsla);
@@ -1321,10 +1473,13 @@ pub fn ColorPicker(props: ColorPickerProps, cx: Scope<ColorPickerEvent>) -> impl
                     motion::transition_all(
                         view()
                             .role(AccessibilityRole::Button)
+                            .focusable(move || !disabled.get())
+                            .cursor_pointer()
                             .disabled(move || disabled.get())
                             .label(preset.name())
                             .w(px(40.0))
                             .h(px(40.0))
+                            .hit_slop(touch_hit_slop(40.0, 40.0))
                             .rounded(px(tokens::RADIUS))
                             .items_center()
                             .justify_center()
@@ -1336,6 +1491,10 @@ pub fn ColorPicker(props: ColorPickerProps, cx: Scope<ColorPickerEvent>) -> impl
                                 } else {
                                     AdaptiveColor::TRANSPARENT
                                 }
+                            })
+                            .focus_visible(move |s| {
+                                s.outline(px(tokens::BORDER))
+                                    .outline_color(move || t.accent())
                             })
                             .opacity(move || if disabled.get() { 0.4_f32 } else { 1.0 })
                             .on_press(move || {

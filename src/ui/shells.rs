@@ -22,7 +22,12 @@ use nsh_core::{
 use crate::{
     foundation::{
         drag_scroll::{claim_pointer, is_pointer_claimed, release_pointer, wp_scroll},
+        feedback::{WpHaptic, trigger_haptic},
         icons::{IconName, icon},
+        interaction::{
+            attach_nav_gestures, attach_wheel_step, bind_predictive_back, bind_system_navigation,
+            ime_bottom_inset, safe_left, safe_right, touch_hit_slop,
+        },
         motion::{
             SlideDirection, VelocityTracker, WpPresence, continuum_in, loops_paused,
             norm_from_point, play_motion, press_tilt, slide_in, swivel_in, swivel_out, tile_tilt,
@@ -273,6 +278,7 @@ pub fn StatusBar(props: StatusBarProps, cx: Scope<StatusBarEvent>) -> impl IntoE
         .justify_between()
         .bg(move || t.background())
         .text_color(move || t.foreground())
+        .hover(|s| s.bg(move || t.foreground().opacity(0.06)))
         .style_when(move || !props.visible.get(), |s| s.hidden())
         .on_touch(move |ev: &TouchEvent| {
             let Some(pt) = ev.points.first() else {
@@ -716,10 +722,6 @@ pub fn Panorama(props: PanoramaProps, cx: Scope<PanoramaEvent>) -> impl IntoElem
     let virtual_idx = Rc::new(Cell::new(init_idx as isize));
 
     let tracker = VelocityTracker::new();
-    let time_origin = nsh_core::time::now();
-    let now_ms = move || (nsh_core::time::now() - time_origin).as_secs_f64() * 1000.0;
-
-    let mouse_drag = signal(None::<(f32, f32, bool)>);
     let touch_drag = signal(None::<(f32, f32, bool)>);
     let is_dragging = Rc::new(Cell::new(false));
     let gesture_target_idx = Rc::new(Cell::new(None::<u32>));
@@ -794,6 +796,7 @@ pub fn Panorama(props: PanoramaProps, cx: Scope<PanoramaEvent>) -> impl IntoElem
         let is_dragging = is_dragging.clone();
         let gesture_target_idx = gesture_target_idx.clone();
         let virtual_idx = virtual_idx.clone();
+        let select = select.clone();
         Rc::new(move |dx: f32, vx: f32, engaged: bool| {
             is_dragging.set(false);
             let count = sections.with_untracked(|s| s.len() as u32);
@@ -826,6 +829,7 @@ pub fn Panorama(props: PanoramaProps, cx: Scope<PanoramaEvent>) -> impl IntoElem
                 virtual_idx.set(next_v);
                 let par_target = -(next_v as f32) * step;
                 gesture_target_idx.set(Some(next));
+                trigger_haptic(WpHaptic::Selection);
                 select(next);
 
                 if reduce_motion() {
@@ -872,22 +876,59 @@ pub fn Panorama(props: PanoramaProps, cx: Scope<PanoramaEvent>) -> impl IntoElem
     let is_dragging_t = is_dragging;
     let vidx_t = virtual_idx;
     let finish_touch = finish_drag;
-    let _ = (&mouse_drag, &now_ms);
+    let select_key = select.clone();
+    let select_wheel = select;
 
-    view()
-        .relative()
-        .w_full()
-        .flex_1()
-        .min_h(px(0.0))
-        .overflow_hidden()
-        .bg(move || t.background())
-        .text_color(move || t.foreground())
-        .on_layout(move |b: &Bounds<Points>| {
-            let w = b.size.width.0;
-            if w > 40.0 && (w - vw.get_untracked()).abs() > 0.5 {
-                vw.set(w);
+    attach_wheel_step(
+        view()
+            .relative()
+            .w_full()
+            .flex_1()
+            .min_h(px(0.0))
+            .focusable(true)
+            .overflow_hidden()
+            .bg(move || t.background())
+            .text_color(move || t.foreground())
+            .on_key_down(move |ev: &KeyEvent| {
+                let count = sections.with_untracked(|s| s.len() as u32);
+                if count <= 1 {
+                    return;
+                }
+                let cur = active.get_untracked() % count;
+                match ev.key.as_str() {
+                    "ArrowRight" => {
+                        trigger_haptic(WpHaptic::Selection);
+                        select_key((cur + 1) % count);
+                    }
+                    "ArrowLeft" => {
+                        trigger_haptic(WpHaptic::Selection);
+                        select_key((cur + count - 1) % count);
+                    }
+                    _ => {}
+                }
+            })
+            .on_layout(move |b: &Bounds<Points>| {
+                let w = b.size.width.0;
+                if w > 40.0 && (w - vw.get_untracked()).abs() > 0.5 {
+                    vw.set(w);
+                }
+            }),
+        true,
+        move |dir| {
+            let count = sections.with_untracked(|s| s.len() as u32);
+            if count <= 1 {
+                return;
             }
-        })
+            let cur = active.get_untracked() % count;
+            let next = if dir > 0 {
+                (cur + 1) % count
+            } else {
+                (cur + count - 1) % count
+            };
+            trigger_haptic(WpHaptic::Selection);
+            select_wheel(next);
+        },
+    )
         .on_touch(move |ev: &TouchEvent| {
             let Some(pt) = ev.points.first() else {
                 return;
@@ -1602,6 +1643,7 @@ pub fn Pivot(props: PivotProps, cx: Scope<PivotEvent>) -> impl IntoElement {
         });
     });
 
+    let select_home_end = select.clone();
     let header_strip = scroll()
         .horizontal()
         .scrollbar(false)
@@ -1672,14 +1714,17 @@ pub fn Pivot(props: PivotProps, cx: Scope<PivotEvent>) -> impl IntoElement {
                 )),
         );
 
-    let mouse_swipe = signal(None::<(f32, f32, bool)>);
     let touch_swipe = signal(None::<(f32, f32, bool)>);
+    let step_wrap_swipe = step_wrap.clone();
+    let step_wrap_key = step_wrap.clone();
+    let step_wrap_wheel = step_wrap;
     let finish_swipe = Rc::new(move |dx: f32, vx: f32, captured: bool| {
         let width = vw.get_untracked().max(240.0);
         if captured && (dx.abs() > width * 0.20 || vx.abs() > 320.0) {
             let go_next = if dx.abs() > 4.0 { dx < 0.0 } else { vx < 0.0 };
             let delta = if go_next { 1 } else { -1 };
-            if step_wrap(delta) {
+            if step_wrap_swipe(delta) {
+                trigger_haptic(WpHaptic::Selection);
                 if reduce_motion() {
                     drag_x.set(0.0);
                 } else {
@@ -1698,21 +1743,75 @@ pub fn Pivot(props: PivotProps, cx: Scope<PivotEvent>) -> impl IntoElement {
     });
     let finish_touch = finish_swipe;
     let tracker_t = tracker;
-    let _ = (&mouse_swipe, &now_ms);
+    let _ = &now_ms;
 
-    view()
-        .w_full()
-        .flex_1()
-        .min_h(px(0.0))
-        .flex_col()
-        .bg(move || t.background())
-        .text_color(move || t.foreground())
-        .on_layout(move |b: &Bounds<Points>| {
-            let w = b.size.width.0;
-            if w > 40.0 && (w - vw.get_untracked()).abs() > 0.5 {
-                vw.set(w);
+    attach_wheel_step(
+        view()
+            .w_full()
+            .flex_1()
+            .min_h(px(0.0))
+            .focusable(true)
+            .flex_col()
+            .bg(move || t.background())
+            .text_color(move || t.foreground())
+            .on_key_down(move |ev: &KeyEvent| {
+                if props.is_locked.get_untracked() {
+                    return;
+                }
+                match ev.key.as_str() {
+                    "ArrowRight" => {
+                        if step_wrap_key(1) {
+                            trigger_haptic(WpHaptic::Selection);
+                        }
+                    }
+                    "ArrowLeft" => {
+                        if step_wrap_key(-1) {
+                            trigger_haptic(WpHaptic::Selection);
+                        }
+                    }
+                    "Tab" if ev.modifiers.ctrl => {
+                        let d = if ev.modifiers.shift { -1 } else { 1 };
+                        if step_wrap_key(d) {
+                            trigger_haptic(WpHaptic::Selection);
+                        }
+                    }
+                    "Home" => {
+                        let first = entries.with_untracked(|list| {
+                            list.iter()
+                                .find(|it| !it.disabled.get_untracked())
+                                .map(|it| it.value.clone())
+                        });
+                        if let Some(k) = first {
+                            select_home_end(k);
+                        }
+                    }
+                    "End" => {
+                        let last = entries.with_untracked(|list| {
+                            list.iter()
+                                .rev()
+                                .find(|it| !it.disabled.get_untracked())
+                                .map(|it| it.value.clone())
+                        });
+                        if let Some(k) = last {
+                            select_home_end(k);
+                        }
+                    }
+                    _ => {}
+                }
+            })
+            .on_layout(move |b: &Bounds<Points>| {
+                let w = b.size.width.0;
+                if w > 40.0 && (w - vw.get_untracked()).abs() > 0.5 {
+                    vw.set(w);
+                }
+            }),
+        true,
+        move |dir| {
+            if !props.is_locked.get_untracked() && step_wrap_wheel(dir as isize) {
+                trigger_haptic(WpHaptic::Selection);
             }
-        })
+        },
+    )
         .child(dynamic(move || {
             props.title.get().map(|kicker_text| {
                 typography::kicker(text(kicker_text))
@@ -2136,6 +2235,7 @@ pub fn ApplicationBar(props: ApplicationBarProps, cx: Scope<ApplicationBarEvent>
             .top_0()
             .w(px(44.0))
             .h(px(34.0))
+            .hit_slop(touch_hit_slop(44.0, 34.0))
             .bg(AdaptiveColor::TRANSPARENT)
             .flex_row()
             .items_center()
@@ -2169,6 +2269,12 @@ pub fn ApplicationBar(props: ApplicationBarProps, cx: Scope<ApplicationBarEvent>
     };
 
     let menu_actions = actions;
+    let bar_swipe_y = stored(None::<f32>);
+    on_key("escape", move |_| {
+        if is_open.get_untracked() {
+            set_open(false);
+        }
+    });
 
     view()
         .relative()
@@ -2176,6 +2282,33 @@ pub fn ApplicationBar(props: ApplicationBarProps, cx: Scope<ApplicationBarEvent>
         .flex_col()
         .overflow_hidden()
         .bg(move || t.chrome())
+        .on_touch(move |ev: &TouchEvent| {
+            let Some(pt) = ev.points.first() else {
+                return;
+            };
+            let y = f32::from(pt.page.y);
+            match ev.phase {
+                TouchPhase::Start => {
+                    bar_swipe_y.replace(Some(y));
+                }
+                TouchPhase::End => {
+                    if let Some(sy) = bar_swipe_y.replace(None) {
+                        let dy = y - sy;
+                        if dy < -24.0 && !is_open.get_untracked() {
+                            trigger_haptic(WpHaptic::Light);
+                            set_open(true);
+                        } else if dy > 24.0 && is_open.get_untracked() {
+                            trigger_haptic(WpHaptic::Light);
+                            set_open(false);
+                        }
+                    }
+                }
+                TouchPhase::Cancel => {
+                    bar_swipe_y.replace(None);
+                }
+                TouchPhase::Move => {}
+            }
+        })
         .child(view().hidden().child(props.children))
         .child(
             view()
@@ -2213,7 +2346,8 @@ pub fn ApplicationBar(props: ApplicationBarProps, cx: Scope<ApplicationBarEvent>
                 let menu_actions = menu_actions.clone();
                 view()
                     .w_full()
-                    .px(px(tokens::SPACE_6))
+                    .pl(move || safe_left(tokens::SPACE_6))
+                    .pr(move || safe_right(tokens::SPACE_6))
                     .pb(px(tokens::SPACE_3))
                     .flex_col()
                     .pointer_events(move || drawer_presence.pointer_events())
@@ -2982,6 +3116,7 @@ pub fn AppList(props: AppListProps, cx: Scope<AppListEvent>) -> impl IntoElement
                                 .focusable(true)
                                 .cursor_pointer()
                                 .size(px(40.0))
+                                .hit_slop(touch_hit_slop(40.0, 40.0))
                                 .rounded_full()
                                 .border_2()
                                 .border_color(move || t.control_border())
@@ -3018,6 +3153,7 @@ pub fn AppList(props: AppListProps, cx: Scope<AppListEvent>) -> impl IntoElement
                                 .flex_1()
                                 .value(move || active_query.get().to_string())
                                 .placeholder("search apps...")
+                                .return_key_type(ReturnKeyType::Search)
                                 .text_color(move || t.input_fg())
                                 .on_change(move |next: &str| {
                                     let s: SharedString = next.to_owned().into();
@@ -3036,6 +3172,7 @@ pub fn AppList(props: AppListProps, cx: Scope<AppListEvent>) -> impl IntoElement
                                     .focusable(true)
                                     .cursor_pointer()
                                     .p(px(4.0))
+                                    .hit_slop(touch_hit_slop(22.0, 22.0))
                                     .on_press(move || {
                                         search_expanded.set(false);
                                         if props.query.get_untracked().is_none() {
@@ -3268,6 +3405,14 @@ pub fn AppList(props: AppListProps, cx: Scope<AppListEvent>) -> impl IntoElement
         },
     );
 
+    on_key("escape", move |_| {
+        if context_app.get_untracked().is_some() {
+            context_app.set(None);
+        } else if jump_open.get_untracked() {
+            jump_open.set(false);
+        }
+    });
+
     view()
         .relative()
         .w_full()
@@ -3381,6 +3526,7 @@ pub fn AppList(props: AppListProps, cx: Scope<AppListEvent>) -> impl IntoElement
                                                         })
                                                         .on_long_press(move || {
                                                             row_long_pressed.set(true);
+                                                            trigger_haptic(WpHaptic::Medium);
                                                             context_app.set(Some(
                                                                 app_sig.get_untracked(),
                                                             ));
@@ -3469,6 +3615,7 @@ pub fn AppList(props: AppListProps, cx: Scope<AppListEvent>) -> impl IntoElement
                                                             .focusable(true)
                                                             .cursor_pointer()
                                                             .size(px(36.0))
+                                                            .hit_slop(touch_hit_slop(36.0, 36.0))
                                                             .flex_row()
                                                             .items_center()
                                                             .justify_center()
@@ -3858,9 +4005,6 @@ pub fn StartScreen(props: StartScreenProps, cx: Scope<StartScreenEvent>) -> impl
     let panning = signal(false);
     let pan_gen = signal(0_u64);
     let tracker = VelocityTracker::new();
-    let time_origin = nsh_core::time::now();
-    let now_ms = move || (nsh_core::time::now() - time_origin).as_secs_f64() * 1000.0;
-    let mouse_pan_start = signal(None::<(f32, f32, f32, bool)>);
     let touch_pan_start = signal(None::<(f32, f32, f32, bool)>);
     let is_panning = Rc::new(Cell::new(false));
     let skip_next_view_effect = Rc::new(Cell::new(false));
@@ -4161,6 +4305,7 @@ pub fn StartScreen(props: StartScreenProps, cx: Scope<StartScreenEvent>) -> impl
                     da.total_cmp(&db)
                 }) && best.list_index != current.list_index
                 {
+                    trigger_haptic(WpHaptic::Light);
                     trigger_wp_layout_spring();
                     cx.emit(StartScreenEvent::Reorder {
                         id: drag_id,
@@ -4300,6 +4445,16 @@ pub fn StartScreen(props: StartScreenProps, cx: Scope<StartScreenEvent>) -> impl
                     .active(move |s| tile_tilt(s, move || norm.get(), || false))
                     .on_long_press(move || {
                         long_pressed.set(true);
+                        trigger_haptic(WpHaptic::Medium);
+                        trigger_wp_layout_spring();
+                        if props.editing.get_untracked().is_none() {
+                            own_editing.set(true);
+                        }
+                        selected_tile_id.set(Some(tile_id.get()));
+                        cx.emit(StartScreenEvent::EditingChange(true));
+                    })
+                    .on_context_menu(move |_ev: &CoreContextMenuEvent| {
+                        trigger_haptic(WpHaptic::Medium);
                         trigger_wp_layout_spring();
                         if props.editing.get_untracked().is_none() {
                             own_editing.set(true);
@@ -4621,6 +4776,7 @@ pub fn StartScreen(props: StartScreenProps, cx: Scope<StartScreenEvent>) -> impl
                                 .top(px(2.0))
                                 .right(px(2.0))
                                 .size(px(32.0))
+                                .hit_slop(touch_hit_slop(32.0, 32.0))
                                 .rounded_full()
                                 .bg(move || t.contrast_bg())
                                 .border_2()
@@ -4648,6 +4804,7 @@ pub fn StartScreen(props: StartScreenProps, cx: Scope<StartScreenEvent>) -> impl
                                 .bottom(px(2.0))
                                 .right(px(2.0))
                                 .size(px(32.0))
+                                .hit_slop(touch_hit_slop(32.0, 32.0))
                                 .rounded_full()
                                 .bg(move || t.contrast_bg())
                                 .border_2()
@@ -5156,14 +5313,16 @@ pub fn StartScreen(props: StartScreenProps, cx: Scope<StartScreenEvent>) -> impl
 
     let finish_pan = {
         let is_panning = is_panning.clone();
-        let switch_view = switch_view;
+        let switch_view = switch_view.clone();
         Rc::new(move |dx: f32, vx: f32, engaged: bool| {
             is_panning.set(false);
             let w = container_width.get_untracked().max(200.0);
             let cur = active_view.get_untracked();
             if cur == StartScreenView::Start && engaged && (dx < -w * 0.22 || vx < -320.0) {
+                trigger_haptic(WpHaptic::Selection);
                 switch_view(StartScreenView::AppList, vx);
             } else if cur == StartScreenView::AppList && engaged && (dx > w * 0.22 || vx > 320.0) {
+                trigger_haptic(WpHaptic::Selection);
                 switch_view(StartScreenView::Start, vx);
             } else {
                 spring_panes_to(cur, vx);
@@ -5175,36 +5334,82 @@ pub fn StartScreen(props: StartScreenProps, cx: Scope<StartScreenEvent>) -> impl
     let is_panning_layout = is_panning.clone();
     let is_panning_t = is_panning;
     let tracker_t = tracker;
-    let _ = (&mouse_pan_start, &now_ms);
+    let switch_key = switch_view.clone();
+    let switch_wheel = switch_view;
 
     let start_pane = make_start_pane();
     let apps_pane = make_apps_pane();
 
-    view()
-        .relative()
-        .w_full()
-        .flex_1()
-        .min_h(px(0.0))
-        .overflow_hidden()
-        .flex_col()
-        .bg(move || t.background())
-        .text_color(move || t.foreground())
-        .on_layout(move |b: &Bounds<Points>| {
-            let w = b.size.width.0;
-            if w > 40.0 && (w - container_width.get_untracked()).abs() > 0.5 {
-                container_width.set(w);
-                if !is_panning_layout.get() && !panning.get_untracked() {
-                    let (s_target, a_target) =
-                        if active_view.get_untracked() == StartScreenView::AppList {
-                            (-w, 0.0)
-                        } else {
-                            (0.0, w)
-                        };
-                    start_tx.set(s_target);
-                    apps_tx.set(a_target);
+    attach_wheel_step(
+        view()
+            .relative()
+            .w_full()
+            .flex_1()
+            .min_h(px(0.0))
+            .focusable(true)
+            .overflow_hidden()
+            .flex_col()
+            .bg(move || t.background())
+            .text_color(move || t.foreground())
+            .on_key_down(move |ev: &KeyEvent| match ev.key.as_str() {
+                "Escape" => {
+                    if open_folder_id.get_untracked().is_some() {
+                        trigger_wp_layout_spring();
+                        open_folder_id.set(None);
+                    } else if is_editing.get_untracked() {
+                        trigger_wp_layout_spring();
+                        if props.editing.get_untracked().is_none() {
+                            own_editing.set(false);
+                        }
+                        selected_tile_id.set(None);
+                        cx.emit(StartScreenEvent::EditingChange(false));
+                    }
                 }
+                "ArrowRight" if ev.modifiers.ctrl => {
+                    if active_view.get_untracked() == StartScreenView::Start {
+                        trigger_haptic(WpHaptic::Selection);
+                        switch_key(StartScreenView::AppList, 0.0);
+                    }
+                }
+                "ArrowLeft" if ev.modifiers.ctrl => {
+                    if active_view.get_untracked() == StartScreenView::AppList {
+                        trigger_haptic(WpHaptic::Selection);
+                        switch_key(StartScreenView::Start, 0.0);
+                    }
+                }
+                _ => {}
+            })
+            .on_layout(move |b: &Bounds<Points>| {
+                let w = b.size.width.0;
+                if w > 40.0 && (w - container_width.get_untracked()).abs() > 0.5 {
+                    container_width.set(w);
+                    if !is_panning_layout.get() && !panning.get_untracked() {
+                        let (s_target, a_target) =
+                            if active_view.get_untracked() == StartScreenView::AppList {
+                                (-w, 0.0)
+                            } else {
+                                (0.0, w)
+                            };
+                        start_tx.set(s_target);
+                        apps_tx.set(a_target);
+                    }
+                }
+            }),
+        true,
+        move |dir| {
+            if tile_drag.get_untracked().is_some() {
+                return;
             }
-        })
+            let cur = active_view.get_untracked();
+            if dir > 0 && cur == StartScreenView::Start {
+                trigger_haptic(WpHaptic::Selection);
+                switch_wheel(StartScreenView::AppList, 0.0);
+            } else if dir < 0 && cur == StartScreenView::AppList {
+                trigger_haptic(WpHaptic::Selection);
+                switch_wheel(StartScreenView::Start, 0.0);
+            }
+        },
+    )
         .on_touch(move |ev: &TouchEvent| {
             if tile_drag.get_untracked().is_some() {
                 return;
@@ -5386,6 +5591,9 @@ pub struct WpShellProps {
     /// Whether the Back key appears enabled (default `true`).
     #[prop(default = true)]
     pub can_go_back: Prop<bool>,
+    /// Whether forward navigation (mouse Forward side button, `Alt+Right`, right-edge swipe) is available (default `false`).
+    #[prop(default)]
+    pub can_go_forward: Prop<bool>,
     /// Controlled One-Handed Reachability state (translates viewport down `240pt`).
     pub one_handed: Prop<Option<bool>>,
     /// Applies OS `safe_area()` top/bottom insets around WP8.1 chrome (default `true`).
@@ -5426,6 +5634,8 @@ pub enum WpShellEvent {
     OneHandedChange(bool),
     /// Hardware/software Back button pressed when no system overlay intercepted it.
     Back,
+    /// Desktop/gesture Forward navigation requested (`Alt+Right`, `Cmd+]`, mouse Forward side button, or right-edge swipe).
+    Forward,
     /// Hardware/software Start button pressed.
     Start,
     /// Hardware/software Search button pressed.
@@ -5542,6 +5752,52 @@ pub fn WpShell(props: WpShellProps, cx: Scope<WpShellEvent>) -> impl IntoElement
     let set_oh_restore = set_oh.clone();
     let set_locked_unlock = set_locked.clone();
 
+    let can_shell_back = move || {
+        ac_open.get_untracked()
+            || ts_open.get_untracked()
+            || is_one_handed.get_untracked()
+            || props.can_go_back.get_untracked()
+    };
+    let trigger_shell_back: Rc<dyn Fn()> = {
+        let set_ac_sys = set_ac.clone();
+        let set_ts_sys = set_ts.clone();
+        let set_oh_sys = set_oh.clone();
+        Rc::new(move || {
+            if ac_open.get_untracked() {
+                set_ac_sys(false);
+            } else if ts_open.get_untracked() {
+                set_ts_sys(false);
+            } else if is_one_handed.get_untracked() {
+                set_oh_sys(false);
+            } else if props.can_go_back.get_untracked() {
+                cx.emit(WpShellEvent::Back);
+            }
+        })
+    };
+    let can_shell_forward = move || {
+        !ac_open.get_untracked()
+            && !ts_open.get_untracked()
+            && !is_locked.get_untracked()
+            && props.can_go_forward.get_untracked()
+    };
+    let trigger_shell_forward: Rc<dyn Fn()> = Rc::new(move || {
+        if can_shell_forward() {
+            cx.emit(WpShellEvent::Forward);
+        }
+    });
+
+    {
+        let back_kb = trigger_shell_back.clone();
+        let fwd_kb = trigger_shell_forward.clone();
+        bind_system_navigation(
+            can_shell_back,
+            move || back_kb(),
+            can_shell_forward,
+            move || fwd_kb(),
+        );
+    }
+    let predictive_back = bind_predictive_back(can_shell_back);
+
     let shell_surface = view()
         .relative()
         .w_full()
@@ -5550,6 +5806,7 @@ pub fn WpShell(props: WpShellProps, cx: Scope<WpShellEvent>) -> impl IntoElement
         .flex_col()
         .bg(move || t.background())
         .text_color(move || t.foreground())
+        .translate_x(move || px(predictive_back.get() * 28.0))
         .bind_translate_y(&one_handed_y)
     .child(when(
         move || props.status_bar.get(),
@@ -5648,35 +5905,56 @@ pub fn WpShell(props: WpShellProps, cx: Scope<WpShellEvent>) -> impl IntoElement
         },
     ));
 
-    view()
-        .relative()
-        .w_full()
-        .h_full()
-        .flex_col()
-        .overflow_hidden()
-        .bg(move || {
-            if props.status_bar.get() || props.system_nav_bar.get() {
-                t.chrome()
-            } else {
-                t.background()
-            }
-        })
-        .text_color(move || t.foreground())
-        .pt(move || {
-            if props.safe_area.get() {
-                px(safe_area().top.0)
-            } else {
-                px(0.0)
-            }
-        })
-        .pb(move || {
-            if props.safe_area.get() {
-                px(safe_area().bottom.0)
-            } else {
-                px(0.0)
-            }
-        })
-        .child(
+    let root_shell = attach_nav_gestures(
+        view()
+            .relative()
+            .w_full()
+            .h_full()
+            .flex_col()
+            .overflow_hidden()
+            .bg(move || {
+                if props.status_bar.get() || props.system_nav_bar.get() {
+                    t.chrome()
+                } else {
+                    t.background()
+                }
+            })
+            .text_color(move || t.foreground())
+            .pt(move || {
+                if props.safe_area.get() {
+                    px(safe_area().top.0)
+                } else {
+                    px(0.0)
+                }
+            })
+            .pb(move || {
+                if props.safe_area.get() {
+                    ime_bottom_inset(0.0)
+                } else {
+                    px(keyboard_height().0)
+                }
+            })
+            .pl(move || {
+                if props.safe_area.get() {
+                    safe_left(0.0)
+                } else {
+                    px(0.0)
+                }
+            })
+            .pr(move || {
+                if props.safe_area.get() {
+                    safe_right(0.0)
+                } else {
+                    px(0.0)
+                }
+            }),
+        can_shell_back,
+        move || trigger_shell_back(),
+        can_shell_forward,
+        move || trigger_shell_forward(),
+    );
+
+    root_shell.child(
             view()
                 .relative()
                 .w_full()

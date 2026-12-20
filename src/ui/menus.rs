@@ -2,7 +2,7 @@
 //! `contrast_bg` card over dimmed `scrim` and `0.94` scaled background feel),
 //! and [`DropdownMenu`] with checkbox, radio group, submenu, and shortcut parts.
 
-use std::{cell::Cell, collections::HashMap, rc::Rc, time::Duration};
+use std::{cell::{Cell, RefCell}, collections::HashMap, rc::Rc, time::Duration};
 
 use nsh_base::{
     ContextMenuEvents as BaseContextMenuEvents, MenuEvent as BaseMenuEvent,
@@ -11,14 +11,17 @@ use nsh_base::{
     submenu as base_submenu,
 };
 use nsh_core::{
-    ContextMenuEvent as CoreContextMenuEvent, MouseButton, MouseEvent, TouchEvent, TouchPhase,
+    ContextMenuEvent as CoreContextMenuEvent, KeyEvent, MouseButton, MouseEvent, TouchEvent,
+    TouchPhase,
     element::{ElementTarget, StyleRefinement},
     prelude::*,
 };
 
 use crate::{
     foundation::{
+        feedback::{WpHaptic, trigger_haptic},
         icons::{IconName, icon},
+        interaction::{safe_left, safe_right},
         motion::{
             press_tilt, swivel_in, play_motion, transition_all, transition_colors,
             transition_transform,
@@ -79,6 +82,49 @@ struct SubmenuContext {
     open: Signal<bool>,
     anchor: ElementRef,
     disabled: Prop<bool>,
+}
+
+/// Roving keyboard focus registry for inline / modal WP menu surfaces that are
+/// not backed by `nsh_base::Menu`.
+#[derive(Clone, Default)]
+struct MenuFocusContext {
+    items: Rc<RefCell<Vec<ElementRef>>>,
+    active_index: Rc<Cell<Option<usize>>>,
+}
+
+impl MenuFocusContext {
+    fn register(&self, node: ElementRef) {
+        self.items.borrow_mut().push(node);
+        let list = self.items.clone();
+        cleanup(move || {
+            list.borrow_mut().retain(|el| *el != node);
+        });
+    }
+
+    fn handle_key(&self, ev: &KeyEvent) {
+        let items = self.items.borrow();
+        let len = items.len();
+        if len == 0 {
+            return;
+        }
+        let next = match ev.key.as_str() {
+            "ArrowDown" => match self.active_index.get() {
+                Some(i) => (i + 1) % len,
+                None => 0,
+            },
+            "ArrowUp" => match self.active_index.get() {
+                Some(i) => (i + len - 1) % len,
+                None => len - 1,
+            },
+            "Home" => 0,
+            "End" => len - 1,
+            _ => return,
+        };
+        self.active_index.set(Some(next));
+        if let Some(el) = items.get(next) {
+            el.focus();
+        }
+    }
 }
 
 fn wp_menu_popup_style(s: StyleRefinement, t: WpThemeHandle, contrast: bool) -> StyleRefinement {
@@ -150,8 +196,15 @@ fn render_menu_row_inner(
 ) -> impl IntoElement {
     let open_ctx = OpenContext::try_of();
     let mode_ctx = use_context::<MenuModeContext>();
+    let focus_ctx = use_context::<MenuFocusContext>();
     let uses_base = mode_ctx.is_some_and(|m| m.uses_base_menu);
     let close_flag = close_on_select.unwrap_or(!checked.is_some());
+    let row_ref = element_ref();
+    if !uses_base
+        && let Some(fc) = focus_ctx
+    {
+        fc.register(row_ref);
+    }
 
     let item_px = if contrast {
         tokens::SPACE_4
@@ -161,6 +214,7 @@ fn render_menu_row_inner(
     let item_py = if contrast { 12.0 } else { tokens::SPACE_2 };
 
     let mut row = base_menu_item()
+        .element_ref(&row_ref)
         .disabled(disabled)
         .destructive(danger)
         .close_on_select(close_flag)
@@ -572,6 +626,9 @@ pub fn ContextMenu(props: ContextMenuProps, cx: Scope<MenuEvent>) -> impl IntoEl
             .popup_style(move |s| wp_menu_popup_style(s, t, true))
             .on_open_change(move |e: &BaseContextMenuEvents| {
                 if let BaseContextMenuEvents::OpenChange(next, _) = e {
+                    if *next {
+                        trigger_haptic(WpHaptic::Medium);
+                    }
                     if props.open.get_untracked().is_none() {
                         slot_open.set(*next);
                     }
@@ -638,9 +695,11 @@ pub fn ContextMenuTrigger(props: ContextMenuTriggerProps) -> impl IntoElement {
         let open_ctx = state.clone();
         let hold_ctx = state.clone();
         let pending_hold = stored(None::<Spawned<()>>);
+        let hold_origin = stored(None::<(f32, f32)>);
         el = el
             .on_context_menu(move |_e: &CoreContextMenuEvent| {
                 if !props.disabled.get_untracked() && !root_disabled.get_untracked() {
+                    trigger_haptic(WpHaptic::Medium);
                     open_ctx.set(true);
                 }
             })
@@ -648,24 +707,38 @@ pub fn ContextMenuTrigger(props: ContextMenuTriggerProps) -> impl IntoElement {
                 if props.disabled.get_untracked() || root_disabled.get_untracked() {
                     return;
                 }
+                let pt = e.points.first().map(|p| (f32::from(p.page.x), f32::from(p.page.y)));
                 match e.phase {
                     TouchPhase::Start => {
                         if let Some(t) = pending_hold.replace(None) {
                             t.cancel();
                         }
+                        hold_origin.replace(pt);
                         let h = hold_ctx.clone();
                         let task = set_timeout(Duration::from_millis(420), move || {
                             pending_hold.replace(None);
+                            hold_origin.replace(None);
+                            trigger_haptic(WpHaptic::Medium);
                             h.set(true);
                         });
                         pending_hold.replace(Some(task));
                     }
+                    TouchPhase::Move => {
+                        if let (Some((sx, sy)), Some((x, y))) = (hold_origin.get(), pt)
+                            && (x - sx).hypot(y - sy) > 10.0
+                        {
+                            hold_origin.replace(None);
+                            if let Some(t) = pending_hold.replace(None) {
+                                t.cancel();
+                            }
+                        }
+                    }
                     TouchPhase::End | TouchPhase::Cancel => {
+                        hold_origin.replace(None);
                         if let Some(t) = pending_hold.replace(None) {
                             t.cancel();
                         }
                     }
-                    TouchPhase::Move => {}
                 }
             });
     }
@@ -704,6 +777,8 @@ pub fn ContextMenuContent(props: ContextMenuContentProps) -> impl IntoElement {
             move || {
                 let cancel_s = state.clone();
                 let scrim_s = state.clone();
+                let focus_ctx = MenuFocusContext::default();
+                provide_context(focus_ctx.clone());
                 let anim = motion();
                 play_motion(&anim, swivel_in());
                 base_modal()
@@ -734,10 +809,14 @@ pub fn ContextMenuContent(props: ContextMenuContentProps) -> impl IntoElement {
                             .inset_0()
                             .items_center()
                             .justify_center()
-                            .p(px(tokens::SPACE_6))
+                            .py(px(tokens::SPACE_6))
+                            .pl(move || safe_left(tokens::SPACE_6))
+                            .pr(move || safe_right(tokens::SPACE_6))
                             .pointer_events(PointerEvents::BoxNone)
                             .child(
                                 reset_inherited(view())
+                                    .focusable(true)
+                                    .on_key_down(move |ev: &KeyEvent| focus_ctx.handle_key(ev))
                                     .bind_motion(&anim)
                                     .w_full()
                                     .max_w(relative(1.0))
@@ -1152,8 +1231,16 @@ pub fn ContextMenuSubTrigger(props: ContextMenuSubTriggerProps) -> impl IntoElem
     let sub_disabled = sub.as_ref().map(|s| s.disabled);
     let is_disabled = move || sub_disabled.is_some_and(|d| d.get());
     let open = sub.as_ref().map(|s| s.open);
+    let focus_ctx = use_context::<MenuFocusContext>();
+    let sub_ref = element_ref();
+    if let Some(fc) = focus_ctx {
+        fc.register(sub_ref);
+    }
     let mut row = transition_colors(view())
+        .element_ref(&sub_ref)
         .role(AccessibilityRole::Menuitem)
+        .focusable(move || !is_disabled())
+        .cursor_pointer()
         .disabled(is_disabled)
         .min_h(px(tokens::TOUCH_TARGET))
         .px(px(tokens::SPACE_4))
@@ -1171,6 +1258,25 @@ pub fn ContextMenuSubTrigger(props: ContextMenuSubTriggerProps) -> impl IntoElem
                 .text_color(move || t.on_accent())
         })
         .disabled_style(|s| s.opacity(0.4).cursor(Cursor::Default))
+        .on_mouse_enter(move |_: &MouseEvent| {
+            if !is_disabled()
+                && let Some(o) = open
+            {
+                o.set(true);
+            }
+        })
+        .on_key_down(move |ev: &KeyEvent| {
+            if is_disabled() {
+                return;
+            }
+            if let Some(o) = open {
+                match ev.key.as_str() {
+                    "ArrowRight" | "Enter" | " " => o.set(true),
+                    "ArrowLeft" | "Escape" => o.set(false),
+                    _ => {}
+                }
+            }
+        })
         .on_press(move || {
             if !is_disabled() {
                 if let Some(o) = open {
@@ -1439,6 +1545,8 @@ pub fn DropdownMenuContent(props: DropdownMenuContentProps) -> impl IntoElement 
             let shown = c.open.clone();
             let change = c.open.clone();
             let anchor_target = c.anchor;
+            let focus_ctx = MenuFocusContext::default();
+            provide_context(focus_ctx.clone());
             base_popover()
                 .open(move || Some(shown.get()))
                 .anchor(move || Option::<ElementTarget>::from(anchor_target))
@@ -1452,7 +1560,13 @@ pub fn DropdownMenuContent(props: DropdownMenuContentProps) -> impl IntoElement 
                         change.set(*next);
                     }
                 })
-                .child(view().flex_col().child(props.children))
+                .child(
+                    view()
+                        .focusable(true)
+                        .on_key_down(move |ev: &KeyEvent| focus_ctx.handle_key(ev))
+                        .flex_col()
+                        .child(props.children),
+                )
                 .into_element()
         }
         _ => view()

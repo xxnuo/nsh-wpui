@@ -13,7 +13,7 @@ use nsh_base::{
     title_bar as base_title_bar, toolbar,
 };
 use nsh_core::{
-    AccessibilityCurrent, AccessibilityState,
+    AccessibilityCurrent, AccessibilityState, TouchEvent, TouchPhase,
     element::StyleRefinement,
     geometry::Axis,
     prelude::*,
@@ -21,7 +21,12 @@ use nsh_core::{
 
 use crate::{
     foundation::{
+        feedback::{WpHaptic, trigger_haptic},
         icons::{IconName, icon},
+        interaction::{
+            attach_nav_gestures, bind_predictive_back, bind_system_back, bind_system_navigation,
+            touch_hit_slop,
+        },
         motion::{
             SlideDirection, continuum_in, play_motion, press_tilt, slide_in, swivel_in,
             timing_fast, transition_colors, trigger_wp_layout_spring, turnstile_back_in,
@@ -63,9 +68,11 @@ pub enum WpTransition {
 #[derive(Clone)]
 pub struct WpNavController {
     stack: Memo<Vec<SharedString>>,
+    forward_stack: Memo<Vec<SharedString>>,
     current: Memo<SharedString>,
     push_fn: Rc<dyn Fn(SharedString, Option<WpTransition>)>,
     pop_fn: Rc<dyn Fn()>,
+    forward_fn: Rc<dyn Fn()>,
     replace_fn: Rc<dyn Fn(SharedString, Option<WpTransition>)>,
     home_fn: Rc<dyn Fn()>,
 }
@@ -90,6 +97,16 @@ impl WpNavController {
         can
     }
 
+    /// Re-applies the most recently popped route from the forward history stack;
+    /// returns `true` if a route was restored.
+    pub fn go_forward(&self) -> bool {
+        let can = self.can_go_forward();
+        if can {
+            (self.forward_fn)();
+        }
+        can
+    }
+
     /// Replaces the active top route without growing the backstack.
     pub fn replace(&self, route: impl Into<SharedString>) {
         (self.replace_fn)(route.into(), None);
@@ -110,6 +127,11 @@ impl WpNavController {
         self.stack.with(|s| s.len() > 1)
     }
 
+    /// Returns `true` when there is at least one forward route in history.
+    pub fn can_go_forward(&self) -> bool {
+        self.forward_stack.with(|s| !s.is_empty())
+    }
+
     /// Returns the current backstack depth (`>= 1`).
     pub fn depth(&self) -> usize {
         self.stack.with(Vec::len)
@@ -118,6 +140,11 @@ impl WpNavController {
     /// Returns a snapshot of the full route backstack (root first, active last).
     pub fn stack(&self) -> Vec<SharedString> {
         self.stack.get()
+    }
+
+    /// Returns a snapshot of the forward history stack (most recently popped last).
+    pub fn forward_stack(&self) -> Vec<SharedString> {
+        self.forward_stack.get()
     }
 }
 
@@ -141,6 +168,12 @@ pub struct NavigationFrameProps {
     /// Transition choreography played on navigation (`"turnstile"`, `"continuum"`, `"swivel"`, `"slide"`, `"none"`).
     #[prop(default)]
     pub transition: Prop<WpTransition>,
+    /// Enables edge-swipe back/forward gestures and desktop mouse Back/Forward side buttons (default `true`).
+    #[prop(default = true)]
+    pub enable_gestures: Prop<bool>,
+    /// Enables Android system back (`on_back_press` / `on_back_progress`) and desktop `Alt+Left`/`Alt+Right` shortcuts (default `true`).
+    #[prop(default = true)]
+    pub enable_shortcuts: Prop<bool>,
     /// Content inside the navigation viewport (typically reads [`use_wp_nav`] to render the active route).
     pub children: Prop<Children>,
 }
@@ -148,7 +181,7 @@ pub struct NavigationFrameProps {
 /// Events emitted by [`NavigationFrame`].
 #[derive(Debug, Clone, PartialEq, Event)]
 pub enum NavigationFrameEvent {
-    /// Active route changed (via `push`, `pop`, `replace`, or `go_home`).
+    /// Active route changed (via `push`, `pop`, `go_forward`, `replace`, or `go_home`).
     #[args(route)]
     Navigate(SharedString),
     /// Full backstack changed.
@@ -156,6 +189,8 @@ pub enum NavigationFrameEvent {
     StackChange(Vec<SharedString>),
     /// Popped back to an earlier route.
     Back,
+    /// Moved forward to a previously popped route.
+    Forward,
 }
 
 /// Windows Phone backstack navigation viewport with `push` / `pop` / `replace` /
@@ -172,6 +207,7 @@ pub fn NavigationFrame(
         .get_untracked()
         .unwrap_or_else(|| props.default_route.get_untracked());
     let own_stack = signal(vec![initial]);
+    let own_forward = signal(Vec::<SharedString>::new());
     let next_transition = signal(None::<WpTransition>);
     let forward_dir = signal(true);
 
@@ -201,6 +237,7 @@ pub fn NavigationFrame(
         }
         s
     });
+    let forward_stack = computed(move || own_forward.get());
 
     let current = computed(move || {
         props
@@ -262,23 +299,43 @@ pub fn NavigationFrame(
         cx.emit(NavigationFrameEvent::Navigate(top));
     };
 
+    let pop_action: Rc<dyn Fn()> = Rc::new(move || {
+        let mut next = own_stack.get_untracked();
+        if next.len() > 1 {
+            if let Some(popped) = next.pop() {
+                own_forward.update(|f| f.push(popped));
+            }
+            emit_stack(next, false, None);
+            cx.emit(NavigationFrameEvent::Back);
+        }
+    });
+    let forward_action: Rc<dyn Fn()> = Rc::new(move || {
+        let popped = own_forward.with_untracked(|f| f.last().cloned());
+        if let Some(route) = popped {
+            own_forward.update(|f| {
+                let _ = f.pop();
+            });
+            let mut next = own_stack.get_untracked();
+            next.push(route);
+            emit_stack(next, true, None);
+            cx.emit(NavigationFrameEvent::Forward);
+        }
+    });
+
     let controller = WpNavController {
         stack,
+        forward_stack,
         current,
         push_fn: Rc::new(move |route: SharedString, tr: Option<WpTransition>| {
+            own_forward.set(Vec::new());
             let mut next = own_stack.get_untracked();
             next.push(route);
             emit_stack(next, true, tr);
         }),
-        pop_fn: Rc::new(move || {
-            let mut next = own_stack.get_untracked();
-            if next.len() > 1 {
-                next.pop();
-                emit_stack(next, false, None);
-                cx.emit(NavigationFrameEvent::Back);
-            }
-        }),
+        pop_fn: pop_action.clone(),
+        forward_fn: forward_action.clone(),
         replace_fn: Rc::new(move |route: SharedString, tr: Option<WpTransition>| {
+            own_forward.set(Vec::new());
             let mut next = own_stack.get_untracked();
             if next.is_empty() {
                 next.push(route);
@@ -290,6 +347,7 @@ pub fn NavigationFrame(
         home_fn: Rc::new(move || {
             let mut next = own_stack.get_untracked();
             if next.len() > 1 {
+                own_forward.set(Vec::new());
                 next.truncate(1);
                 emit_stack(next, false, None);
                 cx.emit(NavigationFrameEvent::Back);
@@ -299,24 +357,53 @@ pub fn NavigationFrame(
 
     provide_context(WpNavContext(controller));
 
-    wp_perspective_stage(
+    let can_back_nav = move || {
+        props.enable_shortcuts.get_untracked() && own_stack.with_untracked(|s| s.len() > 1)
+    };
+    let can_fwd_nav = move || {
+        props.enable_shortcuts.get_untracked() && own_forward.with_untracked(|f| !f.is_empty())
+    };
+    {
+        let pop_kb = pop_action.clone();
+        let fwd_kb = forward_action.clone();
+        bind_system_navigation(
+            can_back_nav,
+            move || pop_kb(),
+            can_fwd_nav,
+            move || fwd_kb(),
+        );
+    }
+    let back_progress = bind_predictive_back(can_back_nav);
+
+    let root = attach_nav_gestures(
+        wp_perspective_stage(
+            view()
+                .w_full()
+                .flex_1()
+                .min_w(px(0.0))
+                .min_h(px(0.0))
+                .flex_col()
+                .overflow_hidden()
+                .bg(move || t.background())
+                .text_color(move || t.foreground()),
+        ),
+        move || props.enable_gestures.get_untracked() && own_stack.with_untracked(|s| s.len() > 1),
+        move || pop_action(),
+        move || {
+            props.enable_gestures.get_untracked()
+                && own_forward.with_untracked(|f| !f.is_empty())
+        },
+        move || forward_action(),
+    );
+
+    root.child(
         view()
             .w_full()
             .flex_1()
             .min_w(px(0.0))
             .min_h(px(0.0))
             .flex_col()
-            .overflow_hidden()
-            .bg(move || t.background())
-            .text_color(move || t.foreground()),
-    )
-    .child(
-        view()
-            .w_full()
-            .flex_1()
-            .min_w(px(0.0))
-            .min_h(px(0.0))
-            .flex_col()
+            .translate_x(move || px(back_progress.get() * 28.0))
             .style_with(move |s| match active_transition.get() {
                 WpTransition::Turnstile => s.origin_left(),
                 WpTransition::Swivel => s.origin_top(),
@@ -350,6 +437,7 @@ pub enum TabsVariant {
 struct TabsContext {
     value: Prop<Option<SharedString>>,
     own: Signal<Option<SharedString>>,
+    tabs: Signal<Vec<SharedString>>,
     variant: Prop<TabsVariant>,
     size: Prop<ControlSize>,
     cx: Scope<TabsEvent>,
@@ -370,16 +458,41 @@ impl TabsContext {
         }
     }
 
+    fn register_tab(self, v: SharedString) {
+        self.tabs.update(|list| {
+            if !list.contains(&v) {
+                list.push(v);
+            }
+        });
+    }
+
     fn request(self, next: SharedString) {
         let cur = untracked(move || self.value.get().or_else(|| self.own.get()));
         if cur.as_ref() == Some(&next) {
             return;
         }
+        trigger_haptic(WpHaptic::Selection);
         trigger_wp_layout_spring();
         if self.value.with_untracked(Option::is_none) {
             self.own.set(Some(next.clone()));
         }
         self.cx.emit(TabsEvent::Change(next));
+    }
+
+    fn step(self, delta: isize) {
+        let list = self.tabs.get_untracked();
+        if list.len() < 2 {
+            return;
+        }
+        let cur = untracked(move || self.value.get().or_else(|| self.own.get()));
+        let idx = cur
+            .as_ref()
+            .and_then(|c| list.iter().position(|t| t == c))
+            .unwrap_or(0);
+        let next_idx = (idx as isize + delta).rem_euclid(list.len() as isize) as usize;
+        if let Some(target) = list.get(next_idx).cloned() {
+            self.request(target);
+        }
     }
 }
 
@@ -415,9 +528,12 @@ pub enum TabsEvent {
 #[component]
 pub fn Tabs(props: TabsProps, cx: Scope<TabsEvent>) -> impl IntoElement {
     let own = signal(props.default_value.get_untracked());
+    let tabs = signal(Vec::<SharedString>::new());
+    let swipe_start = signal(None::<(f32, f32)>);
     let ctx = TabsContext {
         value: props.value,
         own,
+        tabs,
         variant: props.variant,
         size: props.size,
         cx,
@@ -429,6 +545,30 @@ pub fn Tabs(props: TabsProps, cx: Scope<TabsEvent>) -> impl IntoElement {
         .flex_col()
         .gap(px(tokens::SPACE_3))
         .optional_label(props.accessibility_label)
+        .on_key_down(move |e: &KeyEvent| {
+            if e.modifiers.ctrl && e.key.as_str() == "Tab" {
+                ctx.step(if e.modifiers.shift { -1 } else { 1 });
+            }
+        })
+        .on_touch(move |e: &TouchEvent| match e.phase {
+            TouchPhase::Start => {
+                if let Some(pt) = e.points.first() {
+                    swipe_start.set(Some((pt.location.x.0, pt.location.y.0)));
+                }
+            }
+            TouchPhase::End => {
+                if let (Some((sx, sy)), Some(pt)) = (swipe_start.get_untracked(), e.points.first()) {
+                    let dx = pt.location.x.0 - sx;
+                    let dy = pt.location.y.0 - sy;
+                    if dx.abs() >= 48.0 && dx.abs() > dy.abs() * 1.3 {
+                        ctx.step(if dx < 0.0 { 1 } else { -1 });
+                    }
+                }
+                swipe_start.set(None);
+            }
+            TouchPhase::Cancel => swipe_start.set(None),
+            TouchPhase::Move => {}
+        })
         .child(props.children)
 }
 
@@ -499,7 +639,16 @@ fn render_tab_item(
     if let Some(c) = ctx
         && !disabled.get_untracked()
     {
-        c.seed(value.get_untracked());
+        let initial_val = value.get_untracked();
+        c.seed(initial_val.clone());
+        c.register_tab(initial_val.clone());
+        let rm_tabs = c.tabs;
+        cleanup(move || {
+            if let Some(mut list) = untracked(|| rm_tabs.try_get()) {
+                list.retain(|v| v != &initial_val);
+                rm_tabs.try_set(list);
+            }
+        });
     }
 
     let is_selected = move || ctx.is_some_and(|c| value.with(|v| c.is(v)));
@@ -1114,15 +1263,29 @@ pub fn MasterDetails(
         cx.emit(MasterDetailsEvent::Back);
     };
 
-    view()
-        .w_full()
-        .flex_1()
-        .min_w(px(0.0))
-        .min_h(px(0.0))
-        .overflow_hidden()
-        .on_layout(move |b: &Bounds<Points>| width.set(b.size.width.0))
-        .bg(move || t.background())
-        .text_color(move || t.foreground())
+    let can_stacked_back = move || !is_split.get_untracked() && detail_open.get_untracked();
+    bind_system_back(can_stacked_back, close_detail);
+    on_key("escape", move |_| {
+        if can_stacked_back() {
+            close_detail();
+        }
+    });
+
+    attach_nav_gestures(
+        view()
+            .w_full()
+            .flex_1()
+            .min_w(px(0.0))
+            .min_h(px(0.0))
+            .overflow_hidden()
+            .on_layout(move |b: &Bounds<Points>| width.set(b.size.width.0))
+            .bg(move || t.background())
+            .text_color(move || t.foreground()),
+        can_stacked_back,
+        close_detail,
+        || false,
+        || {},
+    )
         .child(dynamic(move || {
             if is_split.get() {
                 view()
@@ -1193,6 +1356,7 @@ pub fn MasterDetails(
                                     .focusable(true)
                                     .cursor_pointer()
                                     .size(px(36.0))
+                                    .hit_slop(touch_hit_slop(36.0, 36.0))
                                     .flex_shrink_0()
                                     .flex_row()
                                     .items_center()
@@ -1561,6 +1725,7 @@ fn metro_page_cell(
             .focusable(move || !disabled())
             .disabled(disabled)
             .cursor_pointer()
+            .hit_slop(touch_hit_slop(36.0, 36.0))
             .min_w(px(36.0))
             .h(px(36.0))
             .px(px(tokens::SPACE_2))
@@ -1591,9 +1756,14 @@ fn metro_page_cell(
                     s.bg(move || t.foreground().opacity(0.08))
                 }
             })
+            .focus_visible(move |s| {
+                s.outline(px(tokens::BORDER))
+                    .outline_color(move || t.accent())
+            })
             .active(move |s| press_tilt(s, disabled))
             .on_press(move || {
                 if !disabled() {
+                    trigger_haptic(WpHaptic::Selection);
                     on_press();
                 }
             }),
@@ -1641,6 +1811,7 @@ pub fn Pagination(props: PaginationProps, cx: Scope<PaginationEvent>) -> impl In
     let go = move |next: u32| p_ctx.go(next);
 
     let has_children = !props.children.get_untracked().is_empty();
+    let swipe_start = signal(None::<(f32, f32)>);
 
     view()
         .role(AccessibilityRole::Navigation)
@@ -1656,6 +1827,66 @@ pub fn Pagination(props: PaginationProps, cx: Scope<PaginationEvent>) -> impl In
         .flex_wrap()
         .items_center()
         .gap(px(tokens::SPACE_1))
+        .on_key_down(move |e: &KeyEvent| {
+            if props.disabled.get_untracked() {
+                return;
+            }
+            let cur = active_page.get_untracked();
+            let total = props.total_pages.get_untracked().max(1);
+            match e.key.as_str() {
+                "ArrowLeft" if cur > 1 => {
+                    trigger_haptic(WpHaptic::Selection);
+                    go(cur - 1);
+                }
+                "ArrowRight" if cur < total => {
+                    trigger_haptic(WpHaptic::Selection);
+                    go(cur + 1);
+                }
+                "Home" if cur > 1 => {
+                    trigger_haptic(WpHaptic::Selection);
+                    go(1);
+                }
+                "End" if cur < total => {
+                    trigger_haptic(WpHaptic::Selection);
+                    go(total);
+                }
+                _ => {}
+            }
+        })
+        .on_touch(move |e: &TouchEvent| {
+            if props.disabled.get_untracked() {
+                return;
+            }
+            match e.phase {
+                TouchPhase::Start => {
+                    if let Some(pt) = e.points.first() {
+                        swipe_start.set(Some((pt.location.x.0, pt.location.y.0)));
+                    }
+                }
+                TouchPhase::End => {
+                    if let (Some((sx, sy)), Some(pt)) =
+                        (swipe_start.get_untracked(), e.points.first())
+                    {
+                        let dx = pt.location.x.0 - sx;
+                        let dy = pt.location.y.0 - sy;
+                        if dx.abs() >= 44.0 && dx.abs() > dy.abs() * 1.3 {
+                            let cur = active_page.get_untracked();
+                            let total = props.total_pages.get_untracked().max(1);
+                            if dx < 0.0 && cur < total {
+                                trigger_haptic(WpHaptic::Selection);
+                                go(cur + 1);
+                            } else if dx > 0.0 && cur > 1 {
+                                trigger_haptic(WpHaptic::Selection);
+                                go(cur - 1);
+                            }
+                        }
+                    }
+                    swipe_start.set(None);
+                }
+                TouchPhase::Cancel => swipe_start.set(None),
+                TouchPhase::Move => {}
+            }
+        })
         .child(if has_children {
             view()
                 .w_full()
@@ -1967,7 +2198,7 @@ pub fn Stepper(props: StepperProps, cx: Scope<StepperEvent>) -> impl IntoElement
     let active_step = computed(move || props.step.get().unwrap_or_else(|| own_step.get()).max(1));
     let steps = signal(Vec::<u32>::new());
 
-    provide_context(StepperContext {
+    let s_ctx = StepperContext {
         step: active_step,
         step_prop: props.step,
         own_step,
@@ -1975,12 +2206,27 @@ pub fn Stepper(props: StepperProps, cx: Scope<StepperEvent>) -> impl IntoElement
         selectable: props.selectable,
         steps,
         cx,
-    });
+    };
+    provide_context(s_ctx);
 
     view()
         .role(AccessibilityRole::Group)
         .w_full()
         .min_w(px(0.0))
+        .on_key_down(move |e: &KeyEvent| {
+            if !props.selectable.get_untracked() {
+                return;
+            }
+            let prev_key = matches!(e.key.as_str(), "ArrowLeft" | "ArrowUp");
+            let cur = active_step.get_untracked();
+            if prev_key && cur > 1 {
+                trigger_haptic(WpHaptic::Selection);
+                s_ctx.select(cur - 1);
+            } else if e.key.as_str() == "Home" && cur > 1 {
+                trigger_haptic(WpHaptic::Selection);
+                s_ctx.select(1);
+            }
+        })
         .style_with(move |s| {
             if props.orientation.get() == Axis::Vertical {
                 s.flex_col()
@@ -2110,6 +2356,11 @@ pub fn StepperItem(props: StepperItemProps, _cx: Scope<NoEvent>) -> impl IntoEle
             }
         })
         .focusable(can_press)
+        .hit_slop(touch_hit_slop(28.0, 28.0))
+        .focus_visible(move |s| {
+            s.outline(px(tokens::BORDER))
+                .outline_color(move || t.accent())
+        })
         .cursor(move || {
             if can_press() {
                 Cursor::Pointer
@@ -2132,6 +2383,7 @@ pub fn StepperItem(props: StepperItemProps, _cx: Scope<NoEvent>) -> impl IntoEle
             if let Some(c) = ctx
                 && can_press()
             {
+                trigger_haptic(WpHaptic::Selection);
                 c.select(props.step.get_untracked());
             }
         })

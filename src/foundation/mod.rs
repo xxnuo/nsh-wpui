@@ -11,6 +11,8 @@ pub mod i18n;
 /// Official `WindowsIcons` SVG catalog (`IconName`, `icon`, `labeled_icon`, `WpIcons`).
 pub mod icons;
 mod icons_catalog;
+/// Cross-platform mobile and desktop gestures, navigation, IME, and safe-area helpers.
+pub mod interaction;
 /// Windows Phone easing curves, `Turnstile`/`Swivel`/`Continuum`/`Slide`/`Tilt`, and `loops_paused`.
 pub mod motion;
 /// Shared control enums (`ControlSize`, `ButtonVariant`) and builder shorthand macros.
@@ -35,6 +37,12 @@ pub use i18n::{
     is_chinese, is_rtl, is_traditional_chinese, set_app_locale, wp_text, wp_text_args,
 };
 pub use icons::{ICON_SIZE, IconName, WpIcons, icon, labeled_icon};
+pub use interaction::{
+    EDGE_SWIPE_THRESHOLD, EDGE_SWIPE_VELOCITY, EDGE_SWIPE_ZONE, MIN_TOUCH_TARGET,
+    attach_drum_gestures, attach_nav_gestures, attach_pinch_zoom, attach_wheel_step,
+    bind_predictive_back, bind_system_back, bind_system_navigation, ime_bottom_inset, safe_bottom,
+    safe_left, safe_right, safe_top, touch_hit_slop, wheel_delta_points,
+};
 pub use motion::{
     CONTROL_TILT_MAX_DEG, EASE_IN_BEZIER, EASE_OUT_BEZIER, SlideDirection, TILE_TILT_MAX_DEG,
     VelocityTracker, WpPresence, continuum_in, continuum_out, control_tilt, duration_fast,

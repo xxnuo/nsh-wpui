@@ -7,18 +7,23 @@
 use std::{cell::RefCell, rc::Rc, time::Duration};
 
 use nsh_core::{
-    AccessibilityState, TouchEvent, TouchPhase,
+    AccessibilityState, KeyEvent, TouchEvent, TouchPhase, WheelEvent,
     audio::{AudioEvent, PlayerSettings},
     canvas::{LineCap, LineJoin},
-    element::{AudioPlayer, Painter, audio_available, audio_player, canvas, video},
+    element::{AudioPlayer, ImageSrc, Painter, audio_available, audio_player, canvas, overlay, video},
     prelude::*,
 };
 
 use crate::{
     foundation::{
         drag_scroll::{claim_pointer, release_pointer},
+        feedback::{WpHaptic, trigger_haptic},
         icons::{IconName, icon},
-        motion::{loops_paused, press_tilt, timing_fast, transition_colors},
+        interaction::{
+            attach_pinch_zoom, attach_wheel_step, bind_system_back, safe_bottom, safe_left,
+            safe_right, safe_top, touch_hit_slop, wheel_delta_points,
+        },
+        motion::{WpPresence, loops_paused, press_tilt, timing_fast, transition_colors},
         typography,
     },
     theme::{WpThemeHandle, scoped_theme},
@@ -785,14 +790,50 @@ pub fn MediaPlayer(props: MediaPlayerProps, cx: Scope<MediaPlayerEvent>) -> impl
                     )
                     .into_element()
             } else {
+                let stage_w = signal(320.0_f32);
+                let last_tap = stored(None::<(f64, f32)>);
                 view()
                     .w_full()
+                    .focusable(true)
                     .p(px(tokens::SPACE_4))
                     .bg(move || t.surface())
                     .border_2()
                     .border_color(move || t.border())
                     .flex_col()
                     .gap(px(tokens::SPACE_4))
+                    .on_layout(move |b: &Bounds<Points>| {
+                        stage_w.set(b.size.width.0.max(1.0));
+                    })
+                    .on_key_down(move |ev: &KeyEvent| match ev.key.as_str() {
+                        " " => set_playing(!is_playing.get_untracked()),
+                        "ArrowLeft" => seek_to(current_position.get_untracked() - 5.0),
+                        "ArrowRight" => seek_to(current_position.get_untracked() + 5.0),
+                        "ArrowUp" => set_volume(current_volume.get_untracked() + 0.05),
+                        "ArrowDown" => set_volume(current_volume.get_untracked() - 0.05),
+                        "m" | "M" => toggle_muted(),
+                        _ => {}
+                    })
+                    .on_touch(move |ev: &TouchEvent| {
+                        if ev.phase != TouchPhase::End {
+                            return;
+                        }
+                        if let Some(pt) = ev.points.first() {
+                            let x = pt.location.x.0;
+                            let now_ms = ev.timestamp;
+                            if let Some((prev_ms, prev_x)) = last_tap.get()
+                                && (now_ms - prev_ms).abs() < 320.0
+                                && (x - prev_x).abs() < 48.0
+                            {
+                                last_tap.replace(None);
+                                trigger_haptic(WpHaptic::Light);
+                                let half = stage_w.get_untracked() * 0.5;
+                                let delta = if x < half { -10.0 } else { 10.0 };
+                                seek_to(current_position.get_untracked() + delta);
+                            } else {
+                                last_tap.replace(Some((now_ms, x)));
+                            }
+                        }
+                    })
                     .child(make_video_stage())
                     .child(
                         view()
@@ -858,38 +899,44 @@ pub fn MediaPlayer(props: MediaPlayerProps, cx: Scope<MediaPlayerEvent>) -> impl
                             .flex_col()
                             .gap(px(tokens::SPACE_1))
                             .child(
-                                view()
-                                    .role(AccessibilityRole::Adjustable)
-                                    .label("Playback timeline")
-                                    .focusable(true)
-                                    .cursor_pointer()
-                                    .w_full()
-                                    .h(px(tokens::TOUCH_TARGET))
-                                    .justify_center()
-                                    .on_layout(move |b: &Bounds<Points>| {
-                                        scrub_width.set(b.size.width.0.max(1.0));
-                                    })
-                                    .on_touch(move |ev: &TouchEvent| {
-                                        if let Some(pt) = ev.points.first() {
-                                            match ev.phase {
-                                                TouchPhase::Start => {
-                                                    claim_pointer(pt.id);
-                                                    scrubbing.set(true);
-                                                    scrub_from_x(pt.location.x.0);
-                                                }
-                                                TouchPhase::Move => {
-                                                    if scrubbing.get_untracked() {
+                                attach_wheel_step(
+                                    view()
+                                        .role(AccessibilityRole::Adjustable)
+                                        .label("Playback timeline")
+                                        .focusable(true)
+                                        .cursor_pointer()
+                                        .w_full()
+                                        .h(px(tokens::TOUCH_TARGET))
+                                        .justify_center()
+                                        .on_layout(move |b: &Bounds<Points>| {
+                                            scrub_width.set(b.size.width.0.max(1.0));
+                                        })
+                                        .on_touch(move |ev: &TouchEvent| {
+                                            if let Some(pt) = ev.points.first() {
+                                                match ev.phase {
+                                                    TouchPhase::Start => {
+                                                        claim_pointer(pt.id);
+                                                        scrubbing.set(true);
                                                         scrub_from_x(pt.location.x.0);
                                                     }
-                                                }
-                                                TouchPhase::End | TouchPhase::Cancel => {
-                                                    release_pointer(pt.id);
-                                                    scrubbing.set(false);
+                                                    TouchPhase::Move => {
+                                                        if scrubbing.get_untracked() {
+                                                            scrub_from_x(pt.location.x.0);
+                                                        }
+                                                    }
+                                                    TouchPhase::End | TouchPhase::Cancel => {
+                                                        release_pointer(pt.id);
+                                                        scrubbing.set(false);
+                                                    }
                                                 }
                                             }
-                                        }
-                                    })
-                                    .child(
+                                        }),
+                                    true,
+                                    move |dir| {
+                                        seek_to(current_position.get_untracked() + (dir as f64) * 5.0);
+                                    },
+                                )
+                                .child(
                                         view()
                                             .relative()
                                             .w_full()
@@ -950,6 +997,7 @@ pub fn MediaPlayer(props: MediaPlayerProps, cx: Scope<MediaPlayerEvent>) -> impl
                                             .focusable(true)
                                             .cursor_pointer()
                                             .h(px(36.0))
+                                            .hit_slop(touch_hit_slop(44.0, 36.0))
                                             .px(px(tokens::SPACE_2))
                                             .border_1()
                                             .border_color(move || {
@@ -996,6 +1044,7 @@ pub fn MediaPlayer(props: MediaPlayerProps, cx: Scope<MediaPlayerEvent>) -> impl
                                             .focusable(true)
                                             .cursor_pointer()
                                             .h(px(36.0))
+                                            .hit_slop(touch_hit_slop(44.0, 36.0))
                                             .px(px(tokens::SPACE_2))
                                             .border_1()
                                             .border_color(move || {
@@ -1081,6 +1130,7 @@ pub fn MediaPlayer(props: MediaPlayerProps, cx: Scope<MediaPlayerEvent>) -> impl
                                             .focusable(true)
                                             .cursor_pointer()
                                             .size(px(36.0))
+                                            .hit_slop(touch_hit_slop(36.0, 36.0))
                                             .flex_row()
                                             .items_center()
                                             .justify_center()
@@ -1104,38 +1154,46 @@ pub fn MediaPlayer(props: MediaPlayerProps, cx: Scope<MediaPlayerEvent>) -> impl
                                             })),
                                     )
                                     .child(
-                                        view()
-                                            .role(AccessibilityRole::Adjustable)
-                                            .label("Volume")
-                                            .focusable(true)
-                                            .cursor_pointer()
-                                            .w(px(76.0))
-                                            .h(px(36.0))
-                                            .justify_center()
-                                            .on_layout(move |b: &Bounds<Points>| {
-                                                volume_width.set(b.size.width.0.max(1.0));
-                                            })
-                                            .on_touch(move |ev: &TouchEvent| {
-                                                if let Some(pt) = ev.points.first() {
-                                                    match ev.phase {
-                                                        TouchPhase::Start => {
-                                                            claim_pointer(pt.id);
-                                                            volume_dragging.set(true);
-                                                            vol_from_x(pt.location.x.0);
-                                                        }
-                                                        TouchPhase::Move => {
-                                                            if volume_dragging.get_untracked() {
+                                        attach_wheel_step(
+                                            view()
+                                                .role(AccessibilityRole::Adjustable)
+                                                .label("Volume")
+                                                .focusable(true)
+                                                .cursor_pointer()
+                                                .w(px(76.0))
+                                                .h(px(36.0))
+                                                .hit_slop(touch_hit_slop(76.0, 36.0))
+                                                .justify_center()
+                                                .on_layout(move |b: &Bounds<Points>| {
+                                                    volume_width.set(b.size.width.0.max(1.0));
+                                                })
+                                                .on_touch(move |ev: &TouchEvent| {
+                                                    if let Some(pt) = ev.points.first() {
+                                                        match ev.phase {
+                                                            TouchPhase::Start => {
+                                                                claim_pointer(pt.id);
+                                                                volume_dragging.set(true);
                                                                 vol_from_x(pt.location.x.0);
                                                             }
-                                                        }
-                                                        TouchPhase::End | TouchPhase::Cancel => {
-                                                            release_pointer(pt.id);
-                                                            volume_dragging.set(false);
+                                                            TouchPhase::Move => {
+                                                                if volume_dragging.get_untracked() {
+                                                                    vol_from_x(pt.location.x.0);
+                                                                }
+                                                            }
+                                                            TouchPhase::End | TouchPhase::Cancel => {
+                                                                release_pointer(pt.id);
+                                                                volume_dragging.set(false);
+                                                            }
                                                         }
                                                     }
-                                                }
-                                            })
-                                            .child(
+                                                }),
+                                            false,
+                                            move |dir| {
+                                                let delta = if dir < 0 { 0.05 } else { -0.05 };
+                                                set_volume(current_volume.get_untracked() + delta);
+                                            },
+                                        )
+                                        .child(
                                                 view()
                                                     .w_full()
                                                     .h(px(4.0))
@@ -1343,6 +1401,7 @@ pub fn InkPresenter(props: InkPresenterProps, cx: Scope<InkPresenterEvent>) -> i
 
     let own_strokes = signal(props.default_strokes.get_untracked());
     let undo_stack = signal(Vec::<Vec<InkStroke>>::new());
+    let redo_stack = signal(Vec::<Vec<InkStroke>>::new());
     let active_stroke = signal(None::<InkStroke>);
     let next_id = signal(1_u64);
     let canvas_size = signal((320.0_f32, props.height.get_untracked()));
@@ -1374,11 +1433,46 @@ pub fn InkPresenter(props: InkPresenterProps, cx: Scope<InkPresenterEvent>) -> i
                 }
                 stack.push(prev);
             });
+            redo_stack.set(Vec::new());
         }
         if props.strokes.get_untracked().is_none() {
             own_strokes.set(next.clone());
         }
         cx.emit(InkPresenterEvent::StrokesChange(next));
+    };
+
+    let do_undo = move || {
+        let popped = undo_stack.with_untracked(|s| s.last().cloned());
+        if let Some(prev) = popped {
+            let current = all_strokes.get_untracked();
+            undo_stack.update(|s| {
+                s.pop();
+            });
+            redo_stack.update(|s| {
+                if s.len() >= 32 {
+                    s.remove(0);
+                }
+                s.push(current);
+            });
+            commit_strokes(prev, false);
+        }
+    };
+
+    let do_redo = move || {
+        let popped = redo_stack.with_untracked(|s| s.last().cloned());
+        if let Some(next) = popped {
+            let current = all_strokes.get_untracked();
+            redo_stack.update(|s| {
+                s.pop();
+            });
+            undo_stack.update(|s| {
+                if s.len() >= 32 {
+                    s.remove(0);
+                }
+                s.push(current);
+            });
+            commit_strokes(next, false);
+        }
     };
 
     let erase_at = move |x: f32, y: f32| {
@@ -1482,6 +1576,7 @@ pub fn InkPresenter(props: InkPresenterProps, cx: Scope<InkPresenterEvent>) -> i
                                         .focusable(true)
                                         .cursor_pointer()
                                         .size(px(24.0))
+                                        .hit_slop(touch_hit_slop(24.0, 24.0))
                                         .border_2()
                                         .border_color(move || {
                                             if !own_eraser.get() && own_color.get() == role {
@@ -1517,6 +1612,7 @@ pub fn InkPresenter(props: InkPresenterProps, cx: Scope<InkPresenterEvent>) -> i
                                         .focusable(true)
                                         .cursor_pointer()
                                         .size(px(28.0))
+                                        .hit_slop(touch_hit_slop(28.0, 28.0))
                                         .border_1()
                                         .border_color(move || {
                                             if !own_eraser.get()
@@ -1559,6 +1655,7 @@ pub fn InkPresenter(props: InkPresenterProps, cx: Scope<InkPresenterEvent>) -> i
                                     .focusable(true)
                                     .cursor_pointer()
                                     .h(px(28.0))
+                                    .hit_slop(touch_hit_slop(44.0, 28.0))
                                     .px(px(tokens::SPACE_2))
                                     .border_1()
                                     .border_color(move || {
@@ -1607,22 +1704,35 @@ pub fn InkPresenter(props: InkPresenterProps, cx: Scope<InkPresenterEvent>) -> i
                                 .focusable(true)
                                 .cursor_pointer()
                                 .size(px(28.0))
+                                .hit_slop(touch_hit_slop(28.0, 28.0))
                                 .border_1()
                                 .border_color(move || t.border())
                                 .flex_row()
                                 .items_center()
                                 .justify_center()
-                                .on_press(move || {
-                                    let popped = undo_stack.with_untracked(|s| s.last().cloned());
-                                    if let Some(prev) = popped {
-                                        undo_stack.update(|s| {
-                                            s.pop();
-                                        });
-                                        commit_strokes(prev, false);
-                                    }
-                                })
+                                .on_press(do_undo)
                                 .child(
                                     icon(IconName::Undo)
+                                        .size(px(14.0))
+                                        .text_color(move || t.foreground()),
+                                ),
+                        )
+                        .child(
+                            view()
+                                .role(AccessibilityRole::Button)
+                                .label("Redo ink stroke")
+                                .focusable(true)
+                                .cursor_pointer()
+                                .size(px(28.0))
+                                .hit_slop(touch_hit_slop(28.0, 28.0))
+                                .border_1()
+                                .border_color(move || t.border())
+                                .flex_row()
+                                .items_center()
+                                .justify_center()
+                                .on_press(do_redo)
+                                .child(
+                                    icon(IconName::Redo)
                                         .size(px(14.0))
                                         .text_color(move || t.foreground()),
                                 ),
@@ -1634,6 +1744,7 @@ pub fn InkPresenter(props: InkPresenterProps, cx: Scope<InkPresenterEvent>) -> i
                                 .focusable(true)
                                 .cursor_pointer()
                                 .size(px(28.0))
+                                .hit_slop(touch_hit_slop(28.0, 28.0))
                                 .border_1()
                                 .border_color(move || t.border())
                                 .flex_row()
@@ -1722,6 +1833,19 @@ pub fn InkPresenter(props: InkPresenterProps, cx: Scope<InkPresenterEvent>) -> i
 
     view()
         .flex_col()
+        .focusable(true)
+        .on_key_down(move |ev: &KeyEvent| {
+            let mod_key = ev.modifiers.ctrl || ev.modifiers.cmd;
+            if !mod_key {
+                return;
+            }
+            match ev.key.as_str() {
+                "z" | "Z" if ev.modifiers.shift => do_redo(),
+                "z" | "Z" => do_undo(),
+                "y" | "Y" => do_redo(),
+                _ => {}
+            }
+        })
         .style_with(move |s| match props.width.get() {
             Some(w) => s.w(px(w)),
             None => s.w_full(),
@@ -1771,7 +1895,591 @@ pub fn InkPresenter(props: InkPresenterProps, cx: Scope<InkPresenterEvent>) -> i
         )
 }
 
-/// Registers [`MediaPlayer`] and [`InkPresenter`] for TSX and Rust usage.
+// ============================================================================
+// ImageViewer (Full-Screen Metro Photo Lightbox with Pinch-Zoom, Pan & Swipe)
+// ============================================================================
+
+/// A single photo item displayed inside [`ImageViewer`].
+#[derive(Debug, Clone, PartialEq, Default, JsObject)]
+pub struct ImageViewerItem {
+    /// Image source URI or asset path.
+    pub src: SharedString,
+    /// Optional photo title displayed in the top Metro bar.
+    #[prop(skip_none)]
+    pub title: Option<SharedString>,
+    /// Optional photo caption displayed in the bottom bar.
+    #[prop(skip_none)]
+    pub caption: Option<SharedString>,
+}
+
+impl ImageViewerItem {
+    /// Creates a new [`ImageViewerItem`] from an image URI or asset path.
+    pub fn new(src: impl Into<SharedString>) -> Self {
+        Self {
+            src: src.into(),
+            title: None,
+            caption: None,
+        }
+    }
+
+    /// Sets the photo title.
+    pub fn title(mut self, title: impl Into<SharedString>) -> Self {
+        self.title = Some(title.into());
+        self
+    }
+
+    /// Sets the photo caption.
+    pub fn caption(mut self, caption: impl Into<SharedString>) -> Self {
+        self.caption = Some(caption.into());
+        self
+    }
+}
+
+/// Props of [`ImageViewer`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct ImageViewerProps {
+    /// Controlled open state of the lightbox.
+    pub open: Prop<Option<bool>>,
+    /// Initial open state when uncontrolled (default `false`).
+    #[prop(default)]
+    pub default_open: Prop<bool>,
+    /// Photos shown in the lightbox gallery.
+    #[prop(default)]
+    pub items: Prop<Vec<ImageViewerItem>>,
+    /// Controlled active photo index.
+    pub index: Prop<Option<usize>>,
+    /// Initial active photo index when uncontrolled (default `0`).
+    #[prop(default)]
+    pub default_index: Prop<usize>,
+    /// Minimum zoom factor (default `1.0`).
+    #[prop(default = 1.0)]
+    pub min_zoom: Prop<f32>,
+    /// Maximum zoom factor (default `4.0`).
+    #[prop(default = 4.0)]
+    pub max_zoom: Prop<f32>,
+    /// Shows the Metro top/bottom chrome bars when `true` (default `true`).
+    #[prop(default = true)]
+    pub show_chrome: Prop<bool>,
+}
+
+/// Events emitted by [`ImageViewer`].
+#[derive(Debug, Clone, PartialEq, Event)]
+pub enum ImageViewerEvent {
+    /// Lightbox open state changed.
+    #[args(open)]
+    OpenChange(bool),
+    /// Active photo index changed.
+    #[args(index)]
+    IndexChange(usize),
+    /// Current zoom level changed.
+    #[args(zoom)]
+    ZoomChange(f32),
+}
+
+/// Full-screen Windows Phone photo lightbox supporting mobile two-finger pinch
+/// zoom, desktop trackpad pinch & mouse wheel zoom, double-tap/click zoom,
+/// pan while zoomed, horizontal swipe between photos, swipe-down to dismiss,
+/// keyboard shortcuts (`ArrowLeft`/`ArrowRight`/`+`/`-`/`0`/`Escape`), and
+/// four-sided `safe_area()` insets.
+#[component]
+pub fn ImageViewer(props: ImageViewerProps, cx: Scope<ImageViewerEvent>) -> impl IntoElement {
+    let t = scoped_theme();
+    let own_open = signal(props.default_open.get_untracked());
+    let own_index = signal(props.default_index.get_untracked());
+    let zoom = signal(1.0_f32);
+    let pan_x = signal(0.0_f32);
+    let pan_y = signal(0.0_f32);
+    let chrome_visible = signal(props.show_chrome.get_untracked());
+    let stage_size = signal((360.0_f32, 640.0_f32));
+
+    let is_open = computed(move || props.open.get().unwrap_or_else(|| own_open.get()));
+    let active_index = computed(move || {
+        let len = props.items.with(Vec::len);
+        if len == 0 {
+            0
+        } else {
+            props
+                .index
+                .get()
+                .unwrap_or_else(|| own_index.get())
+                .min(len - 1)
+        }
+    });
+
+    let reset_transform = move || {
+        zoom.set(1.0);
+        pan_x.set(0.0);
+        pan_y.set(0.0);
+    };
+
+    let set_open = Rc::new(move |next: bool| {
+        if !next {
+            reset_transform();
+        }
+        if props.open.get_untracked().is_none() {
+            own_open.set(next);
+        }
+        cx.emit(ImageViewerEvent::OpenChange(next));
+    });
+
+    let set_index = move |next: usize| {
+        let len = props.items.with_untracked(Vec::len);
+        if len == 0 {
+            return;
+        }
+        let clamped = next.min(len - 1);
+        if clamped != active_index.get_untracked() {
+            reset_transform();
+            trigger_haptic(WpHaptic::Selection);
+            if props.index.get_untracked().is_none() {
+                own_index.set(clamped);
+            }
+            cx.emit(ImageViewerEvent::IndexChange(clamped));
+        }
+    };
+
+    let set_zoom = move |next: f32| {
+        let lo = props.min_zoom.get_untracked().max(0.5);
+        let hi = props.max_zoom.get_untracked().max(lo);
+        let clamped = next.clamp(lo, hi);
+        if (clamped - zoom.get_untracked()).abs() > 0.005 {
+            zoom.set(clamped);
+            if clamped <= 1.02 {
+                pan_x.set(0.0);
+                pan_y.set(0.0);
+            }
+            cx.emit(ImageViewerEvent::ZoomChange(clamped));
+        }
+    };
+
+    let presence = WpPresence::with_default(move || is_open.get());
+    let close_sys = set_open.clone();
+    bind_system_back(
+        move || is_open.get_untracked() && !presence.closing.get_untracked(),
+        move || close_sys(false),
+    );
+    let viewer_active = move || is_open.get_untracked() && !presence.closing.get_untracked();
+    {
+        let close_esc = set_open.clone();
+        on_key("escape", move |_| {
+            if viewer_active() {
+                close_esc(false);
+            }
+        });
+        on_key("left", move |_| {
+            if viewer_active() {
+                let cur = active_index.get_untracked();
+                if cur > 0 {
+                    set_index(cur - 1);
+                }
+            }
+        });
+        on_key("right", move |_| {
+            if viewer_active() {
+                let len = props.items.with_untracked(Vec::len);
+                let cur = active_index.get_untracked();
+                if cur + 1 < len {
+                    set_index(cur + 1);
+                }
+            }
+        });
+        for plus in ["=", "plus"] {
+            on_key(plus, move |_| {
+                if viewer_active() {
+                    set_zoom(zoom.get_untracked() * 1.25);
+                }
+            });
+        }
+        on_key("-", move |_| {
+            if viewer_active() {
+                set_zoom(zoom.get_untracked() / 1.25);
+            }
+        });
+        on_key("0", move |_| {
+            if viewer_active() {
+                set_zoom(1.0);
+            }
+        });
+    }
+
+    when(
+        move || presence.mounted.get(),
+        move || {
+            let close_cancel = set_open.clone();
+            let close_btn = set_open.clone();
+            let close_swipe = set_open.clone();
+            let drag_start = stored(None::<(u32, f32, f32, f32, f32)>);
+            let drag_moved = stored(false);
+            let last_tap = stored(None::<(f64, f32, f32)>);
+            let stage_ref = element_ref();
+            let focus_ref = stage_ref.clone();
+            set_timeout(Duration::ZERO, move || focus_ref.focus());
+
+            let stage = attach_pinch_zoom(
+                view()
+                    .element_ref(&stage_ref)
+                    .size_full()
+                    .focusable(true)
+                    .pointer_events(move || presence.pointer_events())
+                    .bind_opacity(&presence.progress)
+                    .bg(move || t.background())
+                    .text_color(move || t.foreground())
+                    .flex_col()
+                    .justify_between()
+                    .on_layout(move |b: &Bounds<Points>| {
+                        stage_size.set((b.size.width.0.max(1.0), b.size.height.0.max(1.0)));
+                    })
+                    .on_wheel(move |ev: &WheelEvent| {
+                        let (_, dy) = wheel_delta_points(ev);
+                        if dy.abs() > 0.5 {
+                            let factor = if dy < 0.0 { 1.15 } else { 1.0 / 1.15 };
+                            set_zoom(zoom.get_untracked() * factor);
+                        }
+                    })
+                    .on_touch(move |ev: &TouchEvent| {
+                        let Some(pt) = ev.points.first() else {
+                            return;
+                        };
+                        let (x, y) = (f32::from(pt.page.x), f32::from(pt.page.y));
+                        match ev.phase {
+                            TouchPhase::Start => {
+                                drag_moved.replace(false);
+                                drag_start.replace(Some((
+                                    pt.id,
+                                    x,
+                                    y,
+                                    pan_x.get_untracked(),
+                                    pan_y.get_untracked(),
+                                )));
+                            }
+                            TouchPhase::Move => {
+                                if let Some((pid, sx, sy, px0, py0)) = drag_start.get()
+                                    && pid == pt.id
+                                {
+                                    let dx = x - sx;
+                                    let dy = y - sy;
+                                    if dx.hypot(dy) > 8.0 {
+                                        drag_moved.replace(true);
+                                    }
+                                    let z = zoom.get_untracked();
+                                    if z > 1.05 {
+                                        let (sw, sh) = stage_size.get_untracked();
+                                        let max_x = sw * (z - 1.0) * 0.5;
+                                        let max_y = sh * (z - 1.0) * 0.5;
+                                        pan_x.set((px0 + dx).clamp(-max_x, max_x));
+                                        pan_y.set((py0 + dy).clamp(-max_y, max_y));
+                                    }
+                                }
+                            }
+                            TouchPhase::End => {
+                                if let Some((pid, sx, sy, _, _)) = drag_start.replace(None)
+                                    && pid == pt.id
+                                {
+                                    let dx = x - sx;
+                                    let dy = y - sy;
+                                    let z = zoom.get_untracked();
+                                    if !drag_moved.get() {
+                                        let now_ms = ev.timestamp;
+                                        if let Some((prev_ms, tx0, ty0)) = last_tap.get()
+                                            && (now_ms - prev_ms).abs() < 320.0
+                                            && (x - tx0).hypot(y - ty0) < 32.0
+                                        {
+                                            last_tap.replace(None);
+                                            trigger_haptic(WpHaptic::Light);
+                                            if z > 1.2 {
+                                                set_zoom(1.0);
+                                            } else {
+                                                set_zoom(2.5);
+                                            }
+                                        } else {
+                                            last_tap.replace(Some((now_ms, x, y)));
+                                            chrome_visible.update(|v| *v = !*v);
+                                        }
+                                    } else if z <= 1.05 {
+                                        if dy > 72.0 && dy.abs() > dx.abs() * 1.3 {
+                                            close_swipe(false);
+                                        } else if dx.abs() > 56.0 && dx.abs() > dy.abs() * 1.2 {
+                                            let cur = active_index.get_untracked();
+                                            let len = props.items.with_untracked(Vec::len);
+                                            if dx < 0.0 && cur + 1 < len {
+                                                set_index(cur + 1);
+                                            } else if dx > 0.0 && cur > 0 {
+                                                set_index(cur - 1);
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            TouchPhase::Cancel => {
+                                drag_start.replace(None);
+                            }
+                        }
+                    }),
+                move |factor| {
+                    set_zoom(zoom.get_untracked() * factor);
+                },
+            );
+
+            overlay()
+                .absolute()
+                .inset_0()
+                .pointer_events(move || presence.pointer_events())
+                .on_cancel(move || {
+                    if !presence.closing.get_untracked() {
+                        close_cancel(false);
+                    }
+                })
+                .child(
+                    stage
+                        // Top bar
+                        .child(when(
+                            move || props.show_chrome.get() && chrome_visible.get(),
+                            move || {
+                                let close_top = close_btn.clone();
+                                view()
+                                    .w_full()
+                                    .bg(move || t.chrome().opacity(0.92))
+                                    .pt(move || safe_top(tokens::SPACE_3))
+                                    .pb(px(tokens::SPACE_3))
+                                    .pl(move || safe_left(tokens::SPACE_4))
+                                    .pr(move || safe_right(tokens::SPACE_4))
+                                    .flex_row()
+                                    .items_center()
+                                    .justify_between()
+                                    .gap(px(tokens::SPACE_3))
+                                    .child(
+                                        view()
+                                            .flex_1()
+                                            .min_w(px(0.0))
+                                            .flex_col()
+                                            .child(
+                                                typography::body(text(move || {
+                                                    let idx = active_index.get();
+                                                    props.items.with(|list| {
+                                                        list.get(idx)
+                                                            .and_then(|it| it.title.clone())
+                                                            .unwrap_or_else(|| {
+                                                                format!(
+                                                                    "{} / {}",
+                                                                    idx + 1,
+                                                                    list.len().max(1)
+                                                                )
+                                                                .into()
+                                                            })
+                                                    })
+                                                }))
+                                                .font_weight(FontWeight::SEMIBOLD)
+                                                .number_of_lines(1),
+                                            )
+                                            .child(
+                                                typography::caption(text(move || {
+                                                    let idx = active_index.get();
+                                                    let total = props.items.with(Vec::len);
+                                                    format!(
+                                                        "{} / {} · {:.0}%",
+                                                        (idx + 1).min(total.max(1)),
+                                                        total.max(1),
+                                                        zoom.get() * 100.0
+                                                    )
+                                                }))
+                                                .tabular_nums()
+                                                .text_color(move || t.subtle()),
+                                            ),
+                                    )
+                                    .child(
+                                        view()
+                                            .role(AccessibilityRole::Button)
+                                            .label("Close image viewer")
+                                            .focusable(true)
+                                            .cursor_pointer()
+                                            .size(px(36.0))
+                                            .hit_slop(touch_hit_slop(36.0, 36.0))
+                                            .border_1()
+                                            .border_color(move || t.control_border())
+                                            .items_center()
+                                            .justify_center()
+                                            .on_press(move || close_top(false))
+                                            .child(icon(IconName::Close).size(px(16.0))),
+                                    )
+                            },
+                        ))
+                        // Center photo stage
+                        .child(
+                            view()
+                                .flex_1()
+                                .w_full()
+                                .min_h(px(0.0))
+                                .overflow_hidden()
+                                .items_center()
+                                .justify_center()
+                                .child(dynamic(move || {
+                                    let idx = active_index.get();
+                                    props.items.with(|list| {
+                                        list.get(idx).map(|item| {
+                                            view()
+                                                .size_full()
+                                                .items_center()
+                                                .justify_center()
+                                                .scale(move || zoom.get())
+                                                .translate_x(move || px(pan_x.get()))
+                                                .translate_y(move || px(pan_y.get()))
+                                                .child(
+                                                    image(ImageSrc::from(item.src.clone()))
+                                                        .size_full()
+                                                        .object_fit(ResizeMode::Contain),
+                                                )
+                                                .into_element()
+                                        })
+                                    })
+                                })),
+                        )
+                        // Bottom controls + caption bar
+                        .child(when(
+                            move || props.show_chrome.get() && chrome_visible.get(),
+                            move || {
+                                view()
+                                    .w_full()
+                                    .bg(move || t.chrome().opacity(0.92))
+                                    .pt(px(tokens::SPACE_3))
+                                    .pb(move || safe_bottom(tokens::SPACE_3))
+                                    .pl(move || safe_left(tokens::SPACE_4))
+                                    .pr(move || safe_right(tokens::SPACE_4))
+                                    .flex_col()
+                                    .gap(px(tokens::SPACE_2))
+                                    .child(dynamic(move || {
+                                        let idx = active_index.get();
+                                        props.items.with(|list| {
+                                            list.get(idx).and_then(|it| it.caption.clone()).map(
+                                                |cap| {
+                                                    typography::caption(text(cap))
+                                                        .text_color(move || t.subtle())
+                                                        .into_element()
+                                                },
+                                            )
+                                        })
+                                    }))
+                                    .child(
+                                        view()
+                                            .w_full()
+                                            .flex_row()
+                                            .items_center()
+                                            .justify_between()
+                                            .gap(px(tokens::SPACE_2))
+                                            .child(
+                                                view()
+                                                    .flex_row()
+                                                    .items_center()
+                                                    .gap(px(tokens::SPACE_2))
+                                                    .child(
+                                                        view()
+                                                            .role(AccessibilityRole::Button)
+                                                            .label("Previous photo")
+                                                            .focusable(true)
+                                                            .cursor_pointer()
+                                                            .size(px(36.0))
+                                                            .hit_slop(touch_hit_slop(36.0, 36.0))
+                                                            .border_1()
+                                                            .border_color(move || t.border())
+                                                            .items_center()
+                                                            .justify_center()
+                                                            .on_press(move || {
+                                                                let c = active_index.get_untracked();
+                                                                if c > 0 {
+                                                                    set_index(c - 1);
+                                                                }
+                                                            })
+                                                            .child(icon(IconName::ChevronLeft).size(px(16.0))),
+                                                    )
+                                                    .child(
+                                                        view()
+                                                            .role(AccessibilityRole::Button)
+                                                            .label("Next photo")
+                                                            .focusable(true)
+                                                            .cursor_pointer()
+                                                            .size(px(36.0))
+                                                            .hit_slop(touch_hit_slop(36.0, 36.0))
+                                                            .border_1()
+                                                            .border_color(move || t.border())
+                                                            .items_center()
+                                                            .justify_center()
+                                                            .on_press(move || {
+                                                                let c = active_index.get_untracked();
+                                                                let len = props.items.with_untracked(Vec::len);
+                                                                if c + 1 < len {
+                                                                    set_index(c + 1);
+                                                                }
+                                                            })
+                                                            .child(icon(IconName::ChevronRight).size(px(16.0))),
+                                                    ),
+                                            )
+                                            .child(
+                                                view()
+                                                    .flex_row()
+                                                    .items_center()
+                                                    .gap(px(tokens::SPACE_2))
+                                                    .child(
+                                                        view()
+                                                            .role(AccessibilityRole::Button)
+                                                            .label("Zoom out")
+                                                            .focusable(true)
+                                                            .cursor_pointer()
+                                                            .size(px(36.0))
+                                                            .hit_slop(touch_hit_slop(36.0, 36.0))
+                                                            .border_1()
+                                                            .border_color(move || t.border())
+                                                            .items_center()
+                                                            .justify_center()
+                                                            .on_press(move || {
+                                                                set_zoom(zoom.get_untracked() / 1.25);
+                                                            })
+                                                            .child(icon(IconName::Minus).size(px(14.0))),
+                                                    )
+                                                    .child(
+                                                        view()
+                                                            .role(AccessibilityRole::Button)
+                                                            .label("Reset zoom")
+                                                            .focusable(true)
+                                                            .cursor_pointer()
+                                                            .h(px(36.0))
+                                                            .px(px(tokens::SPACE_2))
+                                                            .hit_slop(touch_hit_slop(44.0, 36.0))
+                                                            .border_1()
+                                                            .border_color(move || t.border())
+                                                            .items_center()
+                                                            .justify_center()
+                                                            .on_press(move || set_zoom(1.0))
+                                                            .child(typography::caption(text("1:1"))),
+                                                    )
+                                                    .child(
+                                                        view()
+                                                            .role(AccessibilityRole::Button)
+                                                            .label("Zoom in")
+                                                            .focusable(true)
+                                                            .cursor_pointer()
+                                                            .size(px(36.0))
+                                                            .hit_slop(touch_hit_slop(36.0, 36.0))
+                                                            .border_1()
+                                                            .border_color(move || t.border())
+                                                            .items_center()
+                                                            .justify_center()
+                                                            .on_press(move || {
+                                                                set_zoom(zoom.get_untracked() * 1.25);
+                                                            })
+                                                            .child(icon(IconName::Plus).size(px(14.0))),
+                                                    ),
+                                            ),
+                                    )
+                            },
+                        )),
+                )
+        },
+    )
+}
+
+/// Registers [`MediaPlayer`], [`InkPresenter`], and [`ImageViewer`] for TSX and Rust usage.
 pub(crate) fn register(registry: &mut Registry) {
-    registry.register::<MediaPlayer>().register::<InkPresenter>();
+    registry
+        .register::<MediaPlayer>()
+        .register::<InkPresenter>()
+        .register::<ImageViewer>();
 }

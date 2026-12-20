@@ -8,7 +8,7 @@
 use std::rc::Rc;
 
 use nsh_core::{
-    MouseEvent, TouchEvent, TouchPhase,
+    KeyEvent, MouseEvent, TouchEvent, TouchPhase,
     canvas::{LineCap, LineJoin},
     prelude::*,
 };
@@ -1280,10 +1280,30 @@ pub fn PhoneDialerPad(
         cx.emit(PhoneDialerPadEvent::Change(shared));
     });
 
+    let push_key = push_digit.clone();
+    let pop_key = pop_digit.clone();
+
     view()
         .w_full()
+        .focusable(true)
         .flex_col()
         .gap(px(tokens::SPACE_2))
+        .on_key_down(move |ev: &KeyEvent| match ev.key.as_str() {
+            "Backspace" => pop_key(),
+            "Enter" => {
+                play_sound(WpSound::Tap);
+                trigger_haptic(WpHaptic::Medium);
+                cx.emit(PhoneDialerPadEvent::Call(state.get_untracked()));
+            }
+            k if k.len() == 1 => {
+                if let Some(ch) = k.chars().next()
+                    && (ch.is_ascii_digit() || matches!(ch, '*' | '#' | '+'))
+                {
+                    push_key(ch);
+                }
+            }
+            _ => {}
+        })
         .child(when(
             move || props.show_display.get(),
             move || {
@@ -1549,6 +1569,7 @@ pub fn PinPad(props: PinPadProps, cx: Scope<PinPadEvent>) -> impl IntoElement {
         cx.emit(PinPadEvent::Submit(cur));
     });
 
+    let push_key = push_digit.clone();
     let make_digit_btn = move |digit: char| {
         let push_digit = push_digit.clone();
         transition_colors(
@@ -1580,11 +1601,32 @@ pub fn PinPad(props: PinPadProps, cx: Scope<PinPadEvent>) -> impl IntoElement {
         )
     };
 
+    let pop_key = pop_digit.clone();
+    let submit_key = submit_pin.clone();
+
     view()
         .w_full()
+        .focusable(true)
         .flex_col()
         .items_center()
         .gap(px(tokens::SPACE_4))
+        .on_key_down(move |ev: &KeyEvent| match ev.key.as_str() {
+            "Backspace" => pop_key(),
+            "Enter" => submit_key(),
+            "Escape" => {
+                if props.show_cancel.get_untracked() {
+                    cx.emit(PinPadEvent::Cancel);
+                }
+            }
+            k if k.len() == 1 => {
+                if let Some(ch) = k.chars().next()
+                    && ch.is_ascii_digit()
+                {
+                    push_key(ch);
+                }
+            }
+            _ => {}
+        })
         .child(
             typography::title(text(move || {
                 let raw = props.title.get();

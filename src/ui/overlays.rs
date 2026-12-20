@@ -35,6 +35,10 @@ use crate::{
         drag_scroll::{wp_scroll, wp_scroll_x},
         feedback::{WpHaptic, WpSound, play_sound, trigger_haptic},
         icons::{IconName, icon},
+        interaction::{
+            attach_wheel_step, ime_bottom_inset, safe_bottom, safe_left, safe_right, safe_top,
+            touch_hit_slop,
+        },
         motion::{
             VelocityTracker, WpPresence, duration_fast, press_tilt, transition_all,
             transition_colors, wp_perspective_stage, wp_spring_gesture, wp_spring_snappy,
@@ -452,7 +456,8 @@ pub fn AlertDialogContent(props: AlertDialogContentProps) -> impl IntoElement {
                             .text_color(move || t.foreground())
                             .border_b(px(tokens::BORDER))
                             .border_color(move || t.border())
-                            .px(px(tokens::SPACE_6))
+                            .pl(move || safe_left(tokens::SPACE_6))
+                            .pr(move || safe_right(tokens::SPACE_6))
                             .pt(move || px(tokens::SPACE_6 + safe_area().top.0))
                             .pb(px(tokens::SPACE_6))
                             .gap(px(tokens::SPACE_4))
@@ -760,8 +765,19 @@ pub fn DialogContent(props: DialogContentProps) -> impl IntoElement {
                             .absolute()
                             .inset_0()
                             .flex_col()
+                            .pb(move || {
+                                ime_bottom_inset(if is_center() {
+                                    tokens::SPACE_4
+                                } else {
+                                    0.0
+                                })
+                            })
                             .style_when(is_center, |s| {
-                                s.items_center().justify_center().p(px(tokens::SPACE_4))
+                                s.items_center()
+                                    .justify_center()
+                                    .pt(move || safe_top(tokens::SPACE_4))
+                                    .pl(move || safe_left(tokens::SPACE_4))
+                                    .pr(move || safe_right(tokens::SPACE_4))
                             })
                             .style_when(move || !is_center(), |s| {
                                 s.items_stretch().justify_start()
@@ -798,7 +814,20 @@ pub fn DialogContent(props: DialogContentProps) -> impl IntoElement {
                             .bg(move || t.chrome())
                             .text_color(move || t.foreground())
                             .rounded(px(tokens::RADIUS))
-                            .px(px(tokens::SPACE_6))
+                            .pl(move || {
+                                if is_center() {
+                                    px(tokens::SPACE_6)
+                                } else {
+                                    safe_left(tokens::SPACE_6)
+                                }
+                            })
+                            .pr(move || {
+                                if is_center() {
+                                    px(tokens::SPACE_6)
+                                } else {
+                                    safe_right(tokens::SPACE_6)
+                                }
+                            })
                             .pb(px(tokens::SPACE_6))
                             .pt(move || {
                                 px(tokens::SPACE_6 + if is_center() { 0.0 } else { safe_area().top.0 })
@@ -816,7 +845,13 @@ pub fn DialogContent(props: DialogContentProps) -> impl IntoElement {
                                             px(tokens::SPACE_4
                                                 + if is_center() { 0.0 } else { safe_area().top.0 })
                                         })
-                                        .right(px(tokens::SPACE_4))
+                                        .right(move || {
+                                            if is_center() {
+                                                px(tokens::SPACE_4)
+                                            } else {
+                                                safe_right(tokens::SPACE_4)
+                                            }
+                                        })
                                         .child(wp_close_icon_button(t, move || {
                                             close_state.set(false)
                                         }))
@@ -1072,10 +1107,13 @@ pub fn SheetContent(props: SheetContentProps) -> impl IntoElement {
     let state = OpenContext::of("SheetContent");
     let shown = state.clone();
     let closer = state.clone();
+    let swipe_close = state.clone();
     let title_sig = state.title;
+    let swipe_start = stored(None::<(f32, f32)>);
     base_sheet()
         .open(move || Some(shown.get()))
         .side(move || props.side.get().placement())
+        .close_on_swipe(true)
         .accessibility_label(move || title_sig.get())
         .backdrop_style(move |s| s.bg(move || t.scrim()))
         .popup_class(props.class)
@@ -1088,7 +1126,31 @@ pub fn SheetContent(props: SheetContentProps) -> impl IntoElement {
                 .rounded(px(tokens::RADIUS))
                 .flex_col()
                 .gap(px(tokens::SPACE_4))
-                .p(px(tokens::SPACE_6));
+                .pt(move || {
+                    if matches!(side, SheetSide::Bottom) {
+                        px(tokens::SPACE_6)
+                    } else {
+                        safe_top(tokens::SPACE_6)
+                    }
+                })
+                .pb(move || match side {
+                    SheetSide::Top => ime_bottom_inset(tokens::SPACE_6),
+                    _ => safe_bottom(tokens::SPACE_6),
+                })
+                .pl(move || {
+                    if matches!(side, SheetSide::Right) {
+                        px(tokens::SPACE_6)
+                    } else {
+                        safe_left(tokens::SPACE_6)
+                    }
+                })
+                .pr(move || {
+                    if matches!(side, SheetSide::Left) {
+                        px(tokens::SPACE_6)
+                    } else {
+                        safe_right(tokens::SPACE_6)
+                    }
+                });
             match side {
                 SheetSide::Right => {
                     let s = match flyout {
@@ -1125,15 +1187,62 @@ pub fn SheetContent(props: SheetContentProps) -> impl IntoElement {
                 state.set(*open);
             }
         })
-        .child(props.children)
+        .child(
+            view()
+                .w_full()
+                .flex_1()
+                .flex_col()
+                .gap(px(tokens::SPACE_4))
+                .on_touch(move |ev: &TouchEvent| {
+                    let side = props.side.get_untracked();
+                    if matches!(side, SheetSide::Bottom) {
+                        return;
+                    }
+                    let Some(pt) = ev.points.first() else {
+                        return;
+                    };
+                    let (x, y) = (f32::from(pt.page.x), f32::from(pt.page.y));
+                    match ev.phase {
+                        TouchPhase::Start => {
+                            swipe_start.replace(Some((x, y)));
+                        }
+                        TouchPhase::End => {
+                            if let Some((sx, sy)) = swipe_start.replace(None) {
+                                let dx = x - sx;
+                                let dy = y - sy;
+                                let should_close = match side {
+                                    SheetSide::Left => dx < -56.0 && dx.abs() > dy.abs(),
+                                    SheetSide::Right => dx > 56.0 && dx.abs() > dy.abs(),
+                                    SheetSide::Top => dy < -48.0 && dy.abs() > dx.abs(),
+                                    SheetSide::Bottom => false,
+                                };
+                                if should_close {
+                                    swipe_close.set(false);
+                                }
+                            }
+                        }
+                        TouchPhase::Cancel => {
+                            swipe_start.replace(None);
+                        }
+                        TouchPhase::Move => {}
+                    }
+                })
+                .child(props.children),
+        )
         .child(when(
             move || props.show_close_button.get(),
             move || {
                 let closer = closer.clone();
                 view()
                     .absolute()
-                    .top(px(tokens::SPACE_4))
-                    .right(px(tokens::SPACE_4))
+                    .top(move || {
+                        if matches!(props.side.get(), SheetSide::Bottom) {
+                            px(tokens::SPACE_4)
+                        } else {
+                            safe_top(tokens::SPACE_4)
+                        }
+                    })
+                    .right(move || safe_right(tokens::SPACE_4))
                     .child(wp_close_icon_button(t, move || closer.set(false)))
             },
         ))
@@ -1331,7 +1440,9 @@ pub fn DrawerContent(props: DrawerContentProps) -> impl IntoElement {
     let t = crate::theme::scoped_theme();
     let state = OpenContext::of("DrawerContent");
     let shown = state.clone();
+    let swipe_close = state.clone();
     let title_sig = state.title;
+    let swipe_start = stored(None::<(f32, f32)>);
     base_sheet()
         .open(move || Some(shown.get()))
         .side(move || props.direction.get().placement())
@@ -1347,7 +1458,31 @@ pub fn DrawerContent(props: DrawerContentProps) -> impl IntoElement {
                 .rounded(px(tokens::RADIUS))
                 .flex_col()
                 .gap(px(tokens::SPACE_4))
-                .p(px(tokens::SPACE_6));
+                .pt(move || {
+                    if matches!(dir, DrawerDirection::Bottom) {
+                        px(tokens::SPACE_6)
+                    } else {
+                        safe_top(tokens::SPACE_6)
+                    }
+                })
+                .pb(move || match dir {
+                    DrawerDirection::Top => ime_bottom_inset(tokens::SPACE_6),
+                    _ => safe_bottom(tokens::SPACE_6),
+                })
+                .pl(move || {
+                    if matches!(dir, DrawerDirection::Right) {
+                        px(tokens::SPACE_6)
+                    } else {
+                        safe_left(tokens::SPACE_6)
+                    }
+                })
+                .pr(move || {
+                    if matches!(dir, DrawerDirection::Left) {
+                        px(tokens::SPACE_6)
+                    } else {
+                        safe_right(tokens::SPACE_6)
+                    }
+                });
             match dir {
                 DrawerDirection::Bottom => s
                     .w_full()
@@ -1390,7 +1525,48 @@ pub fn DrawerContent(props: DrawerContentProps) -> impl IntoElement {
                     .into_element()
             })
         }))
-        .child(props.children)
+        .child(
+            view()
+                .w_full()
+                .flex_1()
+                .flex_col()
+                .gap(px(tokens::SPACE_4))
+                .on_touch(move |ev: &TouchEvent| {
+                    let dir = props.direction.get_untracked();
+                    if matches!(dir, DrawerDirection::Bottom) {
+                        return;
+                    }
+                    let Some(pt) = ev.points.first() else {
+                        return;
+                    };
+                    let (x, y) = (f32::from(pt.page.x), f32::from(pt.page.y));
+                    match ev.phase {
+                        TouchPhase::Start => {
+                            swipe_start.replace(Some((x, y)));
+                        }
+                        TouchPhase::End => {
+                            if let Some((sx, sy)) = swipe_start.replace(None) {
+                                let dx = x - sx;
+                                let dy = y - sy;
+                                let should_close = match dir {
+                                    DrawerDirection::Left => dx < -56.0 && dx.abs() > dy.abs(),
+                                    DrawerDirection::Right => dx > 56.0 && dx.abs() > dy.abs(),
+                                    DrawerDirection::Top => dy < -48.0 && dy.abs() > dx.abs(),
+                                    DrawerDirection::Bottom => false,
+                                };
+                                if should_close {
+                                    swipe_close.set(false);
+                                }
+                            }
+                        }
+                        TouchPhase::Cancel => {
+                            swipe_start.replace(None);
+                        }
+                        TouchPhase::Move => {}
+                    }
+                })
+                .child(props.children),
+        )
 }
 
 /// Props of [`DrawerHeader`] and [`DrawerFooter`].
@@ -1795,8 +1971,12 @@ pub fn HoverCardTrigger(props: HoverCardTriggerProps) -> impl IntoElement {
     if let Some(c) = ctx.filter(|c| c.inline_mode) {
         let enter_ctx = c.clone();
         let leave_ctx = c.clone();
+        let press_ctx = c.clone();
+        let focus_ctx = c.clone();
+        let blur_ctx = c.clone();
         el = el
             .element_ref(&c.anchor)
+            .focusable(true)
             .on_mouse_enter(move |_: &MouseEvent| {
                 enter_ctx.over_trigger.replace(true);
                 enter_ctx.schedule(true, enter_ctx.open_delay.get_untracked());
@@ -1804,6 +1984,16 @@ pub fn HoverCardTrigger(props: HoverCardTriggerProps) -> impl IntoElement {
             .on_mouse_leave(move |_: &MouseEvent| {
                 leave_ctx.over_trigger.replace(false);
                 leave_ctx.schedule(false, leave_ctx.close_delay.get_untracked());
+            })
+            .on_press(move || {
+                let next = !press_ctx.open.get();
+                press_ctx.open.set(next);
+            })
+            .on_focus(move || {
+                focus_ctx.open.set(true);
+            })
+            .on_blur(move || {
+                blur_ctx.schedule(false, blur_ctx.close_delay.get_untracked());
             });
     }
     el.child(props.children)
@@ -1927,7 +2117,11 @@ pub fn Tooltip(props: TooltipProps) -> impl IntoElement {
     if props.children.get_untracked().is_empty() {
         tooltip_bubble(t, props.label, props.shortcut).into_element()
     } else {
+        let anchor = element_ref();
+        let touch_open = signal(false);
+        let hide_gen = stored(0_u64);
         view()
+            .element_ref(&anchor)
             .tooltip(
                 nsh_base::tooltip()
                     .placement(props.side)
@@ -1935,7 +2129,33 @@ pub fn Tooltip(props: TooltipProps) -> impl IntoElement {
                     .offset(px(6.0))
                     .child(tooltip_bubble(t, props.label, props.shortcut)),
             )
+            .on_long_press(move || {
+                trigger_haptic(WpHaptic::Light);
+                touch_open.set(true);
+                let generation = hide_gen.get().wrapping_add(1);
+                hide_gen.replace(generation);
+                if try_os().is_some() {
+                    set_timeout(Duration::from_millis(2200), move || {
+                        if hide_gen.get() == generation {
+                            let _ = touch_open.try_set(false);
+                        }
+                    });
+                }
+            })
             .child(props.children)
+            .child(
+                base_popover()
+                    .open(move || Some(touch_open.get()))
+                    .anchor(move || Option::<ElementTarget>::from(anchor))
+                    .placement(props.side)
+                    .offset(px(6.0))
+                    .on_open_change(move |e: &nsh_base::PopoverEvent| {
+                        if let nsh_base::PopoverEvent::OpenChange(open, _) = e {
+                            touch_open.set(*open);
+                        }
+                    })
+                    .child(tooltip_bubble(t, props.label, props.shortcut)),
+            )
             .into_element()
     }
 }
@@ -2392,7 +2612,9 @@ pub fn CommandDialog(props: CommandDialogProps, cx: Scope<CommandDialogEvent>) -
                             .items_center()
                             .justify_start()
                             .pt(move || px(56.0 + safe_area().top.0))
-                            .px(px(tokens::SPACE_4))
+                            .pb(move || ime_bottom_inset(tokens::SPACE_4))
+                            .pl(move || safe_left(tokens::SPACE_4))
+                            .pr(move || safe_right(tokens::SPACE_4))
                             .pointer_events(move || {
                                 if presence.closing.get() {
                                     PointerEvents::None
@@ -2494,6 +2716,7 @@ pub fn CommandInput(props: CommandInputProps, cx: Scope<CommandInputEvent>) -> i
                 .min_h(px(36.0))
                 .value(val)
                 .placeholder(placeholder)
+                .return_key_type(ReturnKeyType::Search)
                 .auto_focus(props.auto_focus)
                 .text_color(move || t.foreground())
                 .placeholder_color(move || {
@@ -2885,6 +3108,7 @@ pub fn SelectionBarAction(
         .disabled(disabled)
         .label(move || props.label.get())
         .min_h(px(36.0))
+        .hit_slop(touch_hit_slop(44.0, 36.0))
         .px(px(tokens::SPACE_3))
         .py(px(tokens::SPACE_1))
         .rounded(px(tokens::RADIUS))
@@ -2976,6 +3200,7 @@ pub fn SelectionBarClear(
         .disabled(disabled)
         .label(move || props.label.get().unwrap_or_else(|| "Clear selection".into()))
         .min_h(px(36.0))
+        .hit_slop(touch_hit_slop(44.0, 36.0))
         .px(px(tokens::SPACE_3))
         .py(px(tokens::SPACE_1))
         .rounded(px(tokens::RADIUS))
@@ -3356,7 +3581,9 @@ fn render_toast_outlet_view(t: WpThemeHandle) -> impl IntoElement {
             move |row, _| {
                 let id_for_dismiss = row.with_untracked(|(id, _, _)| id.clone());
                 let id_for_btn = id_for_dismiss.clone();
+                let id_for_swipe = id_for_dismiss.clone();
                 let id_for_action = id_for_dismiss.clone();
+                let swipe_start_y = stored(None::<f32>);
                 let data = row.with_untracked(|(_, d, _)| d.clone());
                 let kind = data.kind;
                 let bg_color = move || match kind {
@@ -3382,7 +3609,8 @@ fn render_toast_outlet_view(t: WpThemeHandle) -> impl IntoElement {
                     .on_dismiss_request(move || dismiss_toast(&id_for_dismiss))
                     .w_full()
                     .min_h(px(48.0))
-                    .px(px(tokens::SPACE_4))
+                    .pl(move || safe_left(tokens::SPACE_4))
+                    .pr(move || safe_right(tokens::SPACE_4))
                     .py(px(tokens::SPACE_3))
                     .rounded(px(tokens::RADIUS))
                     .bg(bg_color)
@@ -3393,50 +3621,77 @@ fn render_toast_outlet_view(t: WpThemeHandle) -> impl IntoElement {
                     .duration(duration_fast)
                     .starting_class("opacity-0 -translate-y-full")
                     .ending_class("opacity-0 -translate-y-full")
-                    .flex_row()
-                    .items_center()
-                    .gap(px(tokens::SPACE_3))
-                    .child(icon(kind.icon_name()).size(px(18.0)))
                     .child(
                         view()
-                            .flex_1()
+                            .w_full()
                             .flex_row()
-                            .flex_wrap()
-                            .items_baseline()
-                            .gap(px(tokens::SPACE_2))
-                            .child(
-                                body(text(data.title.clone())).font_weight(FontWeight::BOLD),
-                            )
-                            .child(data.description.clone().map(|desc| {
-                                body(text(desc)).opacity(0.92)
-                            })),
-                    )
-                    .child(data.action_label.clone().map(|label| {
-                        let id_a = id_for_action.clone();
-                        view()
-                            .role(AccessibilityRole::Button)
-                            .cursor_pointer()
-                            .px(px(tokens::SPACE_3))
-                            .py(px(tokens::SPACE_1))
-                            .border(px(tokens::BORDER))
-                            .border_color(fg_color)
-                            .on_press(move || {
-                                let cb = TOAST_ACTIONS.with_borrow(|map| map.get(&id_a).cloned());
-                                if let Some(cb) = cb {
-                                    cb();
+                            .items_center()
+                            .gap(px(tokens::SPACE_3))
+                            .on_touch(move |ev: &TouchEvent| {
+                                let Some(pt) = ev.points.first() else {
+                                    return;
+                                };
+                                let y = f32::from(pt.page.y);
+                                match ev.phase {
+                                    TouchPhase::Start => {
+                                        swipe_start_y.replace(Some(y));
+                                    }
+                                    TouchPhase::End => {
+                                        if let Some(sy) = swipe_start_y.replace(None)
+                                            && y - sy < -28.0
+                                        {
+                                            dismiss_toast(&id_for_swipe);
+                                        }
+                                    }
+                                    TouchPhase::Cancel => {
+                                        swipe_start_y.replace(None);
+                                    }
+                                    TouchPhase::Move => {}
                                 }
-                                dismiss_toast(&id_a);
                             })
-                            .child(caption(text(label.to_lowercase())).font_weight(FontWeight::BOLD))
-                    }))
-                    .child(
-                        view()
-                            .role(AccessibilityRole::Button)
-                            .label("Dismiss notification")
-                            .cursor_pointer()
-                            .p(px(tokens::SPACE_1))
-                            .on_press(move || dismiss_toast(&id_for_btn))
-                            .child(icon(IconName::Close).size(px(16.0))),
+                            .child(icon(kind.icon_name()).size(px(18.0)))
+                            .child(
+                                view()
+                                    .flex_1()
+                                    .flex_row()
+                                    .flex_wrap()
+                                    .items_baseline()
+                                    .gap(px(tokens::SPACE_2))
+                                    .child(
+                                        body(text(data.title.clone())).font_weight(FontWeight::BOLD),
+                                    )
+                                    .child(data.description.clone().map(|desc| {
+                                        body(text(desc)).opacity(0.92)
+                                    })),
+                            )
+                            .child(data.action_label.clone().map(|label| {
+                                let id_a = id_for_action.clone();
+                                view()
+                                    .role(AccessibilityRole::Button)
+                                    .cursor_pointer()
+                                    .px(px(tokens::SPACE_3))
+                                    .py(px(tokens::SPACE_1))
+                                    .border(px(tokens::BORDER))
+                                    .border_color(fg_color)
+                                    .on_press(move || {
+                                        let cb = TOAST_ACTIONS.with_borrow(|map| map.get(&id_a).cloned());
+                                        if let Some(cb) = cb {
+                                            cb();
+                                        }
+                                        dismiss_toast(&id_a);
+                                    })
+                                    .child(caption(text(label.to_lowercase())).font_weight(FontWeight::BOLD))
+                            }))
+                            .child(
+                                view()
+                                    .role(AccessibilityRole::Button)
+                                    .label("Dismiss notification")
+                                    .cursor_pointer()
+                                    .p(px(tokens::SPACE_1))
+                                    .hit_slop(touch_hit_slop(24.0, 24.0))
+                                    .on_press(move || dismiss_toast(&id_for_btn))
+                                    .child(icon(IconName::Close).size(px(16.0))),
+                            ),
                     )
             },
         ))
@@ -3814,7 +4069,8 @@ pub fn ActionCenter(props: ActionCenterProps, cx: Scope<ActionCenterEvent>) -> i
                 .bg(move || t.chrome())
                 .text_color(move || t.foreground())
                 .rounded(px(tokens::RADIUS))
-                .px(px(18.0))
+                .pl(move || safe_left(18.0))
+                .pr(move || safe_right(18.0))
                 .pt(move || px(tokens::SPACE_3 + safe_area().top.0))
                 .pb(px(tokens::SPACE_2))
                 .gap(px(tokens::SPACE_3))
@@ -3847,11 +4103,37 @@ pub fn ActionCenter(props: ActionCenterProps, cx: Scope<ActionCenterEvent>) -> i
             let has_notifs = !groups.is_empty();
             let close_settings = close_sheet.clone();
             let close_row = close_sheet.clone();
+            let close_body_swipe = close_sheet.clone();
+            let body_swipe_start = stored(None::<(f32, f32)>);
 
             view()
                 .w_full()
                 .flex_col()
                 .gap(px(tokens::SPACE_4))
+                .on_touch(move |ev: &TouchEvent| {
+                    let Some(pt) = ev.points.first() else {
+                        return;
+                    };
+                    let (x, y) = (f32::from(pt.page.x), f32::from(pt.page.y));
+                    match ev.phase {
+                        TouchPhase::Start => {
+                            body_swipe_start.replace(Some((x, y)));
+                        }
+                        TouchPhase::End => {
+                            if let Some((sx, sy)) = body_swipe_start.replace(None) {
+                                let dx = x - sx;
+                                let dy = y - sy;
+                                if dy < -56.0 && dy.abs() > dx.abs() * 1.4 {
+                                    close_body_swipe.set(false);
+                                }
+                            }
+                        }
+                        TouchPhase::Cancel => {
+                            body_swipe_start.replace(None);
+                        }
+                        TouchPhase::Move => {}
+                    }
+                })
                 // Top clock + date + battery row
                 .child(
                     view()
@@ -3913,6 +4195,7 @@ pub fn ActionCenter(props: ActionCenterProps, cx: Scope<ActionCenterEvent>) -> i
                                 .detail(qa.detail.clone())
                                 .on_change(move |next: &bool| {
                                     let next = *next;
+                                    trigger_haptic(WpHaptic::Selection);
                                     if !is_controlled_qa {
                                         own_toggles.update(|m| {
                                             m.insert(id_click.clone(), next);
@@ -3941,6 +4224,7 @@ pub fn ActionCenter(props: ActionCenterProps, cx: Scope<ActionCenterEvent>) -> i
                             view()
                                 .role(AccessibilityRole::Button)
                                 .cursor_pointer()
+                                .hit_slop(touch_hit_slop(44.0, 20.0))
                                 .on_press(move || {
                                     close_settings.set(false);
                                     cx.emit(ActionCenterEvent::AllSettings);
@@ -3955,6 +4239,7 @@ pub fn ActionCenter(props: ActionCenterProps, cx: Scope<ActionCenterEvent>) -> i
                             view()
                                 .role(AccessibilityRole::Button)
                                 .cursor_pointer()
+                                .hit_slop(touch_hit_slop(44.0, 20.0))
                                 .on_press(move || cx.emit(ActionCenterEvent::ClearAll))
                                 .child(
                                     caption(text("clear all"))
@@ -4009,7 +4294,10 @@ pub fn ActionCenter(props: ActionCenterProps, cx: Scope<ActionCenterEvent>) -> i
                                         .children(items.into_iter().map(move |item| {
                                             let id_press = item.id.clone();
                                             let id_dismiss = item.id.clone();
+                                            let id_swipe = item.id.clone();
                                             let close_it = close_item.clone();
+                                            let row_swipe = stored(None::<(f32, f32)>);
+                                            let row_swiped = stored(false);
                                             transition_colors(view())
                                                 .w_full()
                                                 .px(px(10.0))
@@ -4019,7 +4307,41 @@ pub fn ActionCenter(props: ActionCenterProps, cx: Scope<ActionCenterEvent>) -> i
                                                 .items_start()
                                                 .gap(px(tokens::SPACE_2))
                                                 .hover(move |s| s.bg(move || t.surface()))
+                                                .on_touch(move |ev: &TouchEvent| {
+                                                    let Some(pt) = ev.points.first() else {
+                                                        return;
+                                                    };
+                                                    let (x, y) = (f32::from(pt.page.x), f32::from(pt.page.y));
+                                                    match ev.phase {
+                                                        TouchPhase::Start => {
+                                                            row_swiped.replace(false);
+                                                            row_swipe.replace(Some((x, y)));
+                                                        }
+                                                        TouchPhase::End => {
+                                                            if let Some((sx, sy)) = row_swipe.replace(None) {
+                                                                let dx = x - sx;
+                                                                let dy = y - sy;
+                                                                if dx > 64.0 && dx.abs() > dy.abs() * 1.3 {
+                                                                    row_swiped.replace(true);
+                                                                    trigger_haptic(WpHaptic::Light);
+                                                                    cx.emit(
+                                                                        ActionCenterEvent::NotificationDismiss(
+                                                                            id_swipe.clone(),
+                                                                        ),
+                                                                    );
+                                                                }
+                                                            }
+                                                        }
+                                                        TouchPhase::Cancel => {
+                                                            row_swipe.replace(None);
+                                                        }
+                                                        TouchPhase::Move => {}
+                                                    }
+                                                })
                                                 .on_press(move || {
+                                                    if row_swiped.replace(false) {
+                                                        return;
+                                                    }
                                                     close_it.set(false);
                                                     cx.emit(ActionCenterEvent::NotificationPress(
                                                         id_press.clone(),
@@ -4059,6 +4381,7 @@ pub fn ActionCenter(props: ActionCenterProps, cx: Scope<ActionCenterEvent>) -> i
                                                         .label("Dismiss")
                                                         .cursor_pointer()
                                                         .p(px(tokens::SPACE_1))
+                                                        .hit_slop(touch_hit_slop(20.0, 20.0))
                                                         .text_color(move || t.subtle())
                                                         .on_press(move || {
                                                             cx.emit(
@@ -4285,7 +4608,6 @@ pub fn LockScreen(props: LockScreenProps, cx: Scope<LockScreenEvent>) -> impl In
     let tracker = VelocityTracker::new();
     let unlocking = stored(false);
     let unlock_gen = stored(0_u64);
-    let mouse_swipe_start = stored(None::<(f32, f32)>);
     let touch_swipe_start = stored(None::<(f32, f32)>);
     let pin_stage = signal(false);
     let pin_error = signal(None::<SharedString>);
@@ -4526,71 +4848,123 @@ pub fn LockScreen(props: LockScreenProps, cx: Scope<LockScreenEvent>) -> impl In
                 }
             })
         };
-        let finish_touch = finish_drag.clone();
-        let finish_mouse = finish_drag;
-        let t_down = tracker.clone();
-        let t_move = tracker.clone();
+        let finish_touch = finish_drag;
         let t_touch = tracker.clone();
+        let req_unlock_key = request_unlock.clone();
+        let req_unlock_wheel = request_unlock.clone();
 
-        let curtain = view()
-            .relative()
-            .size_full()
-            .bg(bg)
-            .text_color(fg)
-            .bind_translate_y(&curtain_y)
-            .bind_translate_x(&curtain_x)
-            .flex_col()
-            .justify_between()
-            .p(px(tokens::SPACE_6))
-            .pt(move || {
-                px(tokens::SPACE_6 + if in_wp_shell { 0.0 } else { safe_area().top.0 })
-            })
-            .pb(move || {
-                px(tokens::SPACE_6 + if in_wp_shell { 0.0 } else { safe_area().bottom.0 })
-            })
-        .on_touch({
-            let _ = (&mouse_swipe_start, &t_down, &t_move, &finish_mouse);
-            move |e: &TouchEvent| {
-                let Some(pt) = e.points.first() else {
-                    return;
-                };
-                let x = f32::from(pt.page.x);
-                let y = f32::from(pt.page.y);
-                match e.phase {
-                    TouchPhase::Start => {
-                        if presence.closing.get_untracked() || unlocking.get() {
-                            return;
-                        }
-                        touch_swipe_start.replace(Some((x, y)));
-                        t_touch.reset();
-                        t_touch.push(x, y, e.timestamp);
+        let curtain = attach_wheel_step(
+            view()
+                .relative()
+                .size_full()
+                .focusable(true)
+                .bg(bg)
+                .text_color(fg)
+                .bind_translate_y(&curtain_y)
+                .bind_translate_x(&curtain_x)
+                .flex_col()
+                .justify_between()
+                .pt(move || {
+                    px(tokens::SPACE_6 + if in_wp_shell { 0.0 } else { safe_area().top.0 })
+                })
+                .pb(move || {
+                    px(tokens::SPACE_6 + if in_wp_shell { 0.0 } else { safe_area().bottom.0 })
+                })
+                .pl(move || {
+                    if in_wp_shell {
+                        px(tokens::SPACE_6)
+                    } else {
+                        safe_left(tokens::SPACE_6)
                     }
-                    TouchPhase::Move => {
-                        if let Some((sx, sy)) = touch_swipe_start.get() {
-                            let dx = x - sx;
-                            let dy = y - sy;
-                            if dy.abs() >= dx.abs() {
-                                let clamped =
-                                    dy.clamp(-viewport_h.get_untracked().max(480.0), 0.0);
-                                drag_y_val.replace(clamped);
-                                curtain_y.set(clamped);
-                            } else if props.kids_corner_enabled.get_untracked() {
-                                let clamped =
-                                    dx.clamp(-viewport_w.get_untracked().max(320.0), 0.0);
-                                drag_x_val.replace(clamped);
-                                curtain_x.set(clamped);
+                })
+                .pr(move || {
+                    if in_wp_shell {
+                        px(tokens::SPACE_6)
+                    } else {
+                        safe_right(tokens::SPACE_6)
+                    }
+                })
+                .on_key_down(move |ev: &KeyEvent| {
+                    if presence.closing.get_untracked() || unlocking.get() {
+                        return;
+                    }
+                    match ev.key.as_str() {
+                        "Escape" => {
+                            if pin_stage.get_untracked() {
+                                pin_stage.set(false);
+                                pin_error.set(None);
+                            } else if kids_open.get_untracked() {
+                                kids_open.set(false);
                             }
+                        }
+                        " " | "Enter" | "ArrowUp" => {
+                            if !pin_stage.get_untracked() && !kids_open.get_untracked() {
+                                req_unlock_key();
+                            }
+                        }
+                        "ArrowLeft" => {
+                            if props.kids_corner_enabled.get_untracked()
+                                && !pin_stage.get_untracked()
+                                && !kids_open.get_untracked()
+                            {
+                                kids_open.set(true);
+                            }
+                        }
+                        _ => {}
+                    }
+                })
+                .on_touch(move |e: &TouchEvent| {
+                    let Some(pt) = e.points.first() else {
+                        return;
+                    };
+                    let x = f32::from(pt.page.x);
+                    let y = f32::from(pt.page.y);
+                    match e.phase {
+                        TouchPhase::Start => {
+                            if presence.closing.get_untracked() || unlocking.get() {
+                                return;
+                            }
+                            touch_swipe_start.replace(Some((x, y)));
+                            t_touch.reset();
                             t_touch.push(x, y, e.timestamp);
                         }
-                    }
-                    TouchPhase::End | TouchPhase::Cancel => {
-                        if touch_swipe_start.replace(None).is_some() {
-                            finish_touch();
+                        TouchPhase::Move => {
+                            if let Some((sx, sy)) = touch_swipe_start.get() {
+                                let dx = x - sx;
+                                let dy = y - sy;
+                                if dy.abs() >= dx.abs() {
+                                    let clamped =
+                                        dy.clamp(-viewport_h.get_untracked().max(480.0), 0.0);
+                                    drag_y_val.replace(clamped);
+                                    curtain_y.set(clamped);
+                                } else if props.kids_corner_enabled.get_untracked() {
+                                    let clamped =
+                                        dx.clamp(-viewport_w.get_untracked().max(320.0), 0.0);
+                                    drag_x_val.replace(clamped);
+                                    curtain_x.set(clamped);
+                                }
+                                t_touch.push(x, y, e.timestamp);
+                            }
+                        }
+                        TouchPhase::End | TouchPhase::Cancel => {
+                            if touch_swipe_start.replace(None).is_some() {
+                                finish_touch();
+                            }
                         }
                     }
+                }),
+            false,
+            move |dir| {
+                if !presence.closing.get_untracked()
+                    && !unlocking.get()
+                    && !pin_stage.get_untracked()
+                    && !kids_open.get_untracked()
+                    && dir < 0
+                {
+                    req_unlock_wheel();
                 }
-            }
-        })
+            },
+        )
         .child(wallpaper_layer)
         // Top row: now-playing bar + wallpaper caption + Kid's Corner pill
         .child(
@@ -4635,6 +5009,7 @@ pub fn LockScreen(props: LockScreenProps, cx: Scope<LockScreenEvent>) -> impl In
                                             .label("Previous track")
                                             .cursor_pointer()
                                             .p(px(tokens::SPACE_2))
+                                            .hit_slop(touch_hit_slop(34.0, 34.0))
                                             .on_press(move || cx.emit(LockScreenEvent::MediaPrev))
                                             .child(icon(IconName::SkipPrev).size(px(18.0))),
                                     )
@@ -4644,6 +5019,7 @@ pub fn LockScreen(props: LockScreenProps, cx: Scope<LockScreenEvent>) -> impl In
                                             .label("Play or pause")
                                             .cursor_pointer()
                                             .p(px(tokens::SPACE_2))
+                                            .hit_slop(touch_hit_slop(34.0, 34.0))
                                             .on_press(move || cx.emit(LockScreenEvent::MediaToggle))
                                             .child(dynamic(move || {
                                                 icon(if props.media_playing.get() {
@@ -5084,6 +5460,8 @@ pub fn TaskSwitcher(props: TaskSwitcherProps, cx: Scope<TaskSwitcherEvent>) -> i
             let scrim_state = state.clone();
             let close_top = state.clone();
             let pick_close = state.clone();
+            let pick_key_close = state.clone();
+            let focused_idx = signal(0_usize);
 
             base_modal()
                 .role(AccessibilityRole::Dialog)
@@ -5113,25 +5491,68 @@ pub fn TaskSwitcher(props: TaskSwitcherProps, cx: Scope<TaskSwitcherEvent>) -> i
                         }),
                 )
                 .child(
-                    view()
-                        .absolute()
-                        .inset_0()
-                        .bind_opacity(&presence.progress)
-                        .bind_scale(&scale)
-                        .bind_translate_y(&translate_y)
-                        .flex_col()
-                        .justify_center()
-                        .gap(px(tokens::SPACE_4))
-                        .px(px(tokens::SPACE_6))
-                        .pt(move || px(tokens::SPACE_6 + safe_area().top.0))
-                        .pb(move || px(tokens::SPACE_6 + safe_area().bottom.0))
-                        .pointer_events(move || {
-                            if presence.closing.get() {
-                                PointerEvents::None
-                            } else {
-                                PointerEvents::BoxNone
+                    attach_wheel_step(
+                        view()
+                            .absolute()
+                            .inset_0()
+                            .focusable(true)
+                            .bind_opacity(&presence.progress)
+                            .bind_scale(&scale)
+                            .bind_translate_y(&translate_y)
+                            .flex_col()
+                            .justify_center()
+                            .gap(px(tokens::SPACE_4))
+                            .pl(move || safe_left(tokens::SPACE_6))
+                            .pr(move || safe_right(tokens::SPACE_6))
+                            .pt(move || px(tokens::SPACE_6 + safe_area().top.0))
+                            .pb(move || px(tokens::SPACE_6 + safe_area().bottom.0))
+                            .on_key_down(move |ev: &KeyEvent| {
+                                let list = props.tasks.get_untracked();
+                                if list.is_empty() {
+                                    return;
+                                }
+                                let idx = focused_idx.get_untracked().min(list.len() - 1);
+                                match ev.key.as_str() {
+                                    "ArrowLeft" => {
+                                        focused_idx.set(idx.saturating_sub(1));
+                                    }
+                                    "ArrowRight" => {
+                                        focused_idx.set((idx + 1).min(list.len() - 1));
+                                    }
+                                    "Enter" | " " => {
+                                        let id = list[idx].id.clone();
+                                        pick_key_close.set(false);
+                                        cx.emit(TaskSwitcherEvent::Select(id));
+                                    }
+                                    "Delete" | "Backspace" => {
+                                        let id = list[idx].id.clone();
+                                        cx.emit(TaskSwitcherEvent::CloseTask(id));
+                                    }
+                                    _ => {}
+                                }
+                            })
+                            .pointer_events(move || {
+                                if presence.closing.get() {
+                                    PointerEvents::None
+                                } else {
+                                    PointerEvents::BoxNone
+                                }
+                            }),
+                        true,
+                        move |dir| {
+                            let len = props.tasks.with_untracked(Vec::len);
+                            if len == 0 {
+                                return;
                             }
-                        })
+                            let cur = focused_idx.get_untracked().min(len - 1);
+                            let next = if dir > 0 {
+                                (cur + 1).min(len - 1)
+                            } else {
+                                cur.saturating_sub(1)
+                            };
+                            focused_idx.set(next);
+                        },
+                    )
                         .child(
                             view()
                                 .w_full()
@@ -5170,12 +5591,15 @@ pub fn TaskSwitcher(props: TaskSwitcherProps, cx: Scope<TaskSwitcherEvent>) -> i
                                             .items_center()
                                             .gap(px(tokens::SPACE_4))
                                             .py(px(tokens::SPACE_2))
-                                            .children(list.into_iter().map(move |card| {
+                                            .children(list.into_iter().enumerate().map(move |(card_i, card)| {
                                                 let id_pick = card.id.clone();
                                                 let id_close = card.id.clone();
+                                                let id_swipe_close = card.id.clone();
                                                 let picker = pick_close.clone();
                                                 let active = card.active;
                                                 let card_accent = card.accent;
+                                                let card_swipe = stored(None::<(f32, f32)>);
+                                                let card_swiped = stored(false);
                                                 let header_bg = move || match card_accent {
                                                     Some(a) => {
                                                         let c = t.theme().with_accent(a).accent();
@@ -5200,10 +5624,39 @@ pub fn TaskSwitcher(props: TaskSwitcherProps, cx: Scope<TaskSwitcherEvent>) -> i
                                                     .rounded(px(tokens::RADIUS))
                                                     .border(px(tokens::BORDER))
                                                     .border_color(move || {
-                                                        if active {
+                                                        if active || focused_idx.get() == card_i {
                                                             t.accent()
                                                         } else {
                                                             t.control_border()
+                                                        }
+                                                    })
+                                                    .on_touch(move |ev: &TouchEvent| {
+                                                        let Some(pt) = ev.points.first() else {
+                                                            return;
+                                                        };
+                                                        let (x, y) = (f32::from(pt.page.x), f32::from(pt.page.y));
+                                                        match ev.phase {
+                                                            TouchPhase::Start => {
+                                                                card_swiped.replace(false);
+                                                                card_swipe.replace(Some((x, y)));
+                                                            }
+                                                            TouchPhase::End => {
+                                                                if let Some((sx, sy)) = card_swipe.replace(None) {
+                                                                    let dx = x - sx;
+                                                                    let dy = y - sy;
+                                                                    if dy > 64.0 && dy.abs() > dx.abs() * 1.3 {
+                                                                        card_swiped.replace(true);
+                                                                        trigger_haptic(WpHaptic::Medium);
+                                                                        cx.emit(TaskSwitcherEvent::CloseTask(
+                                                                            id_swipe_close.clone(),
+                                                                        ));
+                                                                    }
+                                                                }
+                                                            }
+                                                            TouchPhase::Cancel => {
+                                                                card_swipe.replace(None);
+                                                            }
+                                                            TouchPhase::Move => {}
                                                         }
                                                     })
                                                     // Header strip + close button
@@ -5245,6 +5698,7 @@ pub fn TaskSwitcher(props: TaskSwitcherProps, cx: Scope<TaskSwitcherEvent>) -> i
                                                                     .label("Close app")
                                                                     .cursor_pointer()
                                                                     .p(px(tokens::SPACE_1))
+                                                                    .hit_slop(touch_hit_slop(22.0, 22.0))
                                                                     .on_press(move || {
                                                                         cx.emit(
                                                                             TaskSwitcherEvent::CloseTask(
@@ -5272,6 +5726,9 @@ pub fn TaskSwitcher(props: TaskSwitcherProps, cx: Scope<TaskSwitcherEvent>) -> i
                                                             .hover(move |s| s.bg(move || t.inset()))
                                                             .active(|s| press_tilt(s, || false))
                                                             .on_press(move || {
+                                                                if card_swiped.replace(false) {
+                                                                    return;
+                                                                }
                                                                 picker.set(false);
                                                                 cx.emit(TaskSwitcherEvent::Select(
                                                                     id_pick.clone(),

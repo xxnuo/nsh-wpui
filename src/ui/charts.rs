@@ -10,12 +10,15 @@ use nsh_base::plot::{
     Scale, TickFormat, TooltipPlacement, arc, area, bar, grid, line, pie, plot, plot_axis,
 };
 use nsh_core::{
+    TouchEvent, TouchPhase,
     element::{RowAccessor, Rows, Style, StyleRefinement, Timing},
     prelude::*,
 };
 
 use crate::{
     foundation::{
+        feedback::{WpHaptic, trigger_haptic},
+        interaction::touch_hit_slop,
         motion::{duration_fast, duration_normal, duration_slow, wp_ease_in, wp_ease_out},
         typography,
     },
@@ -294,6 +297,9 @@ impl CartesianModel {
 
     fn render(self, t: WpThemeHandle, x_scale: Scale, band: bool, marks: Vec<AnyElement>) -> View {
         let hovered = signal(None::<u32>);
+        let inspected = signal(None::<u32>);
+        let plot_w = signal(240.0_f32);
+        let active_idx = computed(move || hovered.get().or_else(|| inspected.get()));
         let this = Rc::new(self);
         let len = this.labels.len();
         let y_scale = this.y_domain.map(|domain| Scale::Linear {
@@ -310,7 +316,7 @@ impl CartesianModel {
             .appear_generation(Some(0_u32.into()))
             .accessibility_label(Some(this.summary()))
             .accessibility_value(move || {
-                hovered.get().map(|i| PlotAccessibilityValue {
+                active_idx.get().map(|i| PlotAccessibilityValue {
                     text: Some(read.row_text(i as usize).into()),
                     ..PlotAccessibilityValue::default()
                 })
@@ -423,19 +429,131 @@ impl CartesianModel {
             .iter()
             .map(|(name, _)| name.clone())
             .collect();
+        let interactive = this.interactive;
+        let readout_this = this.clone();
+        let pad_left = if this.y_axis { Y_AXIS_ROOM } else { 0.0 };
+
+        let plot_host = view()
+            .focusable(move || interactive && len > 0)
+            .focus_visible(move |s| {
+                s.outline(px(tokens::BORDER))
+                    .outline_color(move || t.accent())
+            })
+            .pl(px(pad_left))
+            .pb(px(if this.x_axis { X_AXIS_ROOM } else { 0.0 }))
+            .pt(px(tokens::SPACE_1))
+            .pr(px(tokens::SPACE_1))
+            .on_layout(move |b: &Bounds<Points>| {
+                let inner_w = (b.size.width.0 - pad_left - tokens::SPACE_1).max(1.0);
+                plot_w.set(inner_w);
+            })
+            .on_touch(move |e: &TouchEvent| {
+                if !interactive || len == 0 {
+                    return;
+                }
+                match e.phase {
+                    TouchPhase::Start | TouchPhase::Move => {
+                        let Some(pt) = e.points.first() else { return };
+                        let w = plot_w.get_untracked().max(1.0);
+                        let rel_x = (pt.location.x.0 - pad_left).clamp(0.0, w);
+                        let idx = if len == 1 {
+                            0
+                        } else {
+                            ((rel_x / w) * (len - 1) as f32).round() as u32
+                        };
+                        let clamped = idx.min((len - 1) as u32);
+                        if inspected.get_untracked() != Some(clamped) {
+                            inspected.set(Some(clamped));
+                            trigger_haptic(WpHaptic::Selection);
+                        }
+                    }
+                    TouchPhase::End | TouchPhase::Cancel => {}
+                }
+            })
+            .on_key_down(move |e: &KeyEvent| {
+                if !interactive || len == 0 {
+                    return;
+                }
+                let max_i = (len - 1) as u32;
+                match e.key.as_str() {
+                    "ArrowLeft" => {
+                        let next = match inspected.get_untracked() {
+                            Some(i) => i.saturating_sub(1),
+                            None => max_i,
+                        };
+                        inspected.set(Some(next));
+                        trigger_haptic(WpHaptic::Selection);
+                    }
+                    "ArrowRight" => {
+                        let next = match inspected.get_untracked() {
+                            Some(i) => (i + 1).min(max_i),
+                            None => 0,
+                        };
+                        inspected.set(Some(next));
+                        trigger_haptic(WpHaptic::Selection);
+                    }
+                    "Home" => {
+                        inspected.set(Some(0));
+                        trigger_haptic(WpHaptic::Selection);
+                    }
+                    "End" => {
+                        inspected.set(Some(max_i));
+                        trigger_haptic(WpHaptic::Selection);
+                    }
+                    "Escape" => {
+                        if inspected.get_untracked().is_some() {
+                            inspected.set(None);
+                        }
+                    }
+                    _ => {}
+                }
+            })
+            .child(p);
 
         view()
             .w_full()
             .flex_col()
             .gap(px(tokens::SPACE_2))
-            .child(
-                view()
-                    .pl(px(if this.y_axis { Y_AXIS_ROOM } else { 0.0 }))
-                    .pb(px(if this.x_axis { X_AXIS_ROOM } else { 0.0 }))
-                    .pt(px(tokens::SPACE_1))
-                    .pr(px(tokens::SPACE_1))
-                    .child(p),
-            )
+            .child(plot_host)
+            .child(when(
+                move || interactive && inspected.get().is_some() && hovered.get().is_none(),
+                move || {
+                    let read = readout_this.clone();
+                    view()
+                        .w_full()
+                        .px(px(tokens::SPACE_2))
+                        .py(px(tokens::SPACE_1))
+                        .bg(move || t.chrome())
+                        .border_1()
+                        .border_color(move || t.accent())
+                        .flex_row()
+                        .items_center()
+                        .justify_between()
+                        .gap(px(tokens::SPACE_2))
+                        .child(
+                            typography::caption(text(move || {
+                                inspected
+                                    .get()
+                                    .map(|i| SharedString::from(read.row_text(i as usize)))
+                                    .unwrap_or_default()
+                            }))
+                            .tabular_nums()
+                            .text_color(move || t.foreground()),
+                        )
+                        .child(
+                            view()
+                                .role(AccessibilityRole::Button)
+                                .label("Clear chart selection")
+                                .hit_slop(touch_hit_slop(20.0, 20.0))
+                                .cursor_pointer()
+                                .on_press(move || inspected.set(None))
+                                .child(
+                                    typography::caption(text("×"))
+                                        .text_color(move || t.subtle()),
+                                ),
+                        )
+                },
+            ))
             .child(when(
                 move || show_legend,
                 move || {
@@ -832,6 +950,8 @@ pub fn PieChart(props: PieChartProps, _cx: Scope<NoEvent>) -> impl IntoElement {
     let t = scoped_theme();
     view().child(dynamic(move || {
         let hovered = signal(None::<u32>);
+        let inspected = signal(None::<u32>);
+        let active_slice = computed(move || hovered.get().or_else(|| inspected.get()));
         let slices = props.data.get();
         let len = slices.len();
         let val_at = |idx: usize| -> f64 {
@@ -857,9 +977,11 @@ pub fn PieChart(props: PieChartProps, _cx: Scope<NoEvent>) -> impl IntoElement {
         );
         let inner = relative(props.donut.get().clamp(0.0, 0.95));
         let mut start = 0.0_f32;
+        let mut slice_angles: Vec<(f32, f32)> = Vec::with_capacity(len);
         let mut arcs: Vec<AnyElement> = Vec::with_capacity(len);
         for i in 0..len {
             let end = start + (share_at(i) as f32) * TAU;
+            slice_angles.push((start, end));
             arcs.push(
                 arc()
                     .start_angle(Radians(start))
@@ -868,7 +990,7 @@ pub fn PieChart(props: PieChartProps, _cx: Scope<NoEvent>) -> impl IntoElement {
                     .fill_color(move || t.chart(i))
                     .stroke_color(move || t.background())
                     .stroke_width(px(1.5))
-                    .opacity(move || match hovered.get() {
+                    .opacity(move || match active_slice.get() {
                         Some(h) if h as usize != i => INACTIVE_OPACITY,
                         _ => 1.0,
                     })
@@ -905,7 +1027,7 @@ pub fn PieChart(props: PieChartProps, _cx: Scope<NoEvent>) -> impl IntoElement {
             .motion(Some(plot_motion()))
             .accessibility_label(Some(summary))
             .accessibility_value(move || {
-                hovered.get().and_then(|i| {
+                active_slice.get().and_then(|i| {
                     read_texts.get(i as usize).map(|txt| PlotAccessibilityValue {
                         text: Some(txt.clone().into()),
                         ..PlotAccessibilityValue::default()
@@ -938,11 +1060,11 @@ pub fn PieChart(props: PieChartProps, _cx: Scope<NoEvent>) -> impl IntoElement {
                             view()
                                 .w(px(SWATCH))
                                 .h(px(SWATCH))
-                                .bg(move || t.chart(hovered.get().unwrap_or(0) as usize)),
+                                .bg(move || t.chart(active_slice.get().unwrap_or(0) as usize)),
                         )
                         .child(
                             typography::caption(text(move || {
-                                hovered
+                                active_slice
                                     .get()
                                     .and_then(|i| tip_texts.get(i as usize).cloned())
                                     .unwrap_or_default()
@@ -959,42 +1081,190 @@ pub fn PieChart(props: PieChartProps, _cx: Scope<NoEvent>) -> impl IntoElement {
                 (slices[i].label.clone(), pct)
             })
             .collect();
+        let angles_touch = Rc::new(slice_angles);
+        let readout_texts = slice_texts.clone();
+
+        let pie_host = view()
+            .focusable(move || interactive && len > 0)
+            .focus_visible(move |s| {
+                s.outline(px(tokens::BORDER))
+                    .outline_color(move || t.accent())
+            })
+            .on_touch(move |e: &TouchEvent| {
+                if !interactive || len == 0 {
+                    return;
+                }
+                if matches!(e.phase, TouchPhase::Start | TouchPhase::Move)
+                    && let Some(pt) = e.points.first()
+                {
+                    let half = (sz * 0.5).max(1.0);
+                    let dx = pt.location.x.0 - half;
+                    let dy = pt.location.y.0 - half;
+                    let mut angle = dx.atan2(-dy);
+                    if angle < 0.0 {
+                        angle += TAU;
+                    }
+                    if let Some((idx, _)) = angles_touch
+                        .iter()
+                        .enumerate()
+                        .find(|(_, (s, end))| angle >= *s && angle <= *end)
+                    {
+                        let idx_u32 = idx as u32;
+                        if inspected.get_untracked() != Some(idx_u32) {
+                            inspected.set(Some(idx_u32));
+                            trigger_haptic(WpHaptic::Selection);
+                        }
+                    }
+                }
+            })
+            .on_key_down(move |e: &KeyEvent| {
+                if !interactive || len == 0 {
+                    return;
+                }
+                let max_i = (len - 1) as u32;
+                match e.key.as_str() {
+                    "ArrowLeft" | "ArrowUp" => {
+                        let next = match inspected.get_untracked() {
+                            Some(0) | None => max_i,
+                            Some(i) => i - 1,
+                        };
+                        inspected.set(Some(next));
+                        trigger_haptic(WpHaptic::Selection);
+                    }
+                    "ArrowRight" | "ArrowDown" => {
+                        let next = match inspected.get_untracked() {
+                            Some(i) if i < max_i => i + 1,
+                            _ => 0,
+                        };
+                        inspected.set(Some(next));
+                        trigger_haptic(WpHaptic::Selection);
+                    }
+                    "Home" => {
+                        inspected.set(Some(0));
+                        trigger_haptic(WpHaptic::Selection);
+                    }
+                    "End" => {
+                        inspected.set(Some(max_i));
+                        trigger_haptic(WpHaptic::Selection);
+                    }
+                    "Escape" => {
+                        if inspected.get_untracked().is_some() {
+                            inspected.set(None);
+                        }
+                    }
+                    _ => {}
+                }
+            })
+            .child(p);
 
         view()
-            .flex_row()
-            .items_center()
-            .gap(px(tokens::SPACE_6))
-            .child(p)
+            .flex_col()
+            .gap(px(tokens::SPACE_2))
+            .child(
+                view()
+                    .flex_row()
+                    .items_center()
+                    .gap(px(tokens::SPACE_6))
+                    .child(pie_host)
+                    .child(when(
+                        move || props.legend.get(),
+                        move || {
+                            view()
+                                .flex_col()
+                                .gap(px(tokens::SPACE_1))
+                                .children(
+                                    legend_entries
+                                        .iter()
+                                        .enumerate()
+                                        .map(|(i, (label, pct))| {
+                                            view()
+                                                .role(move || {
+                                                    if interactive {
+                                                        AccessibilityRole::Button
+                                                    } else {
+                                                        AccessibilityRole::None
+                                                    }
+                                                })
+                                                .cursor(move || {
+                                                    if interactive {
+                                                        Cursor::Pointer
+                                                    } else {
+                                                        Cursor::Default
+                                                    }
+                                                })
+                                                .px(px(tokens::SPACE_1))
+                                                .py(px(2.0))
+                                                .bg(move || {
+                                                    if active_slice.get() == Some(i as u32) {
+                                                        t.foreground().opacity(0.10)
+                                                    } else {
+                                                        AdaptiveColor::TRANSPARENT
+                                                    }
+                                                })
+                                                .on_press(move || {
+                                                    if !interactive {
+                                                        return;
+                                                    }
+                                                    let next = if inspected.get_untracked()
+                                                        == Some(i as u32)
+                                                    {
+                                                        None
+                                                    } else {
+                                                        Some(i as u32)
+                                                    };
+                                                    inspected.set(next);
+                                                    trigger_haptic(WpHaptic::Selection);
+                                                })
+                                                .flex_row()
+                                                .items_center()
+                                                .gap(px(tokens::SPACE_2))
+                                                .child(swatch(t, i))
+                                                .child(
+                                                    typography::caption(text(label.clone()))
+                                                        .min_w(px(80.0))
+                                                        .text_color(move || t.subtle()),
+                                                )
+                                                .child(
+                                                    typography::caption(text(pct.clone()))
+                                                        .font_family(tokens::font_mono())
+                                                        .tabular_nums()
+                                                        .text_color(move || t.foreground()),
+                                                )
+                                                .into_element()
+                                        })
+                                        .collect::<Vec<_>>(),
+                                )
+                        },
+                    )),
+            )
             .child(when(
-                move || props.legend.get(),
+                move || interactive && inspected.get().is_some() && hovered.get().is_none(),
                 move || {
+                    let texts = readout_texts.clone();
                     view()
-                        .flex_col()
-                        .gap(px(tokens::SPACE_1))
-                        .children(
-                            legend_entries
-                                .iter()
-                                .enumerate()
-                                .map(|(i, (label, pct))| {
-                                    view()
-                                        .flex_row()
-                                        .items_center()
-                                        .gap(px(tokens::SPACE_2))
-                                        .child(swatch(t, i))
-                                        .child(
-                                            typography::caption(text(label.clone()))
-                                                .min_w(px(80.0))
-                                                .text_color(move || t.subtle()),
-                                        )
-                                        .child(
-                                            typography::caption(text(pct.clone()))
-                                                .font_family(tokens::font_mono())
-                                                .tabular_nums()
-                                                .text_color(move || t.foreground()),
-                                        )
-                                        .into_element()
-                                })
-                                .collect::<Vec<_>>(),
+                        .px(px(tokens::SPACE_2))
+                        .py(px(tokens::SPACE_1))
+                        .bg(move || t.chrome())
+                        .border_1()
+                        .border_color(move || t.accent())
+                        .flex_row()
+                        .items_center()
+                        .gap(px(tokens::SPACE_2))
+                        .child(
+                            view()
+                                .size(px(SWATCH))
+                                .bg(move || t.chart(inspected.get().unwrap_or(0) as usize)),
+                        )
+                        .child(
+                            typography::caption(text(move || {
+                                inspected
+                                    .get()
+                                    .and_then(|i| texts.get(i as usize).cloned())
+                                    .map(SharedString::from)
+                                    .unwrap_or_default()
+                            }))
+                            .tabular_nums()
+                            .text_color(move || t.foreground()),
                         )
                 },
             ))

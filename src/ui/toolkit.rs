@@ -28,8 +28,11 @@ use nsh_core::{
 use crate::{
     foundation::{
         drag_scroll::wp_scroll,
-        feedback::{WpSound, play_sound},
+        feedback::{WpHaptic, WpSound, play_sound, trigger_haptic},
         icons::{IconName, icon},
+        interaction::{
+            attach_drum_gestures, ime_bottom_inset, safe_left, safe_right, touch_hit_slop,
+        },
         motion::{
             WpPresence, loops_paused, norm_from_point, play_motion, press_tilt, tile_tilt,
             transition_colors, turnstile_back_in, turnstile_forward_in, wp_perspective_stage,
@@ -42,8 +45,8 @@ use crate::{
         actions::button,
         choices::{checkbox, switch},
         fields::{
-            Combobox, ComboboxElement, ComboboxProps, InputVariant, SelectItem, combobox, field,
-            input, password_box, wp_textbox_frame,
+            AutoComplete, Combobox, ComboboxElement, ComboboxProps, InputVariant, SelectItem,
+            combobox, field, input, password_box, wp_textbox_frame,
         },
         pickers::{SelectValue, select},
         shells::{app_bar_button, application_bar},
@@ -614,6 +617,14 @@ pub fn ExpanderView(props: ExpanderViewProps, cx: Scope<ExpanderViewEvent>) -> i
                     }))
                     .into_element()
             } else {
+                let toggle_expander = move || {
+                    let next = !is_expanded.get_untracked();
+                    if props.expanded.get_untracked().is_none() {
+                        own_expanded.set(next);
+                    }
+                    trigger_haptic(WpHaptic::Selection);
+                    cx.emit(ExpanderViewEvent::ExpandedChange(next));
+                };
                 transition_colors(
                     view()
                         .role(AccessibilityRole::Button)
@@ -621,19 +632,23 @@ pub fn ExpanderView(props: ExpanderViewProps, cx: Scope<ExpanderViewEvent>) -> i
                         .focusable(true)
                         .cursor_pointer()
                         .w_full()
+                        .min_h(px(tokens::TOUCH_TARGET))
                         .py(px(tokens::SPACE_2))
                         .flex_row()
                         .items_start()
                         .gap(px(tokens::SPACE_2))
                         .hover(|s| s.bg(move || t.foreground().opacity(0.06)))
+                        .focus_visible(move |s| {
+                            s.outline(px(tokens::BORDER))
+                                .outline_color(move || t.accent())
+                        })
                         .active(|s| press_tilt(s, || false))
-                        .on_press(move || {
-                            let next = !is_expanded.get_untracked();
-                            if props.expanded.get_untracked().is_none() {
-                                own_expanded.set(next);
+                        .on_key_down(move |e: &KeyEvent| {
+                            if matches!(e.key.as_str(), "Enter" | " ") {
+                                toggle_expander();
                             }
-                            cx.emit(ExpanderViewEvent::ExpandedChange(next));
-                        }),
+                        })
+                        .on_press(toggle_expander),
                 )
                 .child(
                     // Generic.xaml 41pt left column holding circular toggle indicator
@@ -789,6 +804,33 @@ pub struct PhoneTextBoxProps {
     pub displayed_max_length: Prop<usize>,
     /// Hard maximum character count enforced by the underlying input.
     pub max_length: Prop<Option<u32>>,
+    /// Software keyboard layout hint.
+    #[prop(default)]
+    pub keyboard_type: Prop<KeyboardType>,
+    /// Return key label hint.
+    #[prop(default)]
+    pub return_key_type: Prop<ReturnKeyType>,
+    /// Behavior when Return is pressed.
+    #[prop(default = SubmitBehavior::BlurAndSubmit)]
+    pub submit_behavior: Prop<SubmitBehavior>,
+    /// Platform autofill hint (`autoComplete`).
+    #[prop(default)]
+    pub auto_fill: Prop<AutoComplete>,
+    /// Automatic capitalization mode for mobile keyboards.
+    #[prop(default)]
+    pub auto_capitalize: Prop<AutoCapitalize>,
+    /// Enables or disables mobile keyboard autocorrection (default `true`).
+    #[prop(default = true)]
+    pub auto_correct: Prop<bool>,
+    /// Software keyboard visual appearance.
+    #[prop(default)]
+    pub keyboard_appearance: Prop<KeyboardAppearance>,
+    /// Focuses the field when mounted.
+    #[prop(default)]
+    pub auto_focus: Prop<bool>,
+    /// Selects all text on focus.
+    #[prop(default)]
+    pub select_text_on_focus: Prop<bool>,
     /// Disables editing and the action icon when `true`.
     #[prop(default)]
     pub disabled: Prop<bool>,
@@ -800,6 +842,9 @@ pub enum PhoneTextBoxEvent {
     /// Text value changed.
     #[args(value)]
     Change(SharedString),
+    /// Return key submitted the text value.
+    #[args(value)]
+    Submit(SharedString),
     /// User tapped the embedded trailing `ActionIcon` button.
     #[args(value)]
     ActionIconTap(SharedString),
@@ -840,6 +885,15 @@ pub fn PhoneTextBox(props: PhoneTextBoxProps, cx: Scope<PhoneTextBoxEvent>) -> i
                     .placeholder(move || props.hint.get())
                     .value(move || Some(cur_val.get()))
                     .max_length(move || props.max_length.get())
+                    .keyboard_type(props.keyboard_type)
+                    .return_key_type(props.return_key_type)
+                    .submit_behavior(props.submit_behavior)
+                    .auto_fill(props.auto_fill)
+                    .auto_capitalize(props.auto_capitalize)
+                    .auto_correct(props.auto_correct)
+                    .keyboard_appearance(props.keyboard_appearance)
+                    .auto_focus(props.auto_focus)
+                    .select_text_on_focus(props.select_text_on_focus)
                     .disabled(is_disabled)
                     .on_focus(move || focused.set(true))
                     .on_blur(move || focused.set(false))
@@ -848,6 +902,9 @@ pub fn PhoneTextBox(props: PhoneTextBoxProps, cx: Scope<PhoneTextBoxEvent>) -> i
                             own_val.set(v.clone());
                         }
                         cx.emit(PhoneTextBoxEvent::Change(v.clone()));
+                    })
+                    .on_submit(move |v: &SharedString| {
+                        cx.emit(PhoneTextBoxEvent::Submit(v.clone()));
                     }),
             ),
     )
@@ -865,6 +922,7 @@ pub fn PhoneTextBox(props: PhoneTextBoxProps, cx: Scope<PhoneTextBoxEvent>) -> i
                     .disabled(is_disabled)
                     .flex_shrink_0()
                     .size(px(38.0))
+                    .hit_slop(touch_hit_slop(38.0, 38.0))
                     .bg(AdaptiveColor::TRANSPARENT)
                     .items_center()
                     .justify_center()
@@ -1074,6 +1132,7 @@ pub fn LongListMultiSelector(
     };
 
     let toggle_id = move |id: SharedString, enter_mode: bool| {
+        trigger_haptic(WpHaptic::Selection);
         let mut list = sel_ids.get_untracked();
         if let Some(pos) = list.iter().position(|x| x == &id) {
             list.remove(pos);
@@ -1099,6 +1158,45 @@ pub fn LongListMultiSelector(
         .w_full()
         .flex_col()
         .gap(px(tokens::SPACE_2))
+        .on_key_down(move |e: &KeyEvent| {
+            if e.key.as_str() == "Escape" {
+                if jump_open.get_untracked() {
+                    jump_open.set(false);
+                } else if is_sel_mode.get_untracked()
+                    && !props.enforce_selection_enabled.get_untracked()
+                {
+                    if props.selected_ids.get_untracked().is_none() {
+                        own_sel.set(Vec::new());
+                    }
+                    cx.emit(LongListMultiSelectorEvent::SelectionChange(Vec::new()));
+                    set_sel_mode(false);
+                }
+            } else if (e.modifiers.ctrl || e.modifiers.cmd) && e.key.eq_ignore_ascii_case("a") {
+                let all_ids: Vec<SharedString> = props
+                    .items
+                    .get_untracked()
+                    .into_iter()
+                    .map(|it| it.id)
+                    .collect();
+                let current = sel_ids.get_untracked();
+                let next = if current.len() == all_ids.len() && !all_ids.is_empty() {
+                    Vec::new()
+                } else {
+                    all_ids
+                };
+                let non_empty = !next.is_empty();
+                if props.selected_ids.get_untracked().is_none() {
+                    own_sel.set(next.clone());
+                }
+                trigger_haptic(WpHaptic::Selection);
+                cx.emit(LongListMultiSelectorEvent::SelectionChange(next));
+                if non_empty {
+                    set_sel_mode(true);
+                } else if !props.enforce_selection_enabled.get_untracked() {
+                    set_sel_mode(false);
+                }
+            }
+        })
         .child(when(
             move || jump_open.get(),
             move || {
@@ -1239,6 +1337,11 @@ pub fn LongListMultiSelector(
                                             .label(format!("Select {title_edge}"))
                                             .focusable(true)
                                             .cursor_pointer()
+                                            .hit_slop(touch_hit_slop(24.0, 36.0))
+                                            .focus_visible(move |s| {
+                                                s.outline(px(tokens::BORDER))
+                                                    .outline_color(move || t.accent())
+                                            })
                                             .w(move || {
                                                 if is_sel_mode.get() {
                                                     px(34.0)
@@ -2218,7 +2321,9 @@ pub fn PickerFlyout(props: PickerFlyoutProps, cx: Scope<PickerFlyoutEvent>) -> i
                             .origin_left()
                             .bg(move || t.background())
                             .pt(move || px(safe_area().top.0))
-                            .pb(move || px(safe_area().bottom.0))
+                            .pb(move || ime_bottom_inset(0.0))
+                            .pl(move || safe_left(0.0))
+                            .pr(move || safe_right(0.0))
                             .flex_col()
                             .bind_opacity(&presence.progress)
                             .bind_transform(TransformKind::RotateY, &rotate_y)
@@ -2393,6 +2498,8 @@ pub fn ListPickerFlyout(
                             .bg(move || t.background())
                             .pt(move || px(safe_area().top.0))
                             .pb(move || px(safe_area().bottom.0))
+                            .pl(move || safe_left(0.0))
+                            .pr(move || safe_right(0.0))
                             .flex_col()
                             .bind_opacity(&presence.progress)
                             .bind_transform(TransformKind::RotateY, &rotate_y)
@@ -2916,6 +3023,7 @@ pub fn InputPrompt(props: InputPromptProps, cx: Scope<InputPromptEvent>) -> impl
                     view()
                         .size_full()
                         .bg(move || t.scrim())
+                        .pb(move || ime_bottom_inset(0.0))
                         .flex_col()
                         .justify_start()
                         .pointer_events(move || presence.pointer_events())
@@ -2926,9 +3034,10 @@ pub fn InputPrompt(props: InputPromptProps, cx: Scope<InputPromptEvent>) -> impl
                                 .bg(move || t.chrome())
                                 .border_b_1()
                                 .border_color(move || t.border())
-                                .px(px(tokens::SPACE_6))
                                 .pt(move || px(tokens::SPACE_6 + safe_area().top.0))
                                 .pb(px(tokens::SPACE_6))
+                                .pl(move || safe_left(tokens::SPACE_6))
+                                .pr(move || safe_right(tokens::SPACE_6))
                                 .flex_col()
                                 .gap(px(tokens::SPACE_3))
                                 .child(
@@ -2945,15 +3054,27 @@ pub fn InputPrompt(props: InputPromptProps, cx: Scope<InputPromptEvent>) -> impl
                                 .child(dynamic(move || {
                                     if props.is_password.get() {
                                         password_box()
+                                            .auto_focus(true)
+                                            .return_key_type(ReturnKeyType::Done)
                                             .placeholder(move || props.placeholder.get())
                                             .value(move || Some(draft.get()))
                                             .on_change(move |v: &SharedString| draft.set(v.clone()))
+                                            .on_submit(move |v: &SharedString| {
+                                                cx.emit(InputPromptEvent::Submit(v.clone()));
+                                                set_open(false);
+                                            })
                                             .into_element()
                                     } else {
                                         input()
+                                            .auto_focus(true)
+                                            .return_key_type(ReturnKeyType::Done)
                                             .placeholder(move || props.placeholder.get())
                                             .value(move || Some(draft.get()))
                                             .on_change(move |v: &SharedString| draft.set(v.clone()))
+                                            .on_submit(move |v: &SharedString| {
+                                                cx.emit(InputPromptEvent::Submit(v.clone()));
+                                                set_open(false);
+                                            })
                                             .into_element()
                                     }
                                 }))
@@ -3095,9 +3216,10 @@ pub fn AboutPrompt(props: AboutPromptProps, cx: Scope<AboutPromptEvent>) -> impl
                                 .bg(move || t.chrome())
                                 .border_b_1()
                                 .border_color(move || t.border())
-                                .px(px(tokens::SPACE_6))
                                 .pt(move || px(tokens::SPACE_6 + safe_area().top.0))
                                 .pb(px(tokens::SPACE_6))
+                                .pl(move || safe_left(tokens::SPACE_6))
+                                .pr(move || safe_right(tokens::SPACE_6))
                                 .flex_col()
                                 .gap(px(tokens::SPACE_2))
                                 .child(
@@ -3275,17 +3397,23 @@ pub fn TimeSpanPicker(
                     .on_press(move || draft.update(|d| updater(d, 1))),
             )
             .child(
-                view()
-                    .w_full()
-                    .h(px(76.0))
-                    .bg(move || t.accent())
-                    .items_center()
-                    .justify_center()
-                    .child(
-                        typography::header(text(move || format!("{:02}", getter(draft.get()))))
-                            .tabular_nums()
-                            .text_color(move || t.on_accent()),
-                    ),
+                attach_drum_gestures(
+                    view()
+                        .w_full()
+                        .h(px(76.0))
+                        .bg(move || t.accent())
+                        .focusable(true)
+                        .cursor_pointer()
+                        .items_center()
+                        .justify_center()
+                        .child(
+                            typography::header(text(move || format!("{:02}", getter(draft.get()))))
+                                .tabular_nums()
+                                .text_color(move || t.on_accent()),
+                        ),
+                    44.0,
+                    move |delta| draft.update(|d| updater(d, delta)),
+                ),
             )
             .child(
                 button("−")
@@ -3384,6 +3512,8 @@ pub fn TimeSpanPicker(
                                 .bg(move || t.background())
                                 .pt(move || px(safe_area().top.0))
                                 .pb(move || px(safe_area().bottom.0))
+                                .pl(move || safe_left(0.0))
+                                .pr(move || safe_right(0.0))
                                 .flex_col()
                                 .bind_opacity(&presence.progress)
                                 .bind_transform(TransformKind::RotateY, &rotate_y)
@@ -3940,6 +4070,18 @@ pub enum GestureListenerEvent {
     /// Fast drag release exceeding `flick_velocity`.
     #[args(flick)]
     Flick(GestureFlick),
+    /// Multi-touch pinch gesture started.
+    PinchStarted,
+    /// Incremental or final pinch scale factor (`1.0` = unchanged, `> 1.0` = zoom in).
+    #[args(scale)]
+    PinchDelta(f32),
+    /// Multi-touch pinch gesture completed.
+    PinchCompleted,
+    /// Multi-touch two-finger rotation gesture started.
+    RotationStarted,
+    /// Multi-touch two-finger rotation gesture completed with total rotation in degrees.
+    #[args(degrees)]
+    RotationCompleted(f32),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -4145,9 +4287,46 @@ pub fn GestureListener(
     let end_mouse = end_gesture.clone();
     let leave_mouse = end_gesture.clone();
     let state_press = state.clone();
+    let pinch_val = animated_value(1.0);
+    let rot_val = animated_value(0.0);
 
     view()
         .w_full()
+        .pinch_value(&pinch_val)
+        .rotation_value(&rot_val)
+        .on_pinch(move |ev: &PinchEvent| {
+            if props.disabled.get_untracked() {
+                return;
+            }
+            let factor = (1.0 + ev.delta.0).clamp(0.25, 4.0);
+            cx.emit(GestureListenerEvent::PinchDelta(factor));
+        })
+        .on_pinch_start(move |_ev: &GestureEvent| {
+            if !props.disabled.get_untracked() {
+                cx.emit(GestureListenerEvent::PinchStarted);
+            }
+        })
+        .on_pinch_end(move |ev: &GestureEvent| {
+            if !props.disabled.get_untracked() {
+                let scale = ev.value.max(0.05);
+                cx.emit(GestureListenerEvent::PinchDelta(scale));
+                cx.emit(GestureListenerEvent::PinchCompleted);
+            }
+            pinch_val.set(1.0);
+        })
+        .on_rotation_start(move |_ev: &GestureEvent<Radians>| {
+            if !props.disabled.get_untracked() {
+                cx.emit(GestureListenerEvent::RotationStarted);
+            }
+        })
+        .on_rotation_end(move |ev: &GestureEvent<Radians>| {
+            if !props.disabled.get_untracked() {
+                cx.emit(GestureListenerEvent::RotationCompleted(
+                    ev.value.0.to_degrees(),
+                ));
+            }
+            rot_val.set(0.0);
+        })
         .on_press(move || {
             if props.disabled.get_untracked() {
                 return;

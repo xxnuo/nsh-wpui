@@ -1910,6 +1910,7 @@ pub fn WpOsShell(props: WpOsShellProps, cx: Scope<WpOsShellEvent>) -> impl IntoE
                         .cursor_pointer()
                         .flex_1()
                         .min_h(px(28.0))
+                        .hit_slop(crate::foundation::interaction::touch_hit_slop(44.0, 28.0))
                         .px(px(2.0))
                         .py(px(2.0))
                         .bg(move || t.surface())
@@ -2024,6 +2025,9 @@ pub fn WpOsShell(props: WpOsShellProps, cx: Scope<WpOsShellEvent>) -> impl IntoE
                                         .cursor_pointer()
                                         .flex_1()
                                         .min_h(px(28.0))
+                                        .hit_slop(crate::foundation::interaction::touch_hit_slop(
+                                            44.0, 28.0,
+                                        ))
                                         .px(px(2.0))
                                         .py(px(2.0))
                                         .bg(move || t.accent())
@@ -2060,6 +2064,9 @@ pub fn WpOsShell(props: WpOsShellProps, cx: Scope<WpOsShellEvent>) -> impl IntoE
                                     .focusable(true)
                                     .cursor_pointer()
                                     .min_h(px(26.0))
+                                    .hit_slop(crate::foundation::interaction::touch_hit_slop(
+                                        44.0, 26.0,
+                                    ))
                                     .px(px(tokens::SPACE_2))
                                     .py(px(2.0))
                                     .bg(move || t.surface())
@@ -2179,13 +2186,35 @@ pub fn WpOsShell(props: WpOsShellProps, cx: Scope<WpOsShellEvent>) -> impl IntoE
     let k_back = k_shell.clone();
     let k_home = k_shell.clone();
     let k_search = k_shell.clone();
-    let k_can_back = k_shell;
+    let k_can_back = k_shell.clone();
+
+    let k_esc = k_shell;
+    on_key("escape", move |_| {
+        if action_center_sig.get_untracked() {
+            action_center_sig.set(false);
+        } else if task_switcher_sig.get_untracked() {
+            task_switcher_sig.set(false);
+        } else if k_esc.active_picker().is_some()
+            || k_esc.cortana_open()
+            || k_esc.volume_open()
+            || k_esc.power_curtain_open()
+            || k_esc.lifecycle().foreground_id().is_some()
+        {
+            let _ = k_esc.go_back();
+        } else if start_editing_sig.get_untracked() {
+            start_editing_sig.set(false);
+        } else if start_view_sig.get_untracked() == StartScreenView::AppList {
+            start_view_sig.set(StartScreenView::Start);
+        }
+    });
 
     view()
         .relative()
         .size_full()
         .flex_col()
         .overflow_hidden()
+        .pl(move || crate::foundation::interaction::safe_left(0.0))
+        .pr(move || crate::foundation::interaction::safe_right(0.0))
         .bg(move || t.chrome())
         .child(
             view()
@@ -2277,7 +2306,7 @@ pub fn WpOsShell(props: WpOsShellProps, cx: Scope<WpOsShellEvent>) -> impl IntoE
             view()
                 .w_full()
                 .flex_shrink_0()
-                .h(move || px(safe_area().bottom.0))
+                .h(move || crate::foundation::interaction::ime_bottom_inset(0.0))
                 .bg(move || t.chrome()),
         )
         .child(hud_layer)

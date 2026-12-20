@@ -16,6 +16,7 @@ use crate::{
     foundation::{
         feedback::{WpHaptic, WpSound, play_sound, trigger_haptic},
         icons::{IconName, icon},
+        interaction::{ime_bottom_inset, safe_left, safe_right},
         motion::{WpPresence, press_tilt, transition_colors, wp_perspective_stage},
         typography,
     },
@@ -759,7 +760,9 @@ pub fn FileOpenPicker(
                     .bg(move || t.background())
                     .text_color(move || t.foreground())
                     .pt(move || px(safe_area().top.0))
-                    .pb(move || px(safe_area().bottom.0))
+                    .pb(move || ime_bottom_inset(0.0))
+                    .pl(move || safe_left(0.0))
+                    .pr(move || safe_right(0.0))
                     .child(picker_header(t, "CHOOSE A FILE", SharedString::from("open file")))
                     .child(picker_breadcrumb(
                         t,
@@ -1053,7 +1056,9 @@ pub fn FileSavePicker(
                     .bg(move || t.background())
                     .text_color(move || t.foreground())
                     .pt(move || px(safe_area().top.0))
-                    .pb(move || px(safe_area().bottom.0))
+                    .pb(move || ime_bottom_inset(0.0))
+                    .pl(move || safe_left(0.0))
+                    .pr(move || safe_right(0.0))
                     .child(picker_header(t, "SAVE AS", SharedString::from("save file")))
                     .child(picker_breadcrumb(
                         t,
@@ -1078,6 +1083,7 @@ pub fn FileSavePicker(
                                 input()
                                     .accessibility_label("File name")
                                     .placeholder("Enter file name...")
+                                    .return_key_type(ReturnKeyType::Done)
                                     .value(move || Some(file_name.get()))
                                     .on_change(move |v: &SharedString| file_name.set(v.clone())),
                             )
@@ -1291,7 +1297,9 @@ pub fn FolderPicker(
                     .bg(move || t.background())
                     .text_color(move || t.foreground())
                     .pt(move || px(safe_area().top.0))
-                    .pb(move || px(safe_area().bottom.0))
+                    .pb(move || ime_bottom_inset(0.0))
+                    .pl(move || safe_left(0.0))
+                    .pr(move || safe_right(0.0))
                     .child(picker_header(
                         t,
                         "CHOOSE A FOLDER",
@@ -1320,6 +1328,7 @@ pub fn FolderPicker(
                                         input()
                                             .accessibility_label("New folder name")
                                             .placeholder("New folder name...")
+                                            .return_key_type(ReturnKeyType::Done)
                                             .value(move || Some(new_folder_name.get()))
                                             .on_change(move |v: &SharedString| {
                                                 new_folder_name.set(v.clone());
@@ -1591,7 +1600,9 @@ pub fn SharePicker(props: SharePickerProps, cx: Scope<SharePickerEvent>) -> impl
                     .bg(move || t.background())
                     .text_color(move || t.foreground())
                     .pt(move || px(safe_area().top.0))
-                    .pb(move || px(safe_area().bottom.0))
+                    .pb(move || ime_bottom_inset(0.0))
+                    .pl(move || safe_left(0.0))
+                    .pr(move || safe_right(0.0))
                     .child(picker_header(t, "SHARE", SharedString::from("share")))
                     .child(
                         view()
@@ -1893,7 +1904,9 @@ pub fn OpenWithPicker(
                     .bg(move || t.background())
                     .text_color(move || t.foreground())
                     .pt(move || px(safe_area().top.0))
-                    .pb(move || px(safe_area().bottom.0))
+                    .pb(move || ime_bottom_inset(0.0))
+                    .pl(move || safe_left(0.0))
+                    .pr(move || safe_right(0.0))
                     .child(picker_header(
                         t,
                         "OPEN WITH",
@@ -2181,7 +2194,9 @@ pub fn PhotoChooser(
                     .bg(move || t.background())
                     .text_color(move || t.foreground())
                     .pt(move || px(safe_area().top.0))
-                    .pb(move || px(safe_area().bottom.0))
+                    .pb(move || ime_bottom_inset(0.0))
+                    .pl(move || safe_left(0.0))
+                    .pr(move || safe_right(0.0))
                     .child(picker_header(
                         t,
                         "PICTURES",
@@ -2470,7 +2485,9 @@ pub fn ContactPicker(
                     .bg(move || t.background())
                     .text_color(move || t.foreground())
                     .pt(move || px(safe_area().top.0))
-                    .pb(move || px(safe_area().bottom.0))
+                    .pb(move || ime_bottom_inset(0.0))
+                    .pl(move || safe_left(0.0))
+                    .pr(move || safe_right(0.0))
                     .child(picker_header(
                         t,
                         "PEOPLE",
@@ -2489,6 +2506,7 @@ pub fn ContactPicker(
                                 input()
                                     .accessibility_label("Search contacts")
                                     .placeholder("Search contacts...")
+                                    .return_key_type(ReturnKeyType::Search)
                                     .value(move || Some(query.get()))
                                     .on_change(move |v: &SharedString| query.set(v.clone())),
                             ),
@@ -2763,7 +2781,9 @@ pub fn PhoneNumberChooser(
                     .bg(move || t.background())
                     .text_color(move || t.foreground())
                     .pt(move || px(safe_area().top.0))
-                    .pb(move || px(safe_area().bottom.0))
+                    .pb(move || ime_bottom_inset(0.0))
+                    .pl(move || safe_left(0.0))
+                    .pr(move || safe_right(0.0))
                     .child(picker_header(
                         t,
                         "PEOPLE",
@@ -2778,6 +2798,7 @@ pub fn PhoneNumberChooser(
                                 input()
                                     .accessibility_label("Search phone numbers")
                                     .placeholder("Search name or number...")
+                                    .return_key_type(ReturnKeyType::Search)
                                     .value(move || Some(query.get()))
                                     .on_change(move |v: &SharedString| query.set(v.clone())),
                             ),
@@ -3049,7 +3070,9 @@ pub fn RingtoneChooser(
                     .bg(move || t.background())
                     .text_color(move || t.foreground())
                     .pt(move || px(safe_area().top.0))
-                    .pb(move || px(safe_area().bottom.0))
+                    .pb(move || ime_bottom_inset(0.0))
+                    .pl(move || safe_left(0.0))
+                    .pr(move || safe_right(0.0))
                     .child(picker_header(
                         t,
                         "RINGTONES + SOUNDS",

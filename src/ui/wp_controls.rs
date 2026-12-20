@@ -12,7 +12,7 @@
 use std::f32::consts::PI;
 
 use nsh_core::{
-    AccessibilityState, PinchEvent, PointerEvents, PressEvent, TouchEvent, TouchPhase, WheelEvent,
+    AccessibilityState, KeyEvent, PointerEvents, PressEvent, TouchEvent, TouchPhase, WheelEvent,
     canvas::{LineCap, LineJoin},
     element::{Painter, canvas, overlay},
     prelude::*,
@@ -21,8 +21,10 @@ use nsh_core::{
 use crate::{
     foundation::{
         drag_scroll::{claim_pointer, release_pointer, wp_scroll_x},
+        feedback::{WpHaptic, trigger_haptic},
         icons::{IconName, icon},
-        motion::{continuum_in, play_motion, press_tilt, transition_colors},
+        interaction::{attach_pinch_zoom, attach_wheel_step, touch_hit_slop, wheel_delta_points},
+        motion::{VelocityTracker, continuum_in, play_motion, press_tilt, transition_colors},
         typography,
     },
     theme::{Theme, ThemeMode, WpAccent, WpThemeHandle, scoped_theme},
@@ -592,6 +594,7 @@ pub fn Map(props: MapProps, cx: Scope<MapEvent>) -> impl IntoElement {
                                 .label(pin_lbl.clone())
                                 .focusable(true)
                                 .cursor_pointer()
+                                .hit_slop(touch_hit_slop(32.0, 32.0))
                                 .absolute()
                                 .left(px(px_x))
                                 .top(px(px_y - 40.0))
@@ -694,81 +697,132 @@ pub fn Map(props: MapProps, cx: Scope<MapEvent>) -> impl IntoElement {
         },
     );
 
+    let pan_tracker = VelocityTracker::new();
+    let last_tap = stored(None::<(f64, f32, f32)>);
+
+    let map_surface = attach_pinch_zoom(
+        view()
+            .size_full()
+            .cursor(Cursor::Grab)
+            .on_touch(move |ev: &TouchEvent| {
+                if !props.interactive.get_untracked() {
+                    return;
+                }
+                if let Some(pt) = ev.points.first() {
+                    match ev.phase {
+                        TouchPhase::Start => {
+                            claim_pointer(pt.id);
+                            pan_tracker.reset();
+                            pan_tracker.push(pt.location.x.0, pt.location.y.0, ev.timestamp);
+                            drag_last.set(Some((pt.location.x.0, pt.location.y.0)));
+                            drag_moved.set(false);
+                        }
+                        TouchPhase::Move => {
+                            if let Some((lx, ly)) = drag_last.get_untracked() {
+                                let dx = pt.location.x.0 - lx;
+                                let dy = pt.location.y.0 - ly;
+                                pan_tracker.push(pt.location.x.0, pt.location.y.0, ev.timestamp);
+                                if dx.abs() + dy.abs() > 2.0 {
+                                    drag_moved.set(true);
+                                    drag_last.set(Some((pt.location.x.0, pt.location.y.0)));
+                                    pan_by_pixels(dx, dy);
+                                }
+                            }
+                        }
+                        TouchPhase::End => {
+                            release_pointer(pt.id);
+                            let was_dragging = drag_last.get_untracked().is_some();
+                            drag_last.set(None);
+                            if was_dragging && drag_moved.get_untracked() {
+                                let (vx, vy) = pan_tracker.velocity();
+                                if vx.hypot(vy) > 180.0 {
+                                    pan_by_pixels(
+                                        (vx * 0.14).clamp(-160.0, 160.0),
+                                        (vy * 0.14).clamp(-160.0, 160.0),
+                                    );
+                                }
+                            } else if was_dragging && !drag_moved.get_untracked() {
+                                let now_ms = ev.timestamp;
+                                let (tx, ty) = (pt.location.x.0, pt.location.y.0);
+                                if let Some((prev_ms, px0, py0)) = last_tap.get()
+                                    && (now_ms - prev_ms).abs() < 320.0
+                                    && (tx - px0).hypot(ty - py0) < 28.0
+                                {
+                                    last_tap.replace(None);
+                                    trigger_haptic(WpHaptic::Light);
+                                    set_zoom(active_zoom.get_untracked() + 1.0);
+                                } else {
+                                    last_tap.replace(Some((now_ms, tx, ty)));
+                                    let (vw, vh) = viewport.get_untracked();
+                                    let c = screen_to_coord(
+                                        tx,
+                                        ty,
+                                        active_center.get_untracked(),
+                                        active_zoom.get_untracked(),
+                                        vw,
+                                        vh,
+                                    );
+                                    cx.emit(MapEvent::MapPress(c));
+                                }
+                            }
+                        }
+                        TouchPhase::Cancel => {
+                            release_pointer(pt.id);
+                            drag_last.set(None);
+                        }
+                    }
+                }
+            })
+            .on_wheel(move |ev: &WheelEvent| {
+                if !props.interactive.get_untracked() {
+                    return;
+                }
+                let (_, dy) = wheel_delta_points(ev);
+                if dy.abs() > 0.01 {
+                    let step = if dy < 0.0 { 0.5 } else { -0.5 };
+                    set_zoom(active_zoom.get_untracked() + step);
+                }
+            }),
+        move |scale_factor| {
+            if !props.interactive.get_untracked() {
+                return;
+            }
+            let delta_z = scale_factor.log2() * 2.0;
+            if delta_z.abs() > 0.02 {
+                set_zoom(active_zoom.get_untracked() + delta_z);
+            }
+        },
+    )
+    .child(map_canvas);
+
     view()
         .relative()
         .w_full()
         .h(move || px(props.height.get().max(120.0)))
+        .focusable(move || props.interactive.get())
         .overflow_hidden()
         .border_2()
         .border_color(move || t.border())
         .bg(move || t.surface())
-        .cursor(Cursor::Grab)
         .on_layout(move |b: &Bounds<Points>| {
             viewport.set((b.size.width.0.max(1.0), b.size.height.0.max(1.0)));
         })
-        .on_touch(move |ev: &TouchEvent| {
+        .on_key_down(move |ev: &KeyEvent| {
             if !props.interactive.get_untracked() {
                 return;
             }
-            if let Some(pt) = ev.points.first() {
-                match ev.phase {
-                    TouchPhase::Start => {
-                        claim_pointer(pt.id);
-                        drag_last.set(Some((pt.location.x.0, pt.location.y.0)));
-                        drag_moved.set(false);
-                    }
-                    TouchPhase::Move => {
-                        if let Some((lx, ly)) = drag_last.get_untracked() {
-                            let dx = pt.location.x.0 - lx;
-                            let dy = pt.location.y.0 - ly;
-                            if dx.abs() + dy.abs() > 2.0 {
-                                drag_moved.set(true);
-                                drag_last.set(Some((pt.location.x.0, pt.location.y.0)));
-                                pan_by_pixels(dx, dy);
-                            }
-                        }
-                    }
-                    TouchPhase::End => {
-                        release_pointer(pt.id);
-                        let was_dragging = drag_last.get_untracked().is_some();
-                        drag_last.set(None);
-                        if was_dragging && !drag_moved.get_untracked() {
-                            let (vw, vh) = viewport.get_untracked();
-                            let c = screen_to_coord(
-                                pt.location.x.0,
-                                pt.location.y.0,
-                                active_center.get_untracked(),
-                                active_zoom.get_untracked(),
-                                vw,
-                                vh,
-                            );
-                            cx.emit(MapEvent::MapPress(c));
-                        }
-                    }
-                    TouchPhase::Cancel => {
-                        release_pointer(pt.id);
-                        drag_last.set(None);
-                    }
-                }
+            match ev.key.as_str() {
+                "ArrowLeft" => pan_by_pixels(48.0, 0.0),
+                "ArrowRight" => pan_by_pixels(-48.0, 0.0),
+                "ArrowUp" => pan_by_pixels(0.0, 48.0),
+                "ArrowDown" => pan_by_pixels(0.0, -48.0),
+                "+" | "=" => set_zoom(active_zoom.get_untracked() + 0.5),
+                "-" | "_" => set_zoom(active_zoom.get_untracked() - 0.5),
+                "0" => set_center(props.default_center.get_untracked()),
+                _ => {}
             }
         })
-        .on_wheel(move |ev: &WheelEvent| {
-            if !props.interactive.get_untracked() {
-                return;
-            }
-            let (_, dy) = ev.delta.xy();
-            if dy.abs() > 0.01 {
-                let step = if dy < 0.0 { 0.5 } else { -0.5 };
-                set_zoom(active_zoom.get_untracked() + step);
-            }
-        })
-        .on_pinch(move |ev: &PinchEvent| {
-            if !props.interactive.get_untracked() {
-                return;
-            }
-            set_zoom(active_zoom.get_untracked() + ev.delta.0 * 4.0);
-        })
-        .child(map_canvas)
+        .child(map_surface)
         .child(pushpin_overlay)
         .child(
             // Top-left layer + coordinate status pill
@@ -869,6 +923,7 @@ pub fn Pushpin(props: PushpinProps, cx: Scope<PushpinEvent>) -> impl IntoElement
         })
         .focusable(true)
         .cursor_pointer()
+        .hit_slop(touch_hit_slop(32.0, 32.0))
         .self_start()
         .flex_col()
         .items_start()
@@ -1524,6 +1579,7 @@ pub fn CameraViewfinder(
     let lens_tray_open = signal(false);
     let viewfinder_size = signal((360.0_f32, 280.0_f32));
     let dial_size = signal((320.0_f32, 110.0_f32));
+    let digital_zoom = signal(1.0_f32);
 
     let active_mode = computed(move || props.mode.get().unwrap_or_else(|| own_mode.get()));
     let active_facing = computed(move || props.facing.get().unwrap_or_else(|| own_facing.get()));
@@ -1882,31 +1938,51 @@ pub fn CameraViewfinder(
                         ),
                 )
                 .child(
-                    view()
-                        .w_full()
-                        .h(px(92.0))
-                        .cursor_pointer()
-                        .on_layout(move |b: &Bounds<Points>| {
-                            dial_size.set((b.size.width.0.max(1.0), b.size.height.0.max(1.0)));
-                        })
-                        .on_touch(move |ev: &TouchEvent| {
-                            if let Some(pt) = ev.points.first() {
-                                let (dw, _) = dial_size.get_untracked();
-                                match ev.phase {
-                                    TouchPhase::Start => {
-                                        claim_pointer(pt.id);
-                                        set_param_fraction(param, pt.location.x.0 / dw);
-                                    }
-                                    TouchPhase::Move => {
-                                        set_param_fraction(param, pt.location.x.0 / dw);
-                                    }
-                                    TouchPhase::End | TouchPhase::Cancel => {
-                                        release_pointer(pt.id);
+                    attach_wheel_step(
+                        view()
+                            .w_full()
+                            .h(px(92.0))
+                            .focusable(true)
+                            .cursor_pointer()
+                            .on_layout(move |b: &Bounds<Points>| {
+                                dial_size.set((b.size.width.0.max(1.0), b.size.height.0.max(1.0)));
+                            })
+                            .on_key_down(move |ev: &KeyEvent| match ev.key.as_str() {
+                                "ArrowLeft" | "ArrowDown" => {
+                                    trigger_haptic(WpHaptic::Selection);
+                                    step_param(param, -1);
+                                }
+                                "ArrowRight" | "ArrowUp" => {
+                                    trigger_haptic(WpHaptic::Selection);
+                                    step_param(param, 1);
+                                }
+                                "Escape" => active_dial.set(None),
+                                _ => {}
+                            })
+                            .on_touch(move |ev: &TouchEvent| {
+                                if let Some(pt) = ev.points.first() {
+                                    let (dw, _) = dial_size.get_untracked();
+                                    match ev.phase {
+                                        TouchPhase::Start => {
+                                            claim_pointer(pt.id);
+                                            set_param_fraction(param, pt.location.x.0 / dw);
+                                        }
+                                        TouchPhase::Move => {
+                                            set_param_fraction(param, pt.location.x.0 / dw);
+                                        }
+                                        TouchPhase::End | TouchPhase::Cancel => {
+                                            release_pointer(pt.id);
+                                        }
                                     }
                                 }
-                            }
-                        })
-                        .child(
+                            }),
+                        true,
+                        move |dir| {
+                            trigger_haptic(WpHaptic::Selection);
+                            step_param(param, dir as isize);
+                        },
+                    )
+                    .child(
                             canvas(move || {
                                 let (dw, dh) = dial_size.get();
                                 let cx_arc = dw * 0.5;
@@ -2067,15 +2143,53 @@ pub fn CameraViewfinder(
         },
     );
 
-    view()
-        .w_full()
-        .h(move || px(props.height.get().max(260.0)))
-        .bg(move || t.background())
-        .border_2()
-        .border_color(move || t.border())
-        .flex_col()
-        .justify_between()
-        .overflow_hidden()
+    attach_pinch_zoom(
+        view()
+            .w_full()
+            .h(move || px(props.height.get().max(260.0)))
+            .focusable(true)
+            .bg(move || t.background())
+            .border_2()
+            .border_color(move || t.border())
+            .flex_col()
+            .justify_between()
+            .overflow_hidden()
+            .on_key_down(move |ev: &KeyEvent| match ev.key.as_str() {
+                " " | "Enter" => {
+                    trigger_haptic(WpHaptic::Medium);
+                    trigger_shutter();
+                }
+                "Escape" => {
+                    if active_dial.get_untracked().is_some() {
+                        active_dial.set(None);
+                    } else if lens_tray_open.get_untracked() {
+                        lens_tray_open.set(false);
+                    }
+                }
+                "ArrowLeft" => {
+                    if let Some(param) = active_dial.get_untracked() {
+                        trigger_haptic(WpHaptic::Selection);
+                        step_param(param, -1);
+                    }
+                }
+                "ArrowRight" => {
+                    if let Some(param) = active_dial.get_untracked() {
+                        trigger_haptic(WpHaptic::Selection);
+                        step_param(param, 1);
+                    }
+                }
+                "+" | "=" => {
+                    digital_zoom.update(|z| *z = (*z * 1.15).clamp(1.0, 4.0));
+                }
+                "-" | "_" => {
+                    digital_zoom.update(|z| *z = (*z / 1.15).clamp(1.0, 4.0));
+                }
+                _ => {}
+            }),
+        move |factor| {
+            digital_zoom.update(|z| *z = (*z * factor).clamp(1.0, 4.0));
+        },
+    )
         .child(
             // Top bar: Flash, Grid, Timer, Facing, Pro toggle, Lenses toggle
             view()
@@ -2102,6 +2216,7 @@ pub fn CameraViewfinder(
                                 .cursor_pointer()
                                 .px(px(6.0))
                                 .h(px(28.0))
+                                .hit_slop(touch_hit_slop(36.0, 28.0))
                                 .border_1()
                                 .border_color(move || t.border())
                                 .flex_row()
@@ -2137,6 +2252,7 @@ pub fn CameraViewfinder(
                                 .cursor_pointer()
                                 .px(px(6.0))
                                 .h(px(28.0))
+                                .hit_slop(touch_hit_slop(36.0, 28.0))
                                 .border_1()
                                 .border_color(move || t.border())
                                 .flex_row()
@@ -2163,6 +2279,7 @@ pub fn CameraViewfinder(
                                 .cursor_pointer()
                                 .px(px(6.0))
                                 .h(px(28.0))
+                                .hit_slop(touch_hit_slop(36.0, 28.0))
                                 .border_1()
                                 .border_color(move || t.border())
                                 .flex_row()
@@ -2232,6 +2349,7 @@ pub fn CameraViewfinder(
                                 .cursor_pointer()
                                 .px(px(6.0))
                                 .h(px(28.0))
+                                .hit_slop(touch_hit_slop(36.0, 28.0))
                                 .border_1()
                                 .border_color(move || {
                                     if is_pro.get() {
@@ -2286,6 +2404,7 @@ pub fn CameraViewfinder(
                                 .cursor_pointer()
                                 .px(px(6.0))
                                 .h(px(28.0))
+                                .hit_slop(touch_hit_slop(36.0, 28.0))
                                 .border_1()
                                 .border_color(move || {
                                     if lens_tray_open.get() {
@@ -2556,20 +2675,46 @@ pub fn SemanticZoom(
         play_motion(&view_motion, continuum_in());
     });
 
-    view()
-        .w_full()
-        .flex_col()
-        .gap(px(tokens::SPACE_2))
-        .on_pinch(move |ev: &PinchEvent| {
+    attach_pinch_zoom(
+        view()
+            .w_full()
+            .focusable(move || props.can_change_views.get())
+            .flex_col()
+            .gap(px(tokens::SPACE_2))
+            .on_wheel(move |ev: &WheelEvent| {
+                if !props.can_change_views.get_untracked() || !(ev.modifiers.ctrl || ev.modifiers.cmd) {
+                    return;
+                }
+                let (_, dy) = wheel_delta_points(ev);
+                if dy > 4.0 {
+                    set_zoomed_out(true);
+                } else if dy < -4.0 {
+                    set_zoomed_out(false);
+                }
+            })
+            .on_key_down(move |ev: &KeyEvent| {
+                if !props.can_change_views.get_untracked() || !(ev.modifiers.ctrl || ev.modifiers.cmd) {
+                    return;
+                }
+                match ev.key.as_str() {
+                    "-" | "_" => set_zoomed_out(true),
+                    "+" | "=" => set_zoomed_out(false),
+                    _ => {}
+                }
+            }),
+        move |factor| {
             if !props.can_change_views.get_untracked() {
                 return;
             }
-            if ev.delta.0 < -0.08 {
+            if factor < 0.88 {
+                trigger_haptic(WpHaptic::Light);
                 set_zoomed_out(true);
-            } else if ev.delta.0 > 0.08 {
+            } else if factor > 1.12 {
+                trigger_haptic(WpHaptic::Light);
                 set_zoomed_out(false);
             }
-        })
+        },
+    )
         .child(when(
             move || props.can_change_views.get(),
             move || {
@@ -2594,6 +2739,7 @@ pub fn SemanticZoom(
                                 .focusable(true)
                                 .cursor_pointer()
                                 .h(px(32.0))
+                                .hit_slop(touch_hit_slop(44.0, 32.0))
                                 .px(px(tokens::SPACE_3))
                                 .border_1()
                                 .border_color(move || t.control_border())
