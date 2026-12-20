@@ -13,8 +13,8 @@ Add to `Cargo.toml`:
 
 ```toml
 [dependencies]
-nsh-wpui = "0.1"
-nsh-core = "0.9"
+nsh-wpui = { git = "https://github.com/xxnuo/nsh-wpui" }
+nsh-core = "0.10.1"
 ```
 
 Use `wp::init()` (or `wp::init_with`) in your root component:
@@ -62,15 +62,20 @@ wp::wp_os_shell().show_hardware_strip(true)
 
 ## TSX Quick Start
 
-Add `nsh-wpui` and its theme in `nsh.json`:
+Install via NSH CLI:
+
+```sh
+nsh add github:xxnuo/nsh-wpui
+```
+
+And configure your app's `nsh.json`:
 
 ```json
 {
   "name": "My WP App",
   "id": "dev.example.wpapp",
-  "theme": "../../themes/wpui.json",
   "dependencies": {
-    "nsh-wpui": { "path": "../.." }
+    "nsh-wpui": { "github": "xxnuo/nsh-wpui", "version": "^0.1" }
   }
 }
 ```
@@ -130,5 +135,3 @@ mount(() => <App />);
 - **NSH-WPUI Gallery (`examples/gallery` — Default Pure Rust)**: Un-nested showcase separating the 10-category Component Catalog, full-bleed Panorama Hub, and full-screen WP8.1 OS Shell (`WpOsShell` + 21 built-in apps).
   - Run natively on desktop (Linux/macOS/Windows): `cd examples/gallery && cargo run`
   - Run / verify via NSH CLI: `cd examples/gallery && cargo test && nsh check && nsh run`
-- **TSX Demo (`examples/tsx-demo`)**: Concise non-nested TSX showcase covering `WpShell`, `Pivot`, `Switch`, `ListPicker`, `DatePicker`, `TimePicker`, `TileGrid`, and `ApplicationBar`.
-  - Verify & run: `cd examples/tsx-demo && nsh check && nsh test && nsh run`
