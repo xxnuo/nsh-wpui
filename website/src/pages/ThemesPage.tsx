@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { DualCodeBlock, type CodeTab } from "../components/CodeBlock";
 import { AppBarCircleGlyph } from "../components/Icons";
 import type { UiStrings } from "../i18n";
@@ -34,6 +34,11 @@ export function ThemesPage({
 }: ThemesPageProps) {
   const [hexDraft, setHexDraft] = useState(accent.hex);
   const [hexError, setHexError] = useState(false);
+
+  useEffect(() => {
+    setHexDraft(accent.hex);
+    setHexError(false);
+  }, [accent.hex]);
   const [pivotTab, setPivotTab] = useState<"controls" | "tiles" | "appbar">("controls");
   const [wifiOn, setWifiOn] = useState(true);
   const [btOn, setBtOn] = useState(false);

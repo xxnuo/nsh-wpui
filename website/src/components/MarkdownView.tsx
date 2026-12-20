@@ -189,9 +189,14 @@ export function MarkdownView({
       const key = `${keyPrefix}-${i}`;
 
       // Group adjacent rust + tsx fenced blocks into a dual-tab Metro code switcher.
+      // marked.lexer emits `space` tokens between fenced blocks separated by blank lines.
       if (tok.type === "code") {
         const current = tok as Tokens.Code;
-        const nextTok = blocks[i + 1];
+        let nextIdx = i + 1;
+        while (nextIdx < blocks.length && blocks[nextIdx].type === "space") {
+          nextIdx++;
+        }
+        const nextTok = blocks[nextIdx];
         const nextCode = nextTok?.type === "code" ? (nextTok as Tokens.Code) : null;
         if (
           nextCode &&
@@ -217,7 +222,7 @@ export function MarkdownView({
               onSelectTab={onPreferredCodeLangChange}
             />,
           );
-          i += 2;
+          i = nextIdx + 1;
           continue;
         }
         out.push(
