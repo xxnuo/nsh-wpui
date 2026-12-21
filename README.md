@@ -1,5 +1,7 @@
 # nsh-wpui
 
+[![nsh-wpui — Windows Phone (Metro & Modern UI) for NSH](./website/public/banner.png)](https://xxnuo.github.io/nsh-wpui/)
+
 Windows Phone (Metro & Modern UI) component library and whole-system operating system shell for NSH (**Rust first**, plus TSX bindings).
 
 - **Live Gallery (WASM)**: [https://xxnuo.github.io/nsh-wpui/gallery](https://xxnuo.github.io/nsh-wpui/gallery)

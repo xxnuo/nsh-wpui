@@ -9,7 +9,7 @@ homepage = "https://github.com/xxnuo/nsh-wpui"
 readme = "README.md"
 keywords = ["nsh", "wp", "metro", "modern-ui", "windows-phone", "ui", "components", "nshm"]
 categories = ["gui"]
-exclude = ["/examples", "/tests", "/target", "/thirdparty", "/.tmp"]
+exclude = ["/examples", "/tests", "/target", "/thirdparty", "/.tmp", "/website", "/docs", "/scripts"]
 
 [workspace]
 
