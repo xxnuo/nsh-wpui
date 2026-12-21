@@ -5,7 +5,7 @@ section: guides
 order: 4
 ---
 
-在 Windows Phone 8.1 中，超大细体排版与锐利单色图标直接承担视觉层级，取代繁琐的装饰边框、渐变与投影。
+在 Windows Phone 中，超大细体排版与锐利单色图标直接承担视觉层级，取代繁琐的装饰边框、渐变与投影。
 
 ## Windows Phone 8 字号阶梯（`WpTypeScale`）
 

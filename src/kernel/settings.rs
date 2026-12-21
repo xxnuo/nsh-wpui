@@ -10,7 +10,7 @@ use crate::theme::{Theme, ThemeMode, WpAccent};
 type Listener = Rc<dyn Fn()>;
 type FeedbackHook = Rc<dyn Fn(bool, bool)>;
 
-/// Complete Windows Phone 8.1 system settings snapshot.
+/// Complete Windows Phone system settings snapshot.
 #[derive(Clone, Debug, PartialEq, JsObject)]
 #[non_exhaustive]
 pub struct SettingsData {
@@ -23,7 +23,7 @@ pub struct SettingsData {
     /// Start Screen tile density (`true` = 6 small columns, `false` = 4 small columns).
     #[prop(default = true)]
     pub more_tiles: bool,
-    /// Optional VFS file path or preset name used for the WP8.1 Start parallax wallpaper.
+    /// Optional VFS file path or preset name used for the Windows Phone Start parallax wallpaper.
     #[prop(skip_none)]
     pub start_background: Option<SharedString>,
     /// Lock Screen wallpaper source (`"bing"`, `"accent"`, or a VFS path).

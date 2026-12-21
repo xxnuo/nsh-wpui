@@ -1,4 +1,4 @@
-//! Windows Phone 8.1 soft input controls: [`WordFlowKeyboard`],
+//! Windows Phone soft input controls: [`WordFlowKeyboard`],
 //! [`PhoneDialerPad`], and [`PinPad`].
 //!
 //! All controls follow Metro sharp `0px` geometry, `2px` borders, `tabular_nums`
@@ -321,7 +321,7 @@ pub enum WordFlowKeyboardEvent {
     Submit(SharedString),
 }
 
-/// Windows Phone 8.1 Word Flow soft keyboard featuring QWERTY + `123&` symbol
+/// Windows Phone Word Flow soft keyboard featuring QWERTY + `123&` symbol
 /// layers, `Shift` / Caps Lock, top Word Flow prediction strip, pointer/touch
 /// swipe-trail rendering with word-path resolution, key press pop-up preview,
 /// and Metro sound + haptic feedback.
@@ -1237,7 +1237,7 @@ pub enum PhoneDialerPadEvent {
     Backspace,
 }
 
-/// Windows Phone 8.1 telephone dialer keypad with T9 letter sub-labels (`1` `oo`,
+/// Windows Phone telephone dialer keypad with T9 letter sub-labels (`1` `oo`,
 /// `2` `ABC` .. `9` `WXYZ`, long-press `0` -> `+`), `tabular_nums` number readout,
 /// Call action button, and DTMF tone + haptic feedback.
 #[component]
@@ -1519,7 +1519,7 @@ pub enum PinPadEvent {
     Cancel,
 }
 
-/// Windows Phone 8.1 numeric PIN entry keypad with masked square indicators,
+/// Windows Phone numeric PIN entry keypad with masked square indicators,
 /// `tabular_nums` digits, Backspace, Submit, optional Cancel action, and
 /// Metro sound + haptic feedback.
 #[component]

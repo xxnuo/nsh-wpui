@@ -1,12 +1,12 @@
 ---
 title: "Built-in Apps & OS Shell"
-description: "WpOsShell and all 21 built-in Windows Phone 8.1 apps wired to WpKernel (VFS, SettingsStore, LiveTileStore, ActionCenterBus, and AppLifecycle)."
+description: "WpOsShell and all 21 built-in Windows Phone apps wired to WpKernel (VFS, SettingsStore, LiveTileStore, ActionCenterBus, and AppLifecycle)."
 section: components
 order: 13
 galleryCategory: "os"
 ---
 
-`WpOsShell` is a complete, drop-in Windows Phone 8.1 operating system shell wiring `WpKernel`, `WpShell`, `StatusBar`, `StartScreen`, `AppList`, `LockScreen`, `ActionCenter`, `TaskSwitcher`, all global HUD overlays, all 9 system contract pickers, and all 21 built-in apps. Every app can also be mounted standalone in Rust or TSX.
+`WpOsShell` is a complete, drop-in Windows Phone (Metro & Modern UI) operating system shell wiring `WpKernel`, `WpShell`, `StatusBar`, `StartScreen`, `AppList`, `LockScreen`, `ActionCenter`, `TaskSwitcher`, all global HUD overlays, all 9 system contract pickers, and all 21 built-in apps. Every app can also be mounted standalone in Rust or TSX.
 
 ## Usage
 
@@ -14,7 +14,7 @@ galleryCategory: "os"
 use nsh_core::prelude::*;
 use nsh_wpui as wp;
 
-// Full drop-in Windows Phone 8.1 OS shell
+// Full drop-in Windows Phone (Metro & Modern UI) OS shell
 wp::wp_os_shell()
     .initial_locked(false)
     .initial_oobe(false)
@@ -78,7 +78,7 @@ export function StandaloneAppExample() {
 | `LockedChange(bool)` | `onLockedChange` | `locked: boolean` | Lock state toggled. |
 | `Exit` | `onExit` | — | User triggered the shell exit affordance. |
 
-## All 21 Built-in WP8.1 Apps
+## All 21 Built-in Windows Phone Apps
 
 Every built-in app accepts `initial_tab` (`initialTab: string | null`, default `None`) to open a specific Pivot or Panorama section.
 
@@ -109,7 +109,7 @@ Every built-in app accepts `initial_tab` (`initialTab: string | null`, default `
 ## Interaction Notes
 
 ### Mobile Touch
-- `WpOsShell` reproduces native WP8.1 navigation: pull `StatusBar` for `ActionCenter`, long-press Back for `TaskSwitcher`, long-press Start for One-Handed reachability, and drag up `LockScreen` to unlock.
+- `WpOsShell` reproduces native Windows Phone navigation: pull `StatusBar` for `ActionCenter`, long-press Back for `TaskSwitcher`, long-press Start for One-Handed reachability, and drag up `LockScreen` to unlock.
 - All 21 apps share `WpKernel`'s in-memory `Vfs`, `SettingsStore`, `LiveTileStore`, and `ActionCenterBus`, so changes in one app (e.g., Settings accent or Camera captures) appear immediately across the shell.
 
 ### Desktop Keyboard & Mouse

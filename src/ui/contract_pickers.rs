@@ -1,4 +1,4 @@
-//! Windows Phone 8.1 full-screen system contract pickers (R3):
+//! Windows Phone full-screen system contract pickers (R3):
 //! [`FileOpenPicker`], [`FileSavePicker`], [`FolderPicker`], [`SharePicker`],
 //! [`OpenWithPicker`], [`PhotoChooser`], [`ContactPicker`],
 //! [`PhoneNumberChooser`], and [`RingtoneChooser`].
@@ -704,7 +704,7 @@ pub enum FileOpenPickerEvent {
     OpenChange(bool),
 }
 
-/// Full-screen Windows Phone 8.1 file open contract picker (`CHOOSE A FILE`).
+/// Full-screen Windows Phone file open contract picker (`CHOOSE A FILE`).
 #[component]
 pub fn FileOpenPicker(
     props: FileOpenPickerProps,
@@ -995,7 +995,7 @@ pub enum FileSavePickerEvent {
     OpenChange(bool),
 }
 
-/// Full-screen Windows Phone 8.1 file save contract picker (`SAVE AS`).
+/// Full-screen Windows Phone file save contract picker (`SAVE AS`).
 #[component]
 pub fn FileSavePicker(
     props: FileSavePickerProps,
@@ -1239,7 +1239,7 @@ pub enum FolderPickerEvent {
     OpenChange(bool),
 }
 
-/// Full-screen Windows Phone 8.1 folder picker (`CHOOSE A FOLDER`).
+/// Full-screen Windows Phone folder picker (`CHOOSE A FOLDER`).
 #[component]
 pub fn FolderPicker(
     props: FolderPickerProps,
@@ -1550,7 +1550,7 @@ pub enum SharePickerEvent {
     OpenChange(bool),
 }
 
-/// Full-screen Windows Phone 8.1 system Share contract picker (`SHARE`).
+/// Full-screen Windows Phone system Share contract picker (`SHARE`).
 #[component]
 pub fn SharePicker(props: SharePickerProps, cx: Scope<SharePickerEvent>) -> impl IntoElement {
     let t = scoped_theme();
@@ -1853,7 +1853,7 @@ pub enum OpenWithPickerEvent {
     OpenChange(bool),
 }
 
-/// Full-screen Windows Phone 8.1 file association picker (`OPEN WITH`).
+/// Full-screen Windows Phone file association picker (`OPEN WITH`).
 #[component]
 pub fn OpenWithPicker(
     props: OpenWithPickerProps,
@@ -2143,7 +2143,7 @@ pub enum PhotoChooserEvent {
     OpenChange(bool),
 }
 
-/// Full-screen Windows Phone 8.1 photo chooser contract (`PICTURES`).
+/// Full-screen Windows Phone photo chooser contract (`PICTURES`).
 #[component]
 pub fn PhotoChooser(
     props: PhotoChooserProps,
@@ -2434,7 +2434,7 @@ fn contact_initials(name: &str) -> SharedString {
     out.into()
 }
 
-/// Full-screen Windows Phone 8.1 contact picker (`PEOPLE`).
+/// Full-screen Windows Phone contact picker (`PEOPLE`).
 #[component]
 pub fn ContactPicker(
     props: ContactPickerProps,
@@ -2727,7 +2727,7 @@ pub enum PhoneNumberChooserEvent {
     OpenChange(bool),
 }
 
-/// Full-screen Windows Phone 8.1 phone number chooser contract (`PEOPLE`).
+/// Full-screen Windows Phone phone number chooser contract (`PEOPLE`).
 #[component]
 pub fn PhoneNumberChooser(
     props: PhoneNumberChooserProps,
@@ -2990,7 +2990,7 @@ pub struct RingtoneChooserProps {
     pub default_open: Prop<bool>,
     /// Initially highlighted ringtone identifier.
     pub selected: Prop<Option<SharedString>>,
-    /// Caller-supplied ringtones; falls back to built-in WP8.1 ringtones when empty.
+    /// Caller-supplied ringtones; falls back to built-in Windows Phone ringtones when empty.
     #[prop(default)]
     pub ringtones: Prop<Vec<PickerRingtoneItem>>,
 }
@@ -3011,7 +3011,7 @@ pub enum RingtoneChooserEvent {
     OpenChange(bool),
 }
 
-/// Full-screen Windows Phone 8.1 ringtone chooser contract (`RINGTONES + SOUNDS`).
+/// Full-screen Windows Phone ringtone chooser contract (`RINGTONES + SOUNDS`).
 #[component]
 pub fn RingtoneChooser(
     props: RingtoneChooserProps,

@@ -6,7 +6,7 @@ order: 6
 galleryCategory: "tiles"
 ---
 
-动态磁贴与高排版密度列表是 Windows Phone 8.1 的核心体验。磁贴紧贴 `0px` 网格并带有基于触点的 2.5D `tile_tilt` 倾斜反馈；分组列表配合强调色字母方块（`JumpList`）、`SemanticZoom` 语义缩放总览、`ListView` 拖拽重排以及跨端 `PullToRefresh` / `SwipeItem` 手势操作。
+动态磁贴与高排版密度列表是 Windows Phone (Metro & Modern UI) 的核心体验。磁贴紧贴 `0px` 网格并带有基于触点的 2.5D `tile_tilt` 倾斜反馈；分组列表配合强调色字母方块（`JumpList`）、`SemanticZoom` 语义缩放总览、`ListView` 拖拽重排以及跨端 `PullToRefresh` / `SwipeItem` 手势操作。
 
 本页覆盖 `Tile`（`LiveTile`）、`BannerTile`、`HubTile`、`TileGrid`、`JumpList`（`LongListSelector`、`JumpListGroup`）、`SemanticZoom`、`ListItem`、`ListView`、`LongListMultiSelector`（`MultiselectList`）、`GridView`、`PullToRefresh`、`SwipeItem`（`SwipeActions`）、`Tree`、`Accordion`、`ExpanderView`、`Collapsible`、`Carousel`（`FlipView`）、`MetroFlow` 与 `PropertyGrid`。
 
@@ -49,7 +49,7 @@ view()
     .child(
         wp::banner_tile()
             .title("featured hub")
-            .subtitle("浏览 WP8.1 控件")
+            .subtitle("浏览 Metro & Modern UI 控件")
             .icon(IconName::Star),
     )
     .child(
@@ -128,7 +128,7 @@ export function TilesAndListsExample() {
         <HubTile title="photos" tileSize="medium" notification="12" displayNotification />
       </TileGrid>
 
-      <BannerTile title="featured hub" subtitle="浏览 WP8.1 控件" icon="star" />
+      <BannerTile title="featured hub" subtitle="浏览 Metro & Modern UI 控件" icon="star" />
 
       <PullToRefresh refreshing={refreshing()} onRefresh={() => setRefreshing(true)}>
         <SwipeItem trailingActions={[{ id: "delete", label: "delete", icon: "delete", destructive: true, accent: false }]} onAction={() => {}}>

@@ -5,11 +5,11 @@ section: guides
 order: 7
 ---
 
-`nsh-wpui` cleanly separates **composable app chrome** (for standalone apps with Metro navigation) from the **whole-system OS shell** (for complete Windows Phone 8.1 environments with Start Screen, notifications, VFS, settings, and 21 built-in apps).
+`nsh-wpui` cleanly separates **composable app chrome** (for standalone apps with Metro navigation) from the **whole-system OS shell** (for complete Windows Phone environments with Start Screen, notifications, VFS, settings, and 21 built-in apps).
 
 ## Composable App Chrome (`WpShell`)
 
-Use `WpShell` (Rust alias: `phone_shell()`) when building your own application with Windows Phone 8.1 navigation and hardware/software bars:
+Use `WpShell` (Rust alias: `phone_shell()`) when building your own application with Windows Phone navigation and hardware/software bars:
 
 - **`StatusBar`**: Top `32pt` `SystemTray` with cellular network type (`NetworkType`), signal bars (`0..=5`), Wi-Fi, airplane, roaming, Bluetooth, battery saver, vibrate/silent, quiet hours, driving mode, location, media playing, battery level/charging, `tabular_nums` clock, indeterminate progress indicator, and tap/pull-down hooks (`StatusBarEvent::{Tap, Pull}`).
 - **`ApplicationBar`** (and `CommandBar`): Bottom `PhoneChromeBrush` bar (`AppBarMode::Default` `64pt` / `Mini` `29pt`) holding up to 4 circular `40pt` `2px`-bordered `AppBarButton`s plus a `•••` ellipsis trigger expanding an `AppBarMenuItem` drawer.
@@ -92,7 +92,7 @@ export function ChromeApp() {
 
 ## Full OS Shell (`WpOsShell`)
 
-When you want the entire Windows Phone 8.1 experience out of the box, mount `WpOsShell`:
+When you want the entire Windows Phone experience out of the box, mount `WpOsShell`:
 
 ```rust
 use nsh_core::prelude::*;
@@ -119,14 +119,14 @@ export function PhoneOs() {
 
 `WpOsShell` wires together:
 
-- **`StartScreen`**: WP8.1 Start grid (`more_tiles`: 6 small / 3 medium columns when `true`, 4 small / 2 medium when `false`), `StartTileSize` (`Small`, `Medium`, `Wide`, `Large`), `WpWallpaperPreset` (`MetroLines`, `LumiaPrism`, `AcrylicWave`) or custom photo with `0.35x` parallax, `transparent_tiles`, and edit-mode shrink/resize/reorder.
+- **`StartScreen`**: Windows Phone Start grid (`more_tiles`: 6 small / 3 medium columns when `true`, 4 small / 2 medium when `false`), `StartTileSize` (`Small`, `Medium`, `Wide`, `Large`), `WpWallpaperPreset` (`MetroLines`, `LumiaPrism`, `AcrylicWave`) or custom photo with `0.35x` parallax, `transparent_tiles`, and edit-mode shrink/resize/reorder.
 - **`AppList`**: A–Z grouped app directory with `"new"` section, search filter (`searchable`, `collapsible_search`), and pin/check or long-press context menu.
 - **`ActionCenter`**: Pull-down drawer with quick-action toggles (`wifi`, `bluetooth`, `airplane`, `rotation_lock`, `brightness`, `battery_saver`, `quiet_hours`, `location`, `camera`, `theme`) and grouped swipe-dismissible notifications.
 - **`LockScreen`**: `72pt` Light clock, date, calendar next-event slot (reads `/Documents/CalendarNext.json` or the `calendar` tile), `LockWallpaperMode` (`BingDaily`, `Accent`, `Photo`), icon+count badges, media controls, drag-up unlock, `PinPad`, and Kid's Corner.
 - **`TaskSwitcher`**: Horizontal multitasking card switcher with tap-to-switch and `×` close.
 - **Global HUD overlays**: `VolumeOverlay`, `PowerOffCurtain`, `CortanaOverlay`, `IncomingCallBanner`, `PhoneCallScreen`, `OobeWizard`, and optional `MetroGridHelper`.
 - **9 system contract pickers**: `FileOpenPicker`, `FileSavePicker`, `FolderPicker`, `SharePicker`, `OpenWithPicker`, `PhotoChooser`, `ContactPicker`, `PhoneNumberChooser`, and `RingtoneChooser`.
-- **21 built-in WP8.1 apps**: `SettingsApp`, `PeopleApp`, `PhoneApp`, `MessagingApp`, `OutlookMailApp`, `CalendarApp`, `MusicVideoApp`, `FmRadioApp`, `PhotosApp`, `CameraApp`, `AlarmsApp`, `StoreApp`, `GamesApp`, `FilesApp`, `StorageSenseApp`, `BatterySaverApp`, `CalculatorApp`, `WeatherApp`, `MapsApp`, `BrowserApp`, and `OfficeApp`.
+- **21 built-in Windows Phone apps**: `SettingsApp`, `PeopleApp`, `PhoneApp`, `MessagingApp`, `OutlookMailApp`, `CalendarApp`, `MusicVideoApp`, `FmRadioApp`, `PhotosApp`, `CameraApp`, `AlarmsApp`, `StoreApp`, `GamesApp`, `FilesApp`, `StorageSenseApp`, `BatterySaverApp`, `CalculatorApp`, `WeatherApp`, `MapsApp`, `BrowserApp`, and `OfficeApp`.
 - **Optional `gallery_slot` and `exit_label`**: Mount a custom controls catalog as an app on the Start Screen and expose an exit button emitting `WpOsShellEvent::Exit`.
 
 ## OS Runtime Kernel (`AppKernel` & `WpKernel`)
@@ -146,7 +146,7 @@ export function PhoneOs() {
 | **`AppManifest`** (`builtin_manifests()`) | Static catalog of **22** built-in manifests (the 21 apps above plus `"cortana"`) and dynamic registration via `register_manifest` | `matches_query`, `handles_target`, builder methods (`category`, `preinstalled`, `removable`, `accent`, `default_tile`, `handles`, `share_target`, `fullscreen`, `rating`, `keywords`) |
 | **`LiveTileStore`** (`kernel.tiles()`) | Pinned Start Screen tile records and live updates | `tiles`, `records`, `record`, `is_pinned`, `pin`, `pin_record`, `unpin`, `resize`, `reorder`, `push_update` |
 | **`ActionCenterBus`** (`kernel.notifications()`) | Action Center notification feed and runtime toast queue | `notifications`, `push`, `push_with_args`, `dismiss`, `clear_all`, `clear_app`, `unread_count`, `mark_read`, `args_for` |
-| **`AppLifecycle`** (`kernel.lifecycle()`) | Installed app state, running/suspended instances, and WP8.1 opener backstack | `manifests`, `installed`, `is_installed`, `new_apps`, `running`, `backstack`, `foreground`, `foreground_id`, `install`, `uninstall`, `launch`, `suspend`, `resume`, `switch_to`, `close`, `go_home`, `go_back` |
+| **`AppLifecycle`** (`kernel.lifecycle()`) | Installed app state, running/suspended instances, and Windows Phone opener backstack | `manifests`, `installed`, `is_installed`, `new_apps`, `running`, `backstack`, `foreground`, `foreground_id`, `install`, `uninstall`, `launch`, `suspend`, `resume`, `switch_to`, `close`, `go_home`, `go_back` |
 
 ### TSX `WpKernel` Module
 
@@ -162,7 +162,7 @@ Every kernel capability is exposed synchronously to TSX via `WpKernel`:
 import { WpKernel } from "nsh-wpui";
 
 const docs = WpKernel.vfsList("/Documents");
-WpKernel.vfsWrite("/Documents/Note.txt", "text/plain", "Hello WP8.1");
+WpKernel.vfsWrite("/Documents/Note.txt", "text/plain", "Hello Windows Phone");
 
 WpKernel.pushTileUpdate("outlook", {
   count: 7,

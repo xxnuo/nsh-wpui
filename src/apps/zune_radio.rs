@@ -154,7 +154,7 @@ pub enum MusicVideoAppEvent {
     PlayStateChange(bool),
 }
 
-/// Zune-inspired Windows Phone 8.1 Music+Video hub (`id: "music"`).
+/// Zune-inspired Windows Phone Music+Video hub (`id: "music"`).
 #[component]
 pub fn MusicVideoApp(props: MusicVideoAppProps, cx: Scope<MusicVideoAppEvent>) -> impl IntoElement {
     let kernel = use_app_kernel().unwrap_or_else(active_kernel);
@@ -683,7 +683,7 @@ pub enum FmRadioAppEvent {
     PowerChange(bool),
 }
 
-/// Windows Phone 8.1 FM Radio tuner (`id: "radio"`) with `87.5-108.0 MHz`
+/// Windows Phone FM Radio tuner (`id: "radio"`) with `87.5-108.0 MHz`
 /// Metro frequency dial, preset stations, RDS readout, favorites, and speaker toggle.
 #[component]
 pub fn FmRadioApp(props: FmRadioAppProps, cx: Scope<FmRadioAppEvent>) -> impl IntoElement {

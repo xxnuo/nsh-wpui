@@ -1,4 +1,4 @@
-//! Windows Phone (Metro) motion system: official logarithmic ease-out and
+//! Windows Phone (Metro & Modern UI) motion system: official logarithmic ease-out and
 //! exponential ease-in curves, `Turnstile` / `Swivel` / `Continuum` / `Slide`
 //! transitions, `Tilt` press feedback, and `loops_paused` lifecycle control.
 //!

@@ -1,15 +1,15 @@
 ---
 title: "Introduction"
-description: "What nsh-wpui is, its Windows Phone 8.1 (Metro) design language, and its Rust-first + TSX dual-language architecture on NSH."
+description: "What nsh-wpui is, its Windows Phone (Metro & Modern UI) design language, and its Rust-first + TSX dual-language architecture on NSH."
 section: guides
 order: 1
 ---
 
-`nsh-wpui` is a Windows Phone 8.1 (Metro) UI component library and whole-system operating system shell built on [NSH](https://github.com/longbridge/nsh). It ships **105 control families** across standard UI primitives, Windows Phone Toolkit / Coding4Fun / Cimbalino controls, soft keyboards, system HUDs, 9 system contract pickers, and a drop-in 21-app `WpOsShell` backed by a runtime `AppKernel`.
+`nsh-wpui` is a Windows Phone (Metro & Modern UI) component library and whole-system operating system shell built on [NSH](https://github.com/longbridge/nsh). It ships **105 control families** across standard UI primitives, Windows Phone Toolkit / Coding4Fun / Cimbalino controls, soft keyboards, system HUDs, 9 system contract pickers, and a drop-in 21-app `WpOsShell` backed by a runtime `AppKernel`.
 
 ## Design Language
 
-Rather than skinning generic rounded cards, `nsh-wpui` enforces the core geometric and typographic rules of Windows Phone 8.1 (Metro):
+Rather than skinning generic rounded cards, `nsh-wpui` enforces the core geometric and typographic rules of Windows Phone (Metro & Modern UI):
 
 - **Sharp `0px` geometry**: `tokens::RADIUS` is `0.0`, and `themes/wpui.json` sets `"radius": "0rem"`. Cards, tiles, buttons, inputs, dialogs, and progress tracks are flat rectangles with zero drop-shadows. (Only authentic circular rings such as `ApplicationBar` `IconButton`s and `Radio` buttons use circular outlines.)
 - **Explicit border hierarchy**: Standard interactive outlines use `tokens::BORDER` (`2.0pt`); focus, accent, and validation error stripes use `tokens::ACCENT_BAR` (`3.0pt`); subtle dividers use `tokens::HAIRLINE` (`1.0pt`).
@@ -117,7 +117,7 @@ You can adopt `nsh-wpui` at whichever layer your product needs:
 
 1. **Controls only**: Use individual Metro controls (`Button`, `Input`, `Select`, `DataTable`, `Tile`, `LineChart`, and more) inside an existing NSH app, optionally scoped under `<ThemeScope>`.
 2. **App chrome**: Wrap views in `WpShell` with `StatusBar`, `ApplicationBar`, `SystemNavBar`, `Panorama`, `Pivot`, and `NavigationFrame`.
-3. **Whole-system OS shell**: Mount `wp::wp_os_shell()` (`<WpOsShell />`) to get the wired Start Screen, A–Z App List, Lock Screen, Action Center, Task Switcher, HUD overlays, 9 system contract pickers, and 21 built-in WP8.1 apps on top of `AppKernel`.
+3. **Whole-system OS shell**: Mount `wp::wp_os_shell()` (`<WpOsShell />`) to get the wired Start Screen, A–Z App List, Lock Screen, Action Center, Task Switcher, HUD overlays, 9 system contract pickers, and 21 built-in Windows Phone apps on top of `AppKernel`.
 
 ## Next Steps
 

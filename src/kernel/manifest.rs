@@ -1,4 +1,4 @@
-//! Built-in Windows Phone 8.1 application manifest catalog and metadata.
+//! Built-in Windows Phone application manifest catalog and metadata.
 
 use nsh_core::prelude::*;
 
@@ -17,7 +17,7 @@ pub enum AppCategory {
     Game,
 }
 
-/// Complete manifest metadata for a Windows Phone 8.1 application.
+/// Complete manifest metadata for a Windows Phone application.
 #[derive(Clone, Debug, PartialEq, JsObject)]
 #[non_exhaustive]
 pub struct AppManifest {
@@ -75,7 +75,7 @@ pub struct AppManifest {
 }
 
 impl AppManifest {
-    /// Creates a new [`AppManifest`] with sensible WP8.1 defaults.
+    /// Creates a new [`AppManifest`] with sensible Windows Phone defaults.
     pub fn new(id: impl Into<SharedString>, name: impl Into<SharedString>, icon: IconName) -> Self {
         Self {
             id: id.into(),
@@ -220,7 +220,7 @@ impl AppManifest {
     }
 }
 
-/// Returns the complete catalog of all 21 built-in Windows Phone 8.1 apps plus
+/// Returns the complete catalog of all 21 built-in Windows Phone apps plus
 /// the Cortana quick-launch entry (`22` manifests total).
 pub fn builtin_manifests() -> Vec<AppManifest> {
     vec![

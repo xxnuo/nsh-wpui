@@ -26,7 +26,7 @@ fn start_gallery() -> Headless {
 fn gallery_home_mouse_drag_scroll_and_categories() {
     let mut app = start_gallery();
 
-    // 1. Clean WP8.1 Component Showcase Home (no fake status bar, no OS simulator hero banner)
+    // 1. Clean Windows Phone Component Showcase Home (no fake status bar, no OS simulator hero banner)
     app.wait_for("text:gallery").unwrap();
     app.wait_for("text:COMPONENT CATALOG").unwrap();
     app.wait_for("text:typography & icons").unwrap();
@@ -36,7 +36,7 @@ fn gallery_home_mouse_drag_scroll_and_categories() {
         "Showcase app must not render a permanent fake OS status bar"
     );
     assert!(
-        !app.shows("text:WP8.1 Full System"),
+        !app.shows("text:WP Full System"),
         "Home screen must focus on component catalog instead of OS simulator banner"
     );
     assert!(
@@ -103,7 +103,7 @@ fn gallery_home_mouse_drag_scroll_and_categories() {
     .unwrap();
     app.wait(Duration::from_millis(80)).unwrap();
     app.press("role:button[contract pickers]").unwrap();
-    app.wait_for("text:9 WP8.1 contract pickers").unwrap();
+    app.wait_for("text:9 WP contract pickers").unwrap();
     app.press("role:button[RingtoneChooser]").unwrap();
     app.wait_for("text:choose ringtone").unwrap();
 }
@@ -216,13 +216,13 @@ fn gallery_wp_toolkit_and_winrt_controls() {
     app.wait(Duration::from_millis(80)).unwrap();
 
     // Expand Outlook-style ExpanderView
-    app.press("role:button[Windows Phone 8.1 SDK Thread]").unwrap();
+    app.press("role:button[Windows Phone SDK Thread]").unwrap();
     app.wait_for("text:Alex: All WPToolkit controls ported to Rust + TSX.")
         .unwrap();
 
     // Tap left edge of a row in LongListMultiSelector to enter multi-select mode
     app.drag(
-        "role:button[Windows Phone 8.1 SDK Thread]",
+        "role:button[Windows Phone SDK Thread]",
         point(px(0.0), px(-360.0)),
         DragOptions::default(),
     )
@@ -252,7 +252,7 @@ fn gallery_wp_toolkit_and_winrt_controls() {
     .unwrap();
     app.wait(Duration::from_millis(80)).unwrap();
     app.press("role:button[AboutPrompt]").unwrap();
-    app.wait_for("text:version 1.0 · WP8.1 + WPToolkit").unwrap();
+    app.wait_for("text:version 1.0 · Metro & Modern UI + WPToolkit").unwrap();
     app.press("role:button[ok]").unwrap();
 
     // Drag down to LoopingSelector, ColorHexagonPicker & MetroFlow
@@ -339,7 +339,7 @@ fn gallery_new_wptoolkit_maps_cimbalino_and_coding4fun_controls() {
     app.wait_for("text:Message: Completed · Password: none · Toast: Dismissed")
         .unwrap();
 
-    app.wait_for("text:WP8.1 Toolkit Ship").unwrap();
+    app.wait_for("text:WP Toolkit Ship").unwrap();
     app.wait_for("text:WpDateTimeText formats:").unwrap();
 }
 
@@ -371,7 +371,7 @@ fn gallery_native_i18n_switch_en_zh_and_demo() {
     app.wait_for("text:日语实时插值预览：こんにちは、Alex Morganさん！NSH-WPUIへようこそ。")
         .unwrap();
 
-    // Switch back to English in-place and confirm native WP8.1 controls revert reactively
+    // Switch back to English in-place and confirm native Windows Phone controls revert reactively
     app.press("role:button[English (en-US)]").unwrap();
     app.wait_for("text:i18n & localization").unwrap();
     app.wait_for("text:just now").unwrap();

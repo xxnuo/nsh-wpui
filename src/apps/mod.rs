@@ -1,7 +1,7 @@
-//! Built-in Windows Phone 8.1 system hubs, applications, and the whole-system
+//! Built-in Windows Phone system hubs, applications, and the whole-system
 //! [`WpOsShell`] orchestrator.
 //!
-//! Exports all 21 built-in WP8.1 application components (`SettingsApp`,
+//! Exports all 21 built-in Windows Phone application components (`SettingsApp`,
 //! `PeopleApp`, `PhoneApp`, `MessagingApp`, `OutlookMailApp`, `CalendarApp`,
 //! `MusicVideoApp`, `FmRadioApp`, `PhotosApp`, `CameraApp`, `AlarmsApp`,
 //! `StoreApp`, `GamesApp`, `FilesApp`, `StorageSenseApp`, `BatterySaverApp`,
@@ -439,12 +439,12 @@ fn render_active_app(
     }
 }
 
-/// Complete, drop-in Windows Phone 8.1 operating system shell wiring [`AppKernel`],
+/// Complete, drop-in Windows Phone (Metro & Modern UI) operating system shell wiring [`AppKernel`],
 /// [`WpShell`], [`StatusBar`], [`StartScreen`], [`AppList`], [`LockScreen`],
 /// [`ActionCenter`], [`TaskSwitcher`], all global HUD overlays (`VolumeOverlay`,
 /// `OobeWizard`, `PowerOffCurtain`, `CortanaOverlay`, `IncomingCallBanner`,
 /// `PhoneCallScreen`, `MetroGridHelper`), all 9 contract pickers, and all 21
-/// built-in WP8.1 apps.
+/// built-in Windows Phone apps.
 #[component]
 pub fn WpOsShell(props: WpOsShellProps, cx: Scope<WpOsShellEvent>) -> impl IntoElement {
     let t = scoped_theme();
@@ -1204,7 +1204,7 @@ pub fn WpOsShell(props: WpOsShellProps, cx: Scope<WpOsShellEvent>) -> impl IntoE
                             let _ = k_save.vfs().write_text(
                                 path,
                                 Some("text/plain"),
-                                "Saved from Windows Phone 8.1",
+                                "Saved from Windows Phone",
                             );
                             c1();
                         })
@@ -2312,7 +2312,7 @@ pub fn WpOsShell(props: WpOsShellProps, cx: Scope<WpOsShellEvent>) -> impl IntoE
         .child(hud_layer)
 }
 
-/// Registers [`WpOsShell`] and all 21 built-in WP8.1 apps into `registry`.
+/// Registers [`WpOsShell`] and all 21 built-in Windows Phone apps into `registry`.
 pub(crate) fn register(registry: &mut Registry) {
     registry.register::<WpOsShell>();
     settings::register(registry);

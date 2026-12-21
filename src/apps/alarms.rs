@@ -1,4 +1,4 @@
-//! Built-in Windows Phone 8.1 Alarms, Timer, Stopwatch & World Clock app (`alarms`).
+//! Built-in Windows Phone Alarms, Timer, Stopwatch & World Clock app (`alarms`).
 
 use std::time::Duration;
 
@@ -195,7 +195,7 @@ pub enum AlarmsAppEvent {
     TimerCompleted,
 }
 
-/// Windows Phone 8.1 Alarms, Timer, Stopwatch & World Clock app (`id: "alarms"`).
+/// Windows Phone Alarms, Timer, Stopwatch & World Clock app (`id: "alarms"`).
 #[component]
 pub fn AlarmsApp(props: AlarmsAppProps, cx: Scope<AlarmsAppEvent>) -> impl IntoElement {
     let kernel = use_app_kernel().unwrap_or_else(active_kernel);

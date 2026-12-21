@@ -1,4 +1,4 @@
-//! Windows Phone (Metro) form, field, label, and text input controls:
+//! Windows Phone (Metro & Modern UI) form, field, label, and text input controls:
 //! [`Label`], [`Field`], [`FieldGroup`], [`FieldSet`], [`FieldLegend`],
 //! [`FieldLabel`], [`FieldTitle`], [`FieldDescription`], [`FieldError`],
 //! [`FieldSeparator`], [`FieldContent`], [`Form`], [`FormField`], [`FormItem`],

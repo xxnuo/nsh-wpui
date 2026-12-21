@@ -1,14 +1,14 @@
 # nsh-wpui
 
-Windows Phone 8.1 (Metro) UI component library and whole-system operating system shell for NSH (**Rust first**, plus TSX bindings).
+Windows Phone (Metro & Modern UI) component library and whole-system operating system shell for NSH (**Rust first**, plus TSX bindings).
 
 - **Live Gallery (WASM)**: [https://xxnuo.github.io/nsh-wpui/gallery](https://xxnuo.github.io/nsh-wpui/gallery)
 - **Documentation & Theme Studio**: [https://xxnuo.github.io/nsh-wpui/](https://xxnuo.github.io/nsh-wpui/)
 - **LLM Reference (`llms.txt`)**: [https://xxnuo.github.io/nsh-wpui/llms.txt](https://xxnuo.github.io/nsh-wpui/llms.txt)
 
 - **True OLED Dark (`#000000`) & Light (`#FFFFFF`)** dual themes with **20 official WP8 Accents**, **10 WP7 Accents**, and custom hex injection (`Theme` / `WpTheme`).
-- **Authentic Metro Geometry & Motion**: `0px` sharp corners, `2px` control borders, `3px` accent/error bars, `currentColor` monochrome `WindowsIcons` (1,263 glyphs), Reverse-Video + Tilt press feedback, and `Turnstile` / `Continuum` / `Swivel` / `Slide` transitions.
-- **Whole-System OS Shell**: `WpOsShell` (Start Screen, A-Z App List, Action Center, Lock Screen, Task Switcher, Volume/Power/Cortana/Call/OOBE HUDs, 9 system contract pickers, and 21 built-in WP8.1 apps) alongside composable primitives (`WpShell`, `StatusBar`, `ApplicationBar`, `SystemNavBar`, `Panorama`, `Pivot`).
+- **Authentic Metro & Modern UI Geometry & Motion**: `0px` sharp corners, `2px` control borders, `3px` accent/error bars, `currentColor` monochrome `WindowsIcons` (1,263 glyphs), Reverse-Video + Tilt press feedback, and `Turnstile` / `Continuum` / `Swivel` / `Slide` transitions.
+- **Whole-System OS Shell**: `WpOsShell` (Start Screen, A-Z App List, Action Center, Lock Screen, Task Switcher, Volume/Power/Cortana/Call/OOBE HUDs, 9 system contract pickers, and 21 built-in Windows Phone apps) alongside composable primitives (`WpShell`, `StatusBar`, `ApplicationBar`, `SystemNavBar`, `Panorama`, `Pivot`).
 - **Full Control Coverage**: 53 control families across actions, display, feedback, forms, choices, pickers, navigation, data, media, maps, camera, ink, charts, overlays, and menus. See [`CONTROLS.md`](./CONTROLS.md).
 
 ## Rust Quick Start (Default)
@@ -58,7 +58,7 @@ pub fn App() -> impl IntoElement {
 }
 ```
 
-Or mount the complete 21-app Windows Phone 8.1 OS shell directly:
+Or mount the complete 21-app Windows Phone (Metro & Modern UI) OS shell directly:
 
 ```rust
 wp::wp_os_shell().show_hardware_strip(true)
@@ -136,6 +136,6 @@ mount(() => <App />);
 
 ## Examples
 
-- **NSH-WPUI Gallery (`examples/gallery` — Default Pure Rust)**: Un-nested showcase separating the 10-category Component Catalog, full-bleed Panorama Hub, and full-screen WP8.1 OS Shell (`WpOsShell` + 21 built-in apps).
+- **NSH-WPUI Gallery (`examples/gallery` — Default Pure Rust)**: Un-nested showcase separating the 10-category Component Catalog, full-bleed Panorama Hub, and full-screen Windows Phone OS Shell (`WpOsShell` + 21 built-in apps).
   - Run natively on desktop (Linux/macOS/Windows): `cd examples/gallery && cargo run`
   - Run / verify via NSH CLI: `cd examples/gallery && cargo test && nsh check && nsh run`

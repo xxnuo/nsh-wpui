@@ -1,5 +1,5 @@
 //! Category 11: Visual Studio Windows Phone Toolkit (`WPToolkit`),
-//! WP8.1 WinRT XAML (`Windows.UI.Xaml.Controls`), and `Coding4Fun.Toolkit.Controls`.
+//! Modern UI WinRT XAML (`Windows.UI.Xaml.Controls`), and `Coding4Fun.Toolkit.Controls`.
 
 use nsh_core::prelude::*;
 use nsh_wpui::{
@@ -100,7 +100,7 @@ pub fn cat_wp_toolkit_winrt() -> AnyElement {
 
     let multi_items = vec![
         LongListMultiItem::new("m1", "a", "Alex Morgan")
-            .subtitle("WP8.1 Toolkit review")
+            .subtitle("Windows Phone Toolkit review")
             .meta("10:24")
             .icon(IconName::Mail),
         LongListMultiItem::new("m2", "a", "Azure Build")
@@ -160,7 +160,7 @@ pub fn cat_wp_toolkit_winrt() -> AnyElement {
 
     let flow_items = vec![
         MetroFlowItemData::new("Lumia 930")
-            .subtitle("WP8.1 Flagship")
+            .subtitle("Windows Phone Flagship")
             .icon(IconName::Phone)
             .accent(WpAccent::Cyan),
         MetroFlowItemData::new("Zune HD")
@@ -309,7 +309,7 @@ pub fn cat_wp_toolkit_winrt() -> AnyElement {
                         .gap(px(tokens::SPACE_3))
                         .child(
                             wp::expander_view()
-                                .header("Windows Phone 8.1 SDK Thread")
+                                .header("Windows Phone SDK Thread")
                                 .expander("3 messages · Alex Morgan, Mina Sato")
                                 .badge("3")
                                 .expanded(move || Some(exp_open.get()))
@@ -406,7 +406,7 @@ pub fn cat_wp_toolkit_winrt() -> AnyElement {
         )
         .child(
             wp::metro_section()
-                .title("GridView (WP8.1 WinRT XAML)")
+                .title("GridView (Modern UI WinRT XAML)")
                 .description("Uniform sharp Metro tile grid with multi-selection check badges.")
                 .child(
                     view()
@@ -432,7 +432,7 @@ pub fn cat_wp_toolkit_winrt() -> AnyElement {
             wp::metro_section()
                 .title("CommandBar, AppBarToggleButton & RoundButtons")
                 .description(
-                    "WP8.1 WinRT CommandBar toggle/separator buttons and Coding4Fun standalone circular buttons.",
+                    "Modern UI WinRT CommandBar toggle/separator buttons and Coding4Fun standalone circular buttons.",
                 )
                 .child(
                     view()
@@ -503,7 +503,7 @@ pub fn cat_wp_toolkit_winrt() -> AnyElement {
         )
         .child(
             wp::metro_section()
-                .title("Hub & HubSection (WP8.1 WinRT XAML)")
+                .title("Hub & HubSection (Modern UI WinRT XAML)")
                 .description("Interactive HubSection headers with SEE MORE › navigation cues.")
                 .child(
                     view()
@@ -1046,7 +1046,7 @@ pub fn cat_wp_toolkit_winrt() -> AnyElement {
                                     wp::lock_screen_preview()
                                         .time_text("10:24")
                                         .date_text("Friday, April 17")
-                                        .notification_title("WP8.1 Toolkit Ship")
+                                        .notification_title("WP Toolkit Ship")
                                         .notification_line1("Studio B · Redmond")
                                         .notification_line2("2:00 PM - 3:00 PM")
                                         .phone_count(1)
@@ -1179,7 +1179,7 @@ pub fn cat_wp_toolkit_winrt() -> AnyElement {
                 .on_confirmed(move || picker_flyout_status.set("Confirmed".into()))
                 .on_cancelled(move || picker_flyout_status.set("Cancelled".into()))
                 .child(wp::body(
-                    "Host any custom WP8.1 controls inside PickerFlyout with bottom confirm/cancel bar.",
+                    "Host any custom Windows Phone controls inside PickerFlyout with bottom confirm/cancel bar.",
                 )),
         )
         .child(
@@ -1197,7 +1197,7 @@ pub fn cat_wp_toolkit_winrt() -> AnyElement {
                 .open(move || Some(about_open.get()))
                 .on_open_change(move |v: &bool| about_open.set(*v))
                 .app_title("NSH-WPUI")
-                .version("version 1.0 · WP8.1 + WPToolkit")
+                .version("version 1.0 · Metro & Modern UI + WPToolkit")
                 .author("Native Rust + TSX Metro UI Kit")
                 .description(
                     "Replicates Windows Phone SDK, WPToolkit, WinRT XAML, and Coding4Fun controls.",

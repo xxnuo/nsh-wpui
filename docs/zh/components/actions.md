@@ -6,7 +6,7 @@ order: 1
 galleryCategory: "buttons"
 ---
 
-操作控件遵循 Windows Phone 8.1 Metro 视觉规范：锐利 `0px` 直角、`2px` 高对比度边框、默认小写按钮文案（可通过 `preserve_case` / `preserveCase` 关闭）、反色按压反馈，以及 2.5D `press_tilt` / `control_tilt` 倾斜下陷动效。`IconButton` 默认采用 `40pt` 圆形 `2px` 描边环，与 ApplicationBar 一致。
+操作控件遵循 Windows Phone Metro & Modern UI 视觉规范：锐利 `0px` 直角、`2px` 高对比度边框、默认小写按钮文案（可通过 `preserve_case` / `preserveCase` 关闭）、反色按压反馈，以及 2.5D `press_tilt` / `control_tilt` 倾斜下陷动效。`IconButton` 默认采用 `40pt` 圆形 `2px` 描边环，与 ApplicationBar 一致。
 
 本页覆盖 `Button`、`IconButton`、`RoundButton`、`RoundToggleButton`、`ButtonGroup`（`ButtonGroupSeparator`、`ButtonGroupText`）、`Toggle`、`ToggleGroup`（`ToggleGroupItem`）以及 `Link`（Rust 别名：`HyperlinkButton`）。Coding4Fun 扩展按钮另见 `src/ui/toolkit_ext.rs` 中的 `RectangularButton` 与 `OpacityToggleButton`。
 

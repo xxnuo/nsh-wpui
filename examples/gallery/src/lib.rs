@@ -1,4 +1,4 @@
-//! Pure-Rust NSH-WPUI Gallery — clean, un-nested showcase of Windows Phone 8.1
+//! Pure-Rust NSH-WPUI Gallery — clean, un-nested showcase of Windows Phone
 //! components, full-bleed Panorama Hub, and the complete 21-app `WpOsShell`.
 
 mod cat_advanced;
@@ -291,7 +291,7 @@ fn gallery_body() -> impl IntoElement {
 
     let notifications = signal(vec![
         NotificationItem::new("n1", "OUTLOOK MAIL", "Design review ready")
-            .body("Pure-Rust WP8.1 Gallery verified.")
+            .body("Pure-Rust Windows Phone Gallery verified.")
             .time("10:18")
             .icon(IconName::Mail),
         NotificationItem::new("n2", "MESSAGING", "Mina Sato")
@@ -310,7 +310,7 @@ fn gallery_body() -> impl IntoElement {
             .subtitle("Full-screen Parallax")
             .icon(IconName::Home)
             .accent(WpAccent::Emerald),
-        TaskCard::new("os", "WP 8.1 Full System")
+        TaskCard::new("os", "WP Full System")
             .subtitle("21 Built-in Apps")
             .icon(IconName::Phone)
             .accent(WpAccent::Cobalt),
@@ -504,7 +504,7 @@ fn gallery_body() -> impl IntoElement {
                 DesktopMenuItem::new("Panorama Hub").on_select(move || {
                     navigate_to(RootMode::Panorama, None);
                 }),
-                DesktopMenuItem::new("Windows Phone 8.1 OS Shell").on_select(move || {
+                DesktopMenuItem::new("Windows Phone OS Shell").on_select(move || {
                     navigate_to(RootMode::Os, None);
                 }),
                 DesktopMenuItem::separator(),
@@ -606,7 +606,7 @@ fn gallery_body() -> impl IntoElement {
                                         .child(
                                             wp::list_item()
                                                 .title("Outlook Mail")
-                                                .subtitle("WP8.1 Gallery shipped in pure Rust")
+                                                .subtitle("Windows Phone Gallery shipped in pure Rust")
                                                 .meta("10:18")
                                                 .icon(IconName::Mail),
                                         )
@@ -760,7 +760,7 @@ fn gallery_body() -> impl IntoElement {
                                     .on_locked_change(move |v: &bool| locked.set(*v))
                                     .time("10:24")
                                     .date("friday, april 17")
-                                    .detail("NSH-WPUI Gallery · Pure-Rust Windows Phone 8.1 UI")
+                                    .detail("NSH-WPUI Gallery · Pure-Rust Windows Phone UI")
                                     .badges(vec![
                                         LockBadge::new(IconName::Mail, 2),
                                         LockBadge::new(IconName::Message, 1),

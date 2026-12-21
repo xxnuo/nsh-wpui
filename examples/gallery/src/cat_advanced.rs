@@ -1,7 +1,7 @@
 //! Categories 6–10 of the pure-Rust NSH-WPUI Gallery:
 //! 6. Navigation & Bars (live root StatusBar & ApplicationBar controls, Theme + Accent, ThemeScope, Pivot)
 //! 7. Dialogs & Progress (MessageBox, Dialog, Progress, PerformanceProgressBar, ProgressRing, Alert, ErrorBar, Toast)
-//! 8. Contract Pickers (all 9 Windows Phone 8.1 system contract pickers)
+//! 8. Contract Pickers (all 9 Windows Phone system contract pickers)
 //! 9. Media, Maps & Charts (3-tab Pivot: MediaPlayer + InkPresenter, Map + Camera/Lens, Charts)
 //! 10. System Overlays & HUD (root-level ActionCenter, LockScreen, TaskSwitcher, Volume, Power, Cortana, Call, OOBE, MetroGridHelper)
 
@@ -114,8 +114,8 @@ pub fn cat_navigation_bars(bars: RootBarsState) -> AnyElement {
         )
         .child(
             wp::metro_section()
-                .title("theme & WP8.1 accent")
-                .description("Live global Dark/Light theme and official Windows Phone 8.1 accent palette.")
+                .title("theme & Windows Phone accent")
+                .description("Live global Dark/Light theme and official Windows Phone accent palette.")
                 .child(
                     view()
                         .w_full()
@@ -178,7 +178,7 @@ pub fn cat_navigation_bars(bars: RootBarsState) -> AnyElement {
             wp::metro_section()
                 .title("Pivot")
                 .description(
-                    "Standalone WP8.1 Pivot with light typography headers and swipeable content.",
+                    "Standalone Windows Phone Pivot with light typography headers and swipeable content.",
                 )
                 .child(
                     wp::pivot()
@@ -201,7 +201,7 @@ pub fn cat_navigation_bars(bars: RootBarsState) -> AnyElement {
                             wp::pivot_item()
                                 .value("flagged")
                                 .header("flagged")
-                                .child(wp::body("2 flagged specifications for Windows Phone 8.1.")),
+                                .child(wp::body("2 flagged specifications for Windows Phone.")),
                         ),
                 ),
         )
@@ -318,7 +318,7 @@ pub fn cat_navigation_bars(bars: RootBarsState) -> AnyElement {
         .child(
             wp::metro_section()
                 .title("SystemNavBar (component preview)")
-                .description("Sandboxed WP8.1 Back / Start / Search navigation bar preview.")
+                .description("Sandboxed Windows Phone Back / Start / Search navigation bar preview.")
                 .child(
                     view()
                         .w_full()
@@ -473,7 +473,7 @@ pub fn cat_dialogs_progress() -> AnyElement {
             wp::metro_section()
                 .title("progress indicators")
                 .description(
-                    "Determinate Progress, WP8.1 flying-dot PerformanceProgressBar, and ProgressRing.",
+                    "Determinate Progress, Windows Phone flying-dot PerformanceProgressBar, and ProgressRing.",
                 )
                 .child(
                     view()
@@ -513,7 +513,7 @@ pub fn cat_dialogs_progress() -> AnyElement {
                                 .info()
                                 .child(wp::alert_title("Software update ready"))
                                 .child(wp::alert_description(
-                                    "Windows Phone 8.1 Update 1 is ready to install.",
+                                    "Windows Phone System Update is ready to install.",
                                 )),
                         )
                         .child(
@@ -534,7 +534,7 @@ pub fn cat_dialogs_progress() -> AnyElement {
         .into_element()
 }
 
-/// Category 8: All 9 Windows Phone 8.1 system contract pickers.
+/// Category 8: All 9 Windows Phone system contract pickers.
 pub fn cat_contract_pickers() -> AnyElement {
     let open_file = signal(false);
     let save_file = signal(false);
@@ -551,7 +551,7 @@ pub fn cat_contract_pickers() -> AnyElement {
 
     let mut share_payload = SharePayload::default();
     share_payload.title = "NSH-WPUI 1.0".into();
-    share_payload.text = Some("Windows Phone 8.1 native UI kit for Rust & TSX".into());
+    share_payload.text = Some("Windows Phone Metro & Modern UI kit for Rust & TSX".into());
     share_payload.url = Some("https://github.com/xxnuo/nsh-wpui".into());
     share_payload.mime = Some("text/plain".into());
 
@@ -1125,7 +1125,7 @@ pub fn cat_media_maps_charts() -> AnyElement {
         .into_element()
 }
 
-/// Category 11: On-demand Windows Phone 8.1 shell overlays, HUDs & optional WpOsShell preview.
+/// Category 11: On-demand Windows Phone shell overlays, HUDs & optional WpOsShell preview.
 pub fn cat_system_overlays_hud(hud: RootOverlayLaunchers) -> AnyElement {
     let ac = hud.open_action_center.clone();
     let ls = hud.open_lock_screen.clone();
@@ -1164,7 +1164,7 @@ pub fn cat_system_overlays_hud(hud: RootOverlayLaunchers) -> AnyElement {
         .child(
             wp::metro_section()
                 .title("system HUD overlays")
-                .description("Global WP8.1 hardware & assistant HUDs.")
+                .description("Global Windows Phone hardware & assistant HUDs.")
                 .child(
                     wp::wrap_panel()
                         .child(wp::button("VolumeOverlay").on_press(move || vol()))

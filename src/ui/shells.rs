@@ -1,4 +1,4 @@
-//! Windows Phone (Metro) shell containers and whole-system experience:
+//! Windows Phone (Metro & Modern UI) shell containers and whole-system experience:
 //! [`StatusBar`], [`Page`], [`PageHeader`], [`Panorama`], [`PanoramaSection`],
 //! [`Pivot`], [`PivotItem`], [`ApplicationBar`], [`AppBarButton`],
 //! [`AppBarMenuItem`], [`SystemNavBar`], [`StartScreen`], [`AppList`], and
@@ -137,7 +137,7 @@ pub struct StatusBarProps {
     pub indeterminate_progress: Prop<bool>,
     /// Optional status text displayed next to the progress bar (e.g. `"Syncing..."`).
     pub progress_text: Prop<Option<SharedString>>,
-    /// Shows numeric battery percentage next to the battery glyph when `true` (default `false`, matching WP8.1).
+    /// Shows numeric battery percentage next to the battery glyph when `true` (default `false`, matching Windows Phone).
     #[prop(default)]
     pub show_battery_percent: Prop<bool>,
     /// Controls whether the system tray is visible (default `true`).
@@ -1151,7 +1151,7 @@ pub fn PanoramaSection(props: PanoramaSectionProps, _cx: Scope<NoEvent>) -> impl
 }
 
 // ============================================================================
-// Hub & HubSection (Windows Phone 8.1 WinRT XAML Panorama Successor)
+// Hub & HubSection (Modern UI WinRT XAML Panorama Successor)
 // ============================================================================
 
 /// Props of [`Hub`].
@@ -1181,7 +1181,7 @@ pub enum HubEvent {
     Change(u32),
 }
 
-/// Windows Phone 8.1 WinRT XAML `Hub` (`Windows.UI.Xaml.Controls.Hub`):
+/// Modern UI WinRT XAML `Hub` (`Windows.UI.Xaml.Controls.Hub`):
 /// Panorama-style horizontal peeking hub with differential parallax and
 /// interactive [`HubSection`] headers (`IsHeaderInteractive`).
 #[component]
@@ -2536,7 +2536,7 @@ pub enum CommandBarEvent {
     OpenChange(bool),
 }
 
-/// Windows Phone 8.1 WinRT XAML `CommandBar` (`Windows.UI.Xaml.Controls.CommandBar`):
+/// Modern UI WinRT XAML `CommandBar` (`Windows.UI.Xaml.Controls.CommandBar`):
 /// bottom command surface hosting primary [`AppBarButton`], [`AppBarToggleButton`],
 /// [`AppBarSeparator`], and expandable secondary [`AppBarMenuItem`] commands.
 #[component]
@@ -2576,7 +2576,7 @@ pub enum AppBarToggleButtonEvent {
     Change(bool),
 }
 
-/// Windows Phone 8.1 WinRT XAML `AppBarToggleButton` (`Windows.UI.Xaml.Controls.AppBarToggleButton`):
+/// Modern UI WinRT XAML `AppBarToggleButton` (`Windows.UI.Xaml.Controls.AppBarToggleButton`):
 /// circular `40pt` `2px`-bordered command button filling with `PhoneAccentBrush` when checked.
 /// Registers into an enclosing [`CommandBar`] / [`ApplicationBar`] or renders standalone when mounted outside.
 #[component]
@@ -2718,7 +2718,7 @@ pub struct AppBarSeparatorProps {
     pub in_menu: Prop<bool>,
 }
 
-/// Windows Phone 8.1 WinRT XAML `AppBarSeparator` (`Windows.UI.Xaml.Controls.AppBarSeparator`):
+/// Modern UI WinRT XAML `AppBarSeparator` (`Windows.UI.Xaml.Controls.AppBarSeparator`):
 /// vertical rule between primary [`CommandBar`] / [`ApplicationBar`] buttons, or horizontal
 /// divider inside the secondary menu drawer when `in_menu` is `true`.
 #[component]
@@ -3009,10 +3009,10 @@ pub struct AppListProps {
     /// Shows the top Metro search filter input when `true` (default `true`).
     #[prop(default = true)]
     pub searchable: Prop<bool>,
-    /// Collapses the search input behind a WP8.1 circular `40px` search icon button until tapped (`false` by default).
+    /// Collapses the search input behind a Windows Phone circular `40px` search icon button until tapped (`false` by default).
     #[prop(default)]
     pub collapsible_search: Prop<bool>,
-    /// Shows the inline trailing pin/check action column next to each app row (`true` by default; `false` matches pure WP8.1 long-press menu).
+    /// Shows the inline trailing pin/check action column next to each app row (`true` by default; `false` matches pure Windows Phone long-press menu).
     #[prop(default = true)]
     pub show_pin_button: Prop<bool>,
     /// Optional custom header/footer children.
@@ -3728,10 +3728,10 @@ pub struct StartTileItem {
     /// Optional back-face body text for flipping Live Tiles.
     #[prop(skip_none)]
     pub back_content: Option<SharedString>,
-    /// Child tiles contained inside a WP8.1 Live Folder.
+    /// Child tiles contained inside a Windows Phone Live Folder.
     #[prop(default)]
     pub children: Vec<StartTileItem>,
-    /// Uses WP8.1 semi-transparent parallax tile styling when `true`.
+    /// Uses Windows Phone semi-transparent parallax tile styling when `true`.
     #[prop(default)]
     pub transparent: bool,
 }
@@ -3795,13 +3795,13 @@ impl StartTileItem {
         self
     }
 
-    /// Sets child tiles to render this item as a WP8.1 Live Folder.
+    /// Sets child tiles to render this item as a Windows Phone Live Folder.
     pub fn children(mut self, children: Vec<StartTileItem>) -> Self {
         self.children = children;
         self
     }
 
-    /// Enables WP8.1 transparent parallax tile styling.
+    /// Enables Windows Phone transparent parallax tile styling.
     pub fn transparent(mut self, transparent: bool) -> Self {
         self.transparent = transparent;
         self
@@ -3818,17 +3818,17 @@ pub struct StartScreenProps {
     pub default_view: Prop<StartScreenView>,
     /// Controlled customization/editing mode showing unpin/resize actions on tiles.
     pub editing: Prop<Option<bool>>,
-    /// WP8.1 `"Show more tiles"` density toggle (`true` = 6 small cols / 3 medium cols, `false` = 4 small cols / 2 medium cols).
+    /// Windows Phone `"Show more tiles"` density toggle (`true` = 6 small cols / 3 medium cols, `false` = 4 small cols / 2 medium cols).
     #[prop(default = true)]
     pub more_tiles: Prop<bool>,
     /// Optional Start Screen background wallpaper image URI/path for `0.35x` parallax.
     pub wallpaper: Prop<Option<SharedString>>,
     /// Optional built-in Metro procedural wallpaper preset for `0.35x` parallax.
     pub wallpaper_preset: Prop<Option<WpWallpaperPreset>>,
-    /// Enables WP8.1 semi-transparent tiles over the parallax wallpaper (`false` by default).
+    /// Enables Windows Phone semi-transparent tiles over the parallax wallpaper (`false` by default).
     #[prop(default)]
     pub transparent_tiles: Prop<bool>,
-    /// Shows the top `"start"` / `"customize"` header bar and AppList `"← apps"` bar when `true` (`false` by default for authentic WP8.1 full-bleed Start).
+    /// Shows the top `"start"` / `"customize"` header bar and AppList `"← apps"` bar when `true` (`false` by default for authentic Windows Phone full-bleed Start).
     #[prop(default)]
     pub show_header: Prop<bool>,
     /// Data-driven pinned tiles (in addition to custom `children`).
@@ -3979,7 +3979,7 @@ fn pack_start_grid(
     (placed, grid_w, total_h)
 }
 
-/// Windows Phone 8.1 Start Screen hosting a customizable 4/6-column 2D Live Tile grid
+/// Windows Phone Start Screen hosting a customizable 4/6-column 2D Live Tile grid
 /// (Small/Medium/Wide/Large, Live Folders, `0.35x` transparent parallax wallpaper,
 /// authentic shrink+drag-to-reorder edit mode) with continuous 60fps horizontal swipe into [`AppList`].
 #[component]
@@ -5596,7 +5596,7 @@ pub struct WpShellProps {
     pub can_go_forward: Prop<bool>,
     /// Controlled One-Handed Reachability state (translates viewport down `240pt`).
     pub one_handed: Prop<Option<bool>>,
-    /// Applies OS `safe_area()` top/bottom insets around WP8.1 chrome (default `true`).
+    /// Applies OS `safe_area()` top/bottom insets around Windows Phone chrome (default `true`).
     #[prop(default = true)]
     pub safe_area: Prop<bool>,
     /// Optional bottom [`ApplicationBar`] slot rendered above [`SystemNavBar`].
@@ -5642,7 +5642,7 @@ pub enum WpShellEvent {
     Search,
 }
 
-/// Full Windows Phone 8.1 system shell composing [`StatusBar`], main viewport,
+/// Full Windows Phone system shell composing [`StatusBar`], main viewport,
 /// optional [`ApplicationBar`], [`SystemNavBar`], One-Handed Reachability mode,
 /// Android `safe_area()` insets, and system overlays (`actionCenter`, `lockScreen`, `taskSwitcher`).
 #[component]

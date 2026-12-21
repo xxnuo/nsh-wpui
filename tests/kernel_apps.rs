@@ -1,5 +1,5 @@
 //! Acceptance tests for `AppKernel` (M2), `<WpOsShell />` (M6c), and all 21
-//! built-in WP8.1 system applications (M6a/M6b).
+//! built-in Windows Phone system applications (M6a/M6b).
 
 use std::{cell::Cell, rc::Rc, time::Duration};
 
@@ -95,11 +95,11 @@ fn kernel_vfs_preseeded_crud_and_usage_by_category() {
     }
 
     vfs.mkdir("/Documents/Specs").unwrap();
-    vfs.write_text("/Documents/Specs/M8.txt", Some("text/plain"), "wp8.1 m8")
+    vfs.write_text("/Documents/Specs/M8.txt", Some("text/plain"), "wp metro m8")
         .unwrap();
     assert_eq!(
         vfs.read_text("/Documents/Specs/M8.txt").unwrap().as_ref(),
-        "wp8.1 m8"
+        "wp metro m8"
     );
 
     vfs.rename("/Documents/Specs/M8.txt", "Checklist.txt").unwrap();

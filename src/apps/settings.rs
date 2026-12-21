@@ -1,4 +1,4 @@
-//! Windows Phone 8.1 built-in **Settings** system hub (`SettingsApp`),
+//! Windows Phone built-in **Settings** system hub (`SettingsApp`),
 //! backed live by [`AppKernel`](crate::kernel::AppKernel) and [`SettingsStore`](crate::kernel::SettingsStore).
 
 use nsh_core::prelude::*;
@@ -301,7 +301,7 @@ fn category_summary(id: &str, data: &SettingsData, kernel: &AppKernel) -> Shared
             }
         }
         "phone update" => "your phone is up to date".into(),
-        "about" => "Windows Phone 8.1 Update • Lumia 930".into(),
+        "about" => "Windows Phone (Metro & Modern UI) • Lumia 930".into(),
         _ => "".into(),
     }
 }
@@ -420,7 +420,7 @@ fn section_heading(t: crate::theme::WpThemeHandle, label: &'static str) -> impl 
         .text_color(move || t.subtle())
 }
 
-/// Complete Windows Phone 8.1 **Settings** hub wired to `AppKernel.settings()`
+/// Complete Windows Phone **Settings** hub wired to `AppKernel.settings()`
 /// and authentic hardware Back key navigation.
 #[component]
 pub fn SettingsApp(props: SettingsAppProps, _cx: Scope<SettingsAppEvent>) -> impl IntoElement {
@@ -1710,7 +1710,7 @@ pub fn SettingsApp(props: SettingsAppProps, _cx: Scope<SettingsAppEvent>) -> imp
                             .flex_col()
                             .gap(px(tokens::SPACE_1))
                             .child(
-                                typography::title(text("Windows Phone 8.1 Update"))
+                                typography::title(text("Windows Phone System Update"))
                                     .text_color(move || t.foreground()),
                             )
                             .child(

@@ -1,4 +1,4 @@
-//! Windows Phone (Metro) display controls:
+//! Windows Phone (Metro & Modern UI) display controls:
 //! - Typography ramp: [`Heading`], [`Subheader`], [`Title`], [`Subtitle`],
 //!   [`Body`], [`Caption`], [`Code`], and [`Markdown`]
 //! - Icon & Indicators: [`Icon`], [`Badge`], [`FilterChip`]
@@ -2038,7 +2038,7 @@ mod components {
         pub children: Prop<Children>,
     }
 
-    /// Windows Phone 8.1 content / settings group section with accent `20pt` title,
+    /// Windows Phone content / settings group section with accent `20pt` title,
     /// optional subtle description, trailing action slot, and optional bottom divider.
     #[component]
     pub fn MetroSection(props: MetroSectionProps, _cx: Scope<NoEvent>) -> impl IntoElement {

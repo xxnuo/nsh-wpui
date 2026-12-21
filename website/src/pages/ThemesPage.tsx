@@ -280,7 +280,7 @@ export function ThemesPage({
               <span>LTE · 92%</span>
             </div>
             <div className="wp-mock-body">
-              <div className="kicker">WINDOWS PHONE 8.1</div>
+              <div className="kicker">WINDOWS PHONE · METRO &amp; MODERN UI</div>
               <div className="wp-mock-pivot" role="tablist">
                 {(["controls", "tiles", "appbar"] as const).map((tab) => (
                   <button

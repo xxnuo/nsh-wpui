@@ -36,7 +36,7 @@ view()
             .child(
                 wp::description_item()
                     .child(wp::description_term("OS"))
-                    .child(wp::description_details("Windows Phone 8.1")),
+                    .child(wp::description_details("Windows Phone")),
             ),
     )
     .child(
@@ -128,7 +128,7 @@ export function TablesAndMessagingExample() {
       <DescriptionList columns={2}>
         <DescriptionItem>
           <DescriptionTerm>OS</DescriptionTerm>
-          <DescriptionDetails>Windows Phone 8.1</DescriptionDetails>
+          <DescriptionDetails>Windows Phone</DescriptionDetails>
         </DescriptionItem>
       </DescriptionList>
 

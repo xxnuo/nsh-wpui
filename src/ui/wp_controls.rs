@@ -1,4 +1,4 @@
-//! Windows Phone (Metro) specialized controls and alignment tools:
+//! Windows Phone (Metro & Modern UI) specialized controls and alignment tools:
 //! - [`Map`], [`Pushpin`], and [`UserLocationMarker`]: Vector Metro map with
 //!   `Road`/`Aerial`/`Dark`/`Transit` layers, WPToolkit `maptk:Pushpin` flag-spike
 //!   markers, `maptk:UserLocationMarker` GPS accuracy halo + heading reticle,

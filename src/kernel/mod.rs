@@ -1,4 +1,4 @@
-//! Windows Phone 8.1 OS runtime kernel (`AppKernel`), managing application
+//! Windows Phone OS runtime kernel (`AppKernel`), managing application
 //! manifests, settings, VFS, Live Tiles, Action Center notifications, app
 //! lifecycle/backstack, and the TSX `WpKernel` module.
 
@@ -111,7 +111,7 @@ pub struct KernelState {
     pub tiles: LiveTileStore,
     /// Notification and toast bus for Action Center.
     pub notifications: ActionCenterBus,
-    /// Running apps, installation state, and WP8.1 opener backstack.
+    /// Running apps, installation state, and Windows Phone opener backstack.
     pub lifecycle: AppLifecycle,
     /// Currently open system contract picker request, if any.
     pub active_picker: Option<ActivePickerRequest>,
@@ -166,7 +166,7 @@ fn with_deferred_runtime<R>(f: impl FnOnce() -> R) -> R {
     f()
 }
 
-/// Cheaply cloneable Windows Phone 8.1 OS runtime handle over `Rc<RefCell<KernelState>>`.
+/// Cheaply cloneable Windows Phone OS runtime handle over `Rc<RefCell<KernelState>>`.
 ///
 /// All canonical state lives inside `Rc<RefCell<...>>` with explicit change
 /// listeners, so plain `cargo test` unit tests and synchronous TSX `#[module]`
@@ -187,7 +187,7 @@ impl Default for AppKernel {
 impl AppKernel {
     /// Creates a new [`AppKernel`] with persistent [`SettingsStore`] (when
     /// `nsh_core::data_dir()` is available), pre-seeded [`Vfs`], and all 22
-    /// built-in WP8.1 manifests.
+    /// built-in Windows Phone manifests.
     pub fn new() -> Self {
         Self::build(SettingsStore::new())
     }
@@ -492,7 +492,7 @@ impl AppKernel {
         false
     }
 
-    /// Pops overlays/pickers, in-app back handlers, or the foreground app along the WP8.1 backstack.
+    /// Pops overlays/pickers, in-app back handlers, or the foreground app along the Windows Phone backstack.
     pub fn go_back(&self) -> bool {
         if self.active_picker().is_some() {
             self.set_active_picker(None);
@@ -647,7 +647,7 @@ pub fn use_app_kernel() -> Option<AppKernel> {
     ACTIVE_KERNEL.with_borrow(Clone::clone)
 }
 
-/// Windows Phone 8.1 OS runtime module exported to TSX as `WpKernel`.
+/// Windows Phone OS runtime module exported to TSX as `WpKernel`.
 #[module]
 pub struct WpKernel;
 
@@ -724,7 +724,7 @@ impl WpKernel {
         });
     }
 
-    /// Pops the active overlay or foreground app along the WP8.1 backstack.
+    /// Pops the active overlay or foreground app along the Windows Phone backstack.
     pub fn go_back(cx: CallCx) -> bool {
         let kernel = active_kernel();
         let handled = with_deferred_runtime(|| kernel.go_back());
@@ -741,7 +741,7 @@ impl WpKernel {
         active_kernel().lifecycle().running()
     }
 
-    /// Returns the active WP8.1 opener backstack of app ids.
+    /// Returns the active Windows Phone opener backstack of app ids.
     pub fn backstack() -> Vec<SharedString> {
         active_kernel().lifecycle().backstack()
     }
@@ -986,14 +986,14 @@ mod tests {
         vfs.write_text(
             "/Documents/Projects/Plan.txt",
             Some("text/plain"),
-            "hello wp8.1",
+            "hello wp",
         )
         .unwrap();
         assert_eq!(
             vfs.read_text("/Documents/Projects/Plan.txt")
                 .unwrap()
                 .as_ref(),
-            "hello wp8.1"
+            "hello wp"
         );
 
         vfs.rename("/Documents/Projects/Plan.txt", "Roadmap.txt")

@@ -6,7 +6,7 @@ order: 4
 galleryCategory: "inputs"
 ---
 
-Metro 输入框在聚焦时切换至高对比背景（`input_idle` -> `input_bg`），配有 `2px` 边框与校验失败时的 `3px` 错误色条，并可与原汁原味的 Windows Phone 8.1 软键盘面板（`WordFlowKeyboard`、`PhoneDialerPad`、`PinPad`）配合使用。
+Metro 输入框在聚焦时切换至高对比背景（`input_idle` -> `input_bg`），配有 `2px` 边框与校验失败时的 `3px` 错误色条，并可与原汁原味的 Windows Phone 软键盘面板（`WordFlowKeyboard`、`PhoneDialerPad`、`PinPad`）配合使用。
 
 本页覆盖 `Input`、`PhoneTextBox`、`PasswordBox`、`Textarea`、`NumberInput`、`OtpInput`（Rust 别名：`InputOtp`）、`Combobox`（Rust 别名：`AutoSuggestBox`、`AutoCompleteBox`）、`Field` 系列、`InputGroup` 系列、`SpeechTextBox`、`ChatBubbleTextBox`、`WordFlowKeyboard`、`PhoneDialerPad` 和 `PinPad`。
 
@@ -228,7 +228,7 @@ Rust 别名：`AutoSuggestBox`、`AutoCompleteBox`。`ComboboxFilterMode`：`"co
 
 ### WordFlowKeyboard
 
-WP8.1 QWERTY + `123&` 符号层、大小写切换、顶部联想词条，以及基于 `canvas` 滑行轨迹的滑动输入解析与声触反馈。
+Windows Phone QWERTY + `123&` 符号层、大小写切换、顶部联想词条，以及基于 `canvas` 滑行轨迹的滑动输入解析与声触反馈。
 
 | Rust prop | TSX prop | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- | --- |

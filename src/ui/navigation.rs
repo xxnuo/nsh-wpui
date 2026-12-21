@@ -912,7 +912,7 @@ pub enum SidebarEvent {
     OpenChange(bool),
 }
 
-/// WP8.1/UWP `SplitView` collapsible navigation pane with `3px` accent active bar,
+/// Modern UI / UWP `SplitView` collapsible navigation pane with `3px` accent active bar,
 /// compact `48pt` icon rail mode, and `PhoneChromeBrush` surface.
 #[component]
 pub fn Sidebar(props: SidebarProps, cx: Scope<SidebarEvent>) -> impl IntoElement {
@@ -1234,7 +1234,7 @@ pub enum MasterDetailsEvent {
     Back,
 }
 
-/// Responsive WP8.1/UWP master-details layout: stacked master->detail with back
+/// Responsive Modern UI / UWP master-details layout: stacked master->detail with back
 /// button below `720px`, and side-by-side split pane at `>=720px`.
 #[component]
 pub fn MasterDetails(

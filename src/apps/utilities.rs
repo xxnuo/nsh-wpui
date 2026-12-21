@@ -1,4 +1,4 @@
-//! Built-in Windows Phone 8.1 utility and productivity apps:
+//! Built-in Windows Phone utility and productivity apps:
 //! - [`FilesApp`] (`id: "files"`)
 //! - [`StorageSenseApp`] (`id: "storage"`)
 //! - [`BatterySaverApp`] (`id: "battery"`)
@@ -589,7 +589,7 @@ pub enum StorageSenseAppEvent {
     TempCleaned(u64),
 }
 
-/// Windows Phone 8.1 Storage Sense (`id: "storage"`) inspecting live
+/// Windows Phone Storage Sense (`id: "storage"`) inspecting live
 /// `Vfs::usage_by_category()`, rendering category breakdown bars & `BarChart`,
 /// and cleaning temporary files.
 #[component]
@@ -823,7 +823,7 @@ pub enum BatterySaverAppEvent {
     BatterySaverChange(bool),
 }
 
-/// Windows Phone 8.1 Battery Saver (`id: "battery"`) with battery gauge,
+/// Windows Phone Battery Saver (`id: "battery"`) with battery gauge,
 /// estimated remaining hours, `SettingsStore` `battery_saver` toggle, and per-app usage.
 #[component]
 pub fn BatterySaverApp(
@@ -1069,7 +1069,7 @@ pub enum CalculatorAppEvent {
     Evaluated(SharedString),
 }
 
-/// Windows Phone 8.1 Standard & Scientific Calculator (`id: "calculator"`).
+/// Windows Phone Standard & Scientific Calculator (`id: "calculator"`).
 #[component]
 pub fn CalculatorApp(props: CalculatorAppProps, cx: Scope<CalculatorAppEvent>) -> impl IntoElement {
     let kernel = use_app_kernel().unwrap_or_else(active_kernel);
@@ -2157,9 +2157,9 @@ struct OfflinePage {
 const OFFLINE_PAGES: &[OfflinePage] = &[
     OfflinePage {
         url: "about:wp",
-        title: "Windows Phone 8.1 Start",
+        title: "Windows Phone Start",
         summary: "Internet Explorer 11 Mobile · Fast, fluid Metro browsing",
-        body: "Welcome to Internet Explorer on Windows Phone 8.1. Use the bottom address bar to enter a URL, open tabs, save favorites, or toggle Reading View for distraction-free typography.",
+        body: "Welcome to Internet Explorer on Windows Phone. Use the bottom address bar to enter a URL, open tabs, save favorites, or toggle Reading View for distraction-free typography.",
     },
     OfflinePage {
         url: "https://bing.com",
@@ -2185,7 +2185,7 @@ fn lookup_offline_page(url: &str) -> (&'static str, &'static str, &'static str) 
     (
         "Metro Web Reader",
         "Offline reader & web preview",
-        "Loaded page in Windows Phone 8.1 Internet Explorer. Toggle Reading View for clean Segoe WP article formatting or switch tabs from the bottom bar.",
+        "Loaded page in Windows Phone Internet Explorer. Toggle Reading View for clean Segoe WP article formatting or switch tabs from the bottom bar.",
     )
 }
 
@@ -2205,7 +2205,7 @@ pub enum BrowserAppEvent {
     Navigated(SharedString),
 }
 
-/// Authentic WP8.1 Internet Explorer (`id: "ie"`) with **bottom address bar**,
+/// Authentic Windows Phone Internet Explorer (`id: "ie"`) with **bottom address bar**,
 /// tab switcher, favorites, history, Reading View toggle, and `web_view` /
 /// Metro offline reader (strictly zero hardcoded color literals).
 #[component]
@@ -2557,7 +2557,7 @@ pub fn BrowserApp(props: BrowserAppProps, cx: Scope<BrowserAppEvent>) -> impl In
                         .into_element()
                 })),
         )
-        // Signature WP8.1 Bottom Address Bar
+        // Signature Windows Phone Bottom Address Bar
         .child(
             view()
                 .w_full()

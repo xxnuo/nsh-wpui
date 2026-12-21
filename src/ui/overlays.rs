@@ -3764,7 +3764,7 @@ impl Toasts {
 pub struct QuickActionItem {
     /// Unique identifier emitted in `onQuickAction`.
     pub id: SharedString,
-    /// Short lowercase WP8.1 label (`"wi-fi"`, `"bluetooth"`, ...).
+    /// Short lowercase Windows Phone label (`"wi-fi"`, `"bluetooth"`, ...).
     pub label: SharedString,
     /// Tile icon.
     pub icon: IconName,
@@ -3890,7 +3890,7 @@ pub enum ActionCenterToggleEvent {
     Change(bool),
 }
 
-/// WP8.1 quick-action toggle tile used inside [`ActionCenter`] or standalone quick-settings bars.
+/// Windows Phone quick-action toggle tile used inside [`ActionCenter`] or standalone quick-settings bars.
 #[component]
 pub fn ActionCenterToggle(
     props: ActionCenterToggleProps,
@@ -3967,7 +3967,7 @@ pub struct ActionCenterProps {
     /// Initial open state when uncontrolled.
     #[prop(default)]
     pub default_open: Prop<bool>,
-    /// Quick-action toggle items (defaults to 5 WP8.1 tiles: Wi-Fi, Bluetooth, Airplane, Brightness, Theme).
+    /// Quick-action toggle items (defaults to 5 Windows Phone tiles: Wi-Fi, Bluetooth, Airplane, Brightness, Theme).
     pub quick_actions: Prop<Option<Vec<QuickActionItem>>>,
     /// Notification feed items grouped by `app`.
     #[prop(default)]
@@ -4034,7 +4034,7 @@ fn local_clock_pair() -> (SharedString, SharedString) {
     }
 }
 
-/// Windows Phone 8.1 pull-down / expandable Action Center drawer featuring 4–5
+/// Windows Phone pull-down / expandable Action Center drawer featuring 4–5
 /// quick-action toggle tiles, grouped dismissible notifications, and `"clear all"`.
 #[component]
 pub fn ActionCenter(props: ActionCenterProps, cx: Scope<ActionCenterEvent>) -> impl IntoElement {
@@ -4168,7 +4168,7 @@ pub fn ActionCenter(props: ActionCenterProps, cx: Scope<ActionCenterEvent>) -> i
                                 .child(caption(text(format!("{batt}%"))).tabular_nums()),
                         ),
                 )
-                // Quick-action toggle strip (4-5 WP8.1 tiles)
+                // Quick-action toggle strip (4-5 Windows Phone tiles)
                 .child(
                     view()
                         .grid()
@@ -4576,7 +4576,7 @@ fn lock_canvas_color(t: WpThemeHandle, ac: AdaptiveColor) -> LockCanvasColor {
     }
 }
 
-/// Windows Phone 8.1 full-canvas Lock Screen with `72pt` Light clock, formatted date,
+/// Windows Phone full-canvas Lock Screen with `72pt` Light clock, formatted date,
 /// detailed calendar slot, Bing/photo wallpaper, notification counter badges,
 /// now-playing controls, finger-tracking drag-up curtain, integrated [`PinPad`](crate::PinPad),
 /// and swipe-left Kid's Corner sub-pane.
@@ -5431,7 +5431,7 @@ pub enum TaskSwitcherEvent {
     CloseTask(SharedString),
 }
 
-/// Windows Phone 8.1 horizontal multitasking card switcher showing running app/page
+/// Windows Phone horizontal multitasking card switcher showing running app/page
 /// cards with accent headers, tap-to-switch, and close `×` buttons.
 #[component]
 pub fn TaskSwitcher(props: TaskSwitcherProps, cx: Scope<TaskSwitcherEvent>) -> impl IntoElement {

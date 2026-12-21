@@ -5,7 +5,7 @@ section: guides
 order: 4
 ---
 
-Typography and sharp monochrome icons carry the visual hierarchy of Windows Phone 8.1 in place of heavy chrome, gradients, or drop-shadows.
+Typography and sharp monochrome icons carry the visual hierarchy of Windows Phone in place of heavy chrome, gradients, or drop-shadows.
 
 ## Windows Phone 8 Type Ramp (`WpTypeScale`)
 

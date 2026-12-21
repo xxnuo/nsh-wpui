@@ -1,4 +1,4 @@
-//! Windows Phone (Metro) choice controls: [`Checkbox`], [`Switch`]
+//! Windows Phone (Metro & Modern UI) choice controls: [`Checkbox`], [`Switch`]
 //! ([`ToggleSwitch`]), [`RadioGroup`], [`Radio`] ([`RadioGroupItem`]),
 //! [`Slider`], [`Rating`], and [`ColorPicker`].
 

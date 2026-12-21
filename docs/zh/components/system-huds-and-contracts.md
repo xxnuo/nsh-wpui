@@ -1,12 +1,12 @@
 ---
 title: "系统浮层与契约选择器"
-description: "ActionCenter、LockScreen、TaskSwitcher、VolumeOverlay、PowerOffCurtain、CortanaOverlay、IncomingCallBanner、PhoneCallScreen、OobeWizard 与 9 个 WP8.1 系统契约选择器。"
+description: "ActionCenter、LockScreen、TaskSwitcher、VolumeOverlay、PowerOffCurtain、CortanaOverlay、IncomingCallBanner、PhoneCallScreen、OobeWizard 与 9 个 Windows Phone 系统契约选择器。"
 section: components
 order: 10
 galleryCategory: "overlays"
 ---
 
-Windows Phone 8.1 通过系统级 HUD 层与全屏契约选择器覆盖在应用之上。所有契约选择器均统一暴露 `open` / `default_open` 可见性属性，以及 `Cancel` 与 `OpenChange(bool)` 事件，并在底部提供 Metro 圆形确认/取消按钮。
+Windows Phone 通过系统级 HUD 层与全屏契约选择器覆盖在应用之上。所有契约选择器均统一暴露 `open` / `default_open` 可见性属性，以及 `Cancel` 与 `OpenChange(bool)` 事件，并在底部提供 Metro 圆形确认/取消按钮。
 
 本页覆盖系统 HUD（`ActionCenter`、`ActionCenterToggle`、`LockScreen`、`TaskSwitcher`、`VolumeOverlay`、`PowerOffCurtain`、`CortanaOverlay`、`IncomingCallBanner`、`PhoneCallScreen`、`OobeWizard`）以及全部 9 个已实现的契约选择器（`SharePicker`、`FileOpenPicker`、`FileSavePicker`、`FolderPicker`、`OpenWithPicker`、`ContactPicker`、`PhoneNumberChooser`、`PhotoChooser`、`RingtoneChooser`）。
 
@@ -43,7 +43,7 @@ view()
             .open(move || Some(share_open.get()))
             .payload(SharePayload {
                 title: "Metro 设计".into(),
-                text: Some("Windows Phone 8.1 UI".into()),
+                text: Some("Windows Phone UI".into()),
                 ..Default::default()
             })
             .on_open_change(move |o: &bool| share_open.set(*o)),

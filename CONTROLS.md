@@ -1,6 +1,6 @@
 # `nsh-wpui` Control Comparison Matrix & Implementation Checklist
 
-Complete mapping of every control family across `nsh-omarchy`, `nsh-longbridge`, `nsh-shadcn`, `nsh-neobrutalism`, and Windows Phone (WP7 / WP8 / WP8.1 / UWP / Metro) design primitives (`thirdparty/Windows-Phone-Design`), unified in Rust and TSX (`#[native_module("nsh-wpui")]`).
+Complete mapping of every control family across `nsh-omarchy`, `nsh-longbridge`, `nsh-shadcn`, `nsh-neobrutalism`, and Windows Phone (WP7 / WP8 / Windows Phone / UWP / Metro) design primitives (`thirdparty/Windows-Phone-Design`), unified in Rust and TSX (`#[native_module("nsh-wpui")]`).
 
 ## Core UI Control Families (#1–#48)
 
@@ -38,7 +38,7 @@ Complete mapping of every control family across `nsh-omarchy`, `nsh-longbridge`,
 | 30 | **Pivot** | `Pivot`, `PivotItem` | — | — | — | — | WP signature horizontal Light headers with active-tab left-shift infinite wrap-around & directional slide-in | [x] | [x] | [x] |
 | 31 | **ApplicationBar** | `ApplicationBar`, `AppBarButton`, `AppBarMenuItem` | — | — | — | — | WP bottom `PhoneChromeBrush` bar (`64px` compact / `29px` mini), <=4 circular icon buttons + `•••` drawer | [x] | [x] | [x] |
 | 32 | **Tabs** | `Tabs`, `TabsList`, `TabsTrigger`, `TabsContent`, `Tab` | `Tabs`, `Tab` | `Tabs*` | `Tabs*` | `Tabs` | Sharp `0px` underline & segmented Metro tabs | [x] | [x] | [x] |
-| 33 | **Sidebar / SplitView** | `Sidebar`, `SidebarSection`, `SidebarItem`, `SidebarHeader`, `SidebarFooter`, `SidebarTrigger`, `MasterDetails`, `TitleBar` | `Sidebar*`, `TitleBar` | — | `Sidebar*` | `Sidebar` | WP8.1/UWP `SplitView` + responsive `MasterDetails` (`<720px` stacked / `>=720px` split) + desktop `TitleBar` | [x] | [x] | [x] |
+| 33 | **Sidebar / SplitView** | `Sidebar`, `SidebarSection`, `SidebarItem`, `SidebarHeader`, `SidebarFooter`, `SidebarTrigger`, `MasterDetails`, `TitleBar` | `Sidebar*`, `TitleBar` | — | `Sidebar*` | `Sidebar` | Modern UI / UWP `SplitView` + responsive `MasterDetails` (`<720px` stacked / `>=720px` split) + desktop `TitleBar` | [x] | [x] | [x] |
 | 34 | **Breadcrumb, Pagination, Stepper** | `Breadcrumb*`, `Pagination*`, `Stepper`, `StepperItem`, `Menubar*`, `NavigationMenu*` | `Pagination` | `Breadcrumb*`, `Pagination`, `Stepper*` | `Breadcrumb*`, `Pagination`, `Menubar*`, `NavigationMenu*` | `Breadcrumb`, `Pagination` | Sharp Metro breadcrumbs, paginator, step wizard & top menu bar | [x] | [x] | [x] |
 | 35 | **LiveTile & TileGrid** | `Tile` (`LiveTile` alias), `TileGrid` | — | — | — | — | WP Start Screen tiles (`Small 1x1`, `Medium 2x2`, `Wide 4x2`), icon + count + label, `Flip`/`Peek`/`Cycle`/`Iconic` + `Tilt` | [x] | [x] | [x] |
 | 36 | **LongListSelector / JumpList** | `JumpList`, `JumpListGroup` | — | — | — | — | WP grouped list with accent-bordered square letter headers; tap opens 4-col A-Z JumpList grid overlay | [x] | [x] | [x] |
@@ -59,11 +59,11 @@ Complete mapping of every control family across `nsh-omarchy`, `nsh-longbridge`,
 
 | # | Family | Unified `nsh-wpui` Exports (Rust & TSX) | `nsh-omarchy` | `nsh-longbridge` | `nsh-shadcn` | `nsh-neobrutalism` | Windows Phone / Metro Mapping | Rust | TSX | Gallery |
 |---:|---|---|---|---|---|---|---|---|---|---|
-| 49 | **Whole-System Shell & Nav Keys** | `WpShell` (`PhoneShell` Rust alias), `SystemNavBar` | — | — | — | — | Full WP8.1 shell with `StatusBar`, One-Handed Reachability (`240pt` drop), Android `safe_area`, tilted `WindowsLogo` Start key & Back/Search keys | [x] | [x] | [x] |
-| 50 | **Action Center** | `ActionCenter`, `ActionCenterToggle` | — | — | — | — | WP8.1 pull-down/tap drawer from `StatusBar`: 4–5 quick action toggles + grouped swipe-dismissible notifications | [x] | [x] | [x] |
-| 51 | **Lock Screen** | `LockScreen`, `LockWallpaperMode` | — | — | — | — | WP8.1 Lock Screen: `72pt` Light clock, date, calendar slot, Bing/Photo wallpaper, badges, media controls, drag-up unlock, `PinPad`, and Kid's Corner | [x] | [x] | [x] |
-| 52 | **Start Screen & App List** | `StartScreen`, `AppList`, `StartTileSize`, `WpWallpaperPreset` | — | — | — | — | WP8.1 Start Screen (`4`/`6`-col `more_tiles`, `Small`/`Medium`/`Wide`/`Large`, Live Folders, `0.35x` parallax wallpaper, edit shrink+drag-reorder) + `AppList` (`new` group, long-press context menu) | [x] | [x] | [x] |
-| 53 | **Task Switcher & Navigation Frame** | `TaskSwitcher`, `NavigationFrame` (`Router` / `WpShellRouter` hooks) | — | — | — | — | WP8.1 horizontal multitasking card switcher (tap switch / close) + backstack push/pop/replace router with `Turnstile` / `Continuum` / `Swivel` / `Slide` transitions | [x] | [x] | [x] |
+| 49 | **Whole-System Shell & Nav Keys** | `WpShell` (`PhoneShell` Rust alias), `SystemNavBar` | — | — | — | — | Full Windows Phone shell with `StatusBar`, One-Handed Reachability (`240pt` drop), Android `safe_area`, tilted `WindowsLogo` Start key & Back/Search keys | [x] | [x] | [x] |
+| 50 | **Action Center** | `ActionCenter`, `ActionCenterToggle` | — | — | — | — | Windows Phone pull-down/tap drawer from `StatusBar`: 4–5 quick action toggles + grouped swipe-dismissible notifications | [x] | [x] | [x] |
+| 51 | **Lock Screen** | `LockScreen`, `LockWallpaperMode` | — | — | — | — | Windows Phone Lock Screen: `72pt` Light clock, date, calendar slot, Bing/Photo wallpaper, badges, media controls, drag-up unlock, `PinPad`, and Kid's Corner | [x] | [x] | [x] |
+| 52 | **Start Screen & App List** | `StartScreen`, `AppList`, `StartTileSize`, `WpWallpaperPreset` | — | — | — | — | Windows Phone Start Screen (`4`/`6`-col `more_tiles`, `Small`/`Medium`/`Wide`/`Large`, Live Folders, `0.35x` parallax wallpaper, edit shrink+drag-reorder) + `AppList` (`new` group, long-press context menu) | [x] | [x] | [x] |
+| 53 | **Task Switcher & Navigation Frame** | `TaskSwitcher`, `NavigationFrame` (`Router` / `WpShellRouter` hooks) | — | — | — | — | Windows Phone horizontal multitasking card switcher (tap switch / close) + backstack push/pop/replace router with `Turnstile` / `Continuum` / `Swivel` / `Slide` transitions | [x] | [x] | [x] |
 
 ## R1: WP8/Metro Media, Maps, Camera, Zoom, ListView, Motion & Full Iconography (#54–#62)
 
@@ -83,56 +83,56 @@ Complete mapping of every control family across `nsh-omarchy`, `nsh-longbridge`,
 
 | # | Family | Unified `nsh-wpui` Exports (Rust & TSX) | `nsh-omarchy` | `nsh-longbridge` | `nsh-shadcn` | `nsh-neobrutalism` | Windows Phone / Metro Mapping | Rust | TSX | Gallery |
 |---:|---|---|---|---|---|---|---|---|---|---|
-| 63 | **WordFlowKeyboard** | `WordFlowKeyboard` | — | — | — | — | WP8.1 QWERTY + `123&` symbol layers, Shift/Caps, top Word Flow prediction strip, `canvas` swipe-trail word resolver, key pop-up preview & feedback | [x] | [x] | [x] |
-| 64 | **PhoneDialerPad** | `PhoneDialerPad` | — | — | — | — | WP8.1 telephone keypad (`1` `oo`, `2` `ABC` .. `9` `WXYZ`, long-press `0` -> `+`, `*`, `#`), `tabular_nums` display & ITU-T DTMF audio | [x] | [x] | [x] |
-| 65 | **PinPad** | `PinPad` | — | — | — | — | WP8.1 Lock Screen numeric PIN keypad with masked indicators, `min_length`/`max_length` validation, Backspace, OK & Cancel | [x] | [x] | [x] |
+| 63 | **WordFlowKeyboard** | `WordFlowKeyboard` | — | — | — | — | Windows Phone QWERTY + `123&` symbol layers, Shift/Caps, top Word Flow prediction strip, `canvas` swipe-trail word resolver, key pop-up preview & feedback | [x] | [x] | [x] |
+| 64 | **PhoneDialerPad** | `PhoneDialerPad` | — | — | — | — | Windows Phone telephone keypad (`1` `oo`, `2` `ABC` .. `9` `WXYZ`, long-press `0` -> `+`, `*`, `#`), `tabular_nums` display & ITU-T DTMF audio | [x] | [x] | [x] |
+| 65 | **PinPad** | `PinPad` | — | — | — | — | Windows Phone Lock Screen numeric PIN keypad with masked indicators, `min_length`/`max_length` validation, Backspace, OK & Cancel | [x] | [x] | [x] |
 | 66 | **WpFeedback** | `WpFeedback`, `WpSound`, `WpHaptic` | — | — | — | — | Synthesized in-memory PCM WAV Metro UI sounds (`Tap`, `Key`, `Lock`, `Unlock`, `Shutter`, `Notify`, `Error`, DTMF `0..#`, `Ringtone`) + tactile haptics | [x] | [x] | [x] |
 | 67 | **WindowsLogo** | `WindowsLogo` | — | — | — | — | Authentic perspective-tilted 4-pane Windows Phone 8 / 8.1 vector logo (`fill="currentColor"`) used in `SystemNavBar` and `OobeWizard` | [x] | [x] | [x] |
-| 68 | **VolumeOverlay** | `VolumeOverlay` | — | — | — | — | WP8.1 Universal Volume Control (UVC): `0..=30` dual-channel (`Ringer + Notifications`, `Media + Apps`), Vibrate/Ring toggle, inline Zune controls, auto-hide | [x] | [x] | [x] |
-| 69 | **OobeWizard** | `OobeWizard` | — | — | — | — | WP8.1 `"hi there"` 4-step Turnstile first-boot setup (greeting, owner name, 20 accents + Dark/Light polarity, privacy switches) | [x] | [x] | [x] |
+| 68 | **VolumeOverlay** | `VolumeOverlay` | — | — | — | — | Windows Phone Universal Volume Control (UVC): `0..=30` dual-channel (`Ringer + Notifications`, `Media + Apps`), Vibrate/Ring toggle, inline Zune controls, auto-hide | [x] | [x] | [x] |
+| 69 | **OobeWizard** | `OobeWizard` | — | — | — | — | Windows Phone `"hi there"` 4-step Turnstile first-boot setup (greeting, owner name, 20 accents + Dark/Light polarity, privacy switches) | [x] | [x] | [x] |
 | 70 | **PowerOffCurtain** | `PowerOffCurtain` | — | — | — | — | Full-screen `"slide down to power off"` drag curtain (`z_index = 70`) transitioning past threshold to `"Goodbye"` shutdown state | [x] | [x] | [x] |
 | 71 | **CortanaOverlay** | `CortanaOverlay`, `CortanaState`, `CortanaCard` | — | — | — | — | Global Cortana & Search layer with breathing dual-ring pulse orb, Notebook trigger, local intent cards (time/math/weather/app launch/settings), chips & mic | [x] | [x] | [x] |
-| 72 | **IncomingCallBanner** | `IncomingCallBanner` | — | — | — | — | Top-docked WP8.1 incoming call curtain (`answer`, `ignore`, `text reply`) | [x] | [x] | [x] |
-| 73 | **PhoneCallScreen** | `PhoneCallScreen`, `PhoneCallState` | — | — | — | — | Full-screen WP8.1 6-button Call UI (`speaker`, `mute`, `hold`, `add call`, `keypad`, `bluetooth`), inline DTMF `PhoneDialerPad`, `tabular_nums` timer & `end call` | [x] | [x] | [x] |
+| 72 | **IncomingCallBanner** | `IncomingCallBanner` | — | — | — | — | Top-docked Windows Phone incoming call curtain (`answer`, `ignore`, `text reply`) | [x] | [x] | [x] |
+| 73 | **PhoneCallScreen** | `PhoneCallScreen`, `PhoneCallState` | — | — | — | — | Full-screen Windows Phone 6-button Call UI (`speaker`, `mute`, `hold`, `add call`, `keypad`, `bluetooth`), inline DTMF `PhoneDialerPad`, `tabular_nums` timer & `end call` | [x] | [x] | [x] |
 
 ## R3: OS Runtime Kernel & 9 System Contract Pickers (#74–#83)
 
 | # | Family | Unified `nsh-wpui` Exports (Rust & TSX) | `nsh-omarchy` | `nsh-longbridge` | `nsh-shadcn` | `nsh-neobrutalism` | Windows Phone / Metro Mapping | Rust | TSX | Gallery |
 |---:|---|---|---|---|---|---|---|---|---|---|
-| 74 | **AppKernel & WpKernel** | `WpKernel`, `AppManifest`, `AppCategory`, `RunningApp`, `LiveTileUpdate`, `StorageUsage`, `VfsEntry`, `VfsKind` | — | — | — | — | Runtime-safe WP8.1 OS kernel: 22 built-in `AppManifest`s, `SettingsStore`, `Vfs`, `LiveTileStore`, `ActionCenterBus`, `AppLifecycle` backstack & TSX `WpKernel` module | [x] | [x] | [x] |
-| 75 | **FileOpenPicker** | `FileOpenPicker`, `PickerFileEntry` | — | — | — | — | Full-screen WP8.1 file open contract (`CHOOSE A FILE`) with folder traversal, MIME/extension `accept` filter, multi-select & AppBar `confirm`/`cancel` | [x] | [x] | [x] |
-| 76 | **FileSavePicker** | `FileSavePicker` | — | — | — | — | Full-screen WP8.1 file save contract (`SAVE AS`) with folder browser, filename `Input`, destination preview & AppBar `confirm`/`cancel` | [x] | [x] | [x] |
-| 77 | **FolderPicker** | `FolderPicker` | — | — | — | — | Full-screen WP8.1 folder picker (`CHOOSE A FOLDER`) with traversal, inline `"new folder"` creation & AppBar `confirm`/`cancel` | [x] | [x] | [x] |
-| 78 | **SharePicker** | `SharePicker`, `SharePayload`, `ShareTargetApp` | — | — | — | — | Full-screen WP8.1 system Share contract (`SHARE`) with payload preview, target app tiles & `copy`/`save`/`cancel` AppBar actions | [x] | [x] | [x] |
-| 79 | **OpenWithPicker** | `OpenWithPicker`, `OpenWithApp` | — | — | — | — | Full-screen WP8.1 file association contract (`OPEN WITH`) with compatible apps, `"store"` search action & AppBar `confirm`/`cancel` | [x] | [x] | [x] |
-| 80 | **PhotoChooser** | `PhotoChooser`, `PickerPhotoItem` | — | — | — | — | Full-screen WP8.1 photo chooser (`PICTURES`) with grid thumbnails, single/multi select, `"camera"` launch & AppBar `confirm`/`cancel` | [x] | [x] | [x] |
-| 81 | **ContactPicker** | `ContactPicker`, `PickerContactItem` | — | — | — | — | Full-screen WP8.1 contact chooser (`PEOPLE`) with live search filter, initials tiles, single/multi select & AppBar `confirm`/`cancel` | [x] | [x] | [x] |
-| 82 | **PhoneNumberChooser** | `PhoneNumberChooser`, `PickerPhoneChoice` | — | — | — | — | Full-screen WP8.1 phone number chooser (`PEOPLE`) with search filter & AppBar `confirm`/`cancel` | [x] | [x] | [x] |
-| 83 | **RingtoneChooser** | `RingtoneChooser`, `PickerRingtoneItem` | — | — | — | — | Full-screen WP8.1 ringtone chooser (`RINGTONES + SOUNDS`) with inline ringtone preview playback & AppBar `confirm`/`cancel` | [x] | [x] | [x] |
+| 74 | **AppKernel & WpKernel** | `WpKernel`, `AppManifest`, `AppCategory`, `RunningApp`, `LiveTileUpdate`, `StorageUsage`, `VfsEntry`, `VfsKind` | — | — | — | — | Runtime-safe Windows Phone OS kernel: 22 built-in `AppManifest`s, `SettingsStore`, `Vfs`, `LiveTileStore`, `ActionCenterBus`, `AppLifecycle` backstack & TSX `WpKernel` module | [x] | [x] | [x] |
+| 75 | **FileOpenPicker** | `FileOpenPicker`, `PickerFileEntry` | — | — | — | — | Full-screen Windows Phone file open contract (`CHOOSE A FILE`) with folder traversal, MIME/extension `accept` filter, multi-select & AppBar `confirm`/`cancel` | [x] | [x] | [x] |
+| 76 | **FileSavePicker** | `FileSavePicker` | — | — | — | — | Full-screen Windows Phone file save contract (`SAVE AS`) with folder browser, filename `Input`, destination preview & AppBar `confirm`/`cancel` | [x] | [x] | [x] |
+| 77 | **FolderPicker** | `FolderPicker` | — | — | — | — | Full-screen Windows Phone folder picker (`CHOOSE A FOLDER`) with traversal, inline `"new folder"` creation & AppBar `confirm`/`cancel` | [x] | [x] | [x] |
+| 78 | **SharePicker** | `SharePicker`, `SharePayload`, `ShareTargetApp` | — | — | — | — | Full-screen Windows Phone system Share contract (`SHARE`) with payload preview, target app tiles & `copy`/`save`/`cancel` AppBar actions | [x] | [x] | [x] |
+| 79 | **OpenWithPicker** | `OpenWithPicker`, `OpenWithApp` | — | — | — | — | Full-screen Windows Phone file association contract (`OPEN WITH`) with compatible apps, `"store"` search action & AppBar `confirm`/`cancel` | [x] | [x] | [x] |
+| 80 | **PhotoChooser** | `PhotoChooser`, `PickerPhotoItem` | — | — | — | — | Full-screen Windows Phone photo chooser (`PICTURES`) with grid thumbnails, single/multi select, `"camera"` launch & AppBar `confirm`/`cancel` | [x] | [x] | [x] |
+| 81 | **ContactPicker** | `ContactPicker`, `PickerContactItem` | — | — | — | — | Full-screen Windows Phone contact chooser (`PEOPLE`) with live search filter, initials tiles, single/multi select & AppBar `confirm`/`cancel` | [x] | [x] | [x] |
+| 82 | **PhoneNumberChooser** | `PhoneNumberChooser`, `PickerPhoneChoice` | — | — | — | — | Full-screen Windows Phone phone number chooser (`PEOPLE`) with search filter & AppBar `confirm`/`cancel` | [x] | [x] | [x] |
+| 83 | **RingtoneChooser** | `RingtoneChooser`, `PickerRingtoneItem` | — | — | — | — | Full-screen Windows Phone ringtone chooser (`RINGTONES + SOUNDS`) with inline ringtone preview playback & AppBar `confirm`/`cancel` | [x] | [x] | [x] |
 
 ## R4: Whole-System OS Shell & 21 Built-in System Apps (#84–#105)
 
 | # | Family | Unified `nsh-wpui` Exports (Rust & TSX) | `nsh-omarchy` | `nsh-longbridge` | `nsh-shadcn` | `nsh-neobrutalism` | Windows Phone / Metro Mapping | Rust | TSX | Gallery |
 |---:|---|---|---|---|---|---|---|---|---|---|
-| 84 | **WpOsShell** | `WpOsShell` | — | — | — | — | Complete drop-in WP8.1 OS shell wiring `AppKernel`, `WpShell`, `StatusBar`, `StartScreen`, `AppList`, `LockScreen`, `ActionCenter`, `TaskSwitcher`, all HUD overlays, 9 pickers & 21 apps | [x] | [x] | [x] |
-| 85 | **SettingsApp** | `SettingsApp` | — | — | — | — | WP8.1 Settings (`system` / `applications` Pivot): `start+theme`, `lock screen` (`PinPad` + Kid's Corner), `ringtones+sounds`, `wi-fi`, `bluetooth`, `airplane`, `cellular`, `notifications`, `display` (One-Handed), `battery`, `storage`, `date+time`, `region`, `keyboard`, `cortana`, `about` | [x] | [x] | [x] |
-| 86 | **PeopleApp** | `PeopleApp` | — | — | — | — | WP8.1 People Hub Panorama (`all` A–Z `JumpList`, `recent`, `what's new`, `rooms`), contact profile, add/edit contact & direct Call/Text/Mail actions | [x] | [x] | [x] |
-| 87 | **PhoneApp** | `PhoneApp` | — | — | — | — | WP8.1 Phone Pivot (`history`, `speed dial`, `keypad` with `PhoneDialerPad` T9 contact match), active call & incoming call simulation | [x] | [x] | [x] |
-| 88 | **MessagingApp** | `MessagingApp` | — | — | — | — | WP8.1 Messaging Pivot (`threads`, `unread`), `MessageGroup`/`Bubble` conversation, `WordFlowKeyboard`, `PhotoChooser` attachment & `ActionCenterBus` reply alerts | [x] | [x] | [x] |
-| 89 | **OutlookMailApp** | `OutlookMailApp` | — | — | — | — | WP8.1 Outlook Mail Pivot (`all`, `unread`, `flagged`, `sent`), mail reader, compose with `FileOpenPicker` & `SharePicker`, syncs `LiveTile` unread count | [x] | [x] | [x] |
-| 90 | **CalendarApp** | `CalendarApp` | — | — | — | — | WP8.1 Calendar Pivot (`agenda`, `day`, `week`, `month`), appointment editor & publishes next appointment to `LockScreen` | [x] | [x] | [x] |
+| 84 | **WpOsShell** | `WpOsShell` | — | — | — | — | Complete drop-in Windows Phone OS shell wiring `AppKernel`, `WpShell`, `StatusBar`, `StartScreen`, `AppList`, `LockScreen`, `ActionCenter`, `TaskSwitcher`, all HUD overlays, 9 pickers & 21 apps | [x] | [x] | [x] |
+| 85 | **SettingsApp** | `SettingsApp` | — | — | — | — | Windows Phone Settings (`system` / `applications` Pivot): `start+theme`, `lock screen` (`PinPad` + Kid's Corner), `ringtones+sounds`, `wi-fi`, `bluetooth`, `airplane`, `cellular`, `notifications`, `display` (One-Handed), `battery`, `storage`, `date+time`, `region`, `keyboard`, `cortana`, `about` | [x] | [x] | [x] |
+| 86 | **PeopleApp** | `PeopleApp` | — | — | — | — | Windows Phone People Hub Panorama (`all` A–Z `JumpList`, `recent`, `what's new`, `rooms`), contact profile, add/edit contact & direct Call/Text/Mail actions | [x] | [x] | [x] |
+| 87 | **PhoneApp** | `PhoneApp` | — | — | — | — | Windows Phone Phone Pivot (`history`, `speed dial`, `keypad` with `PhoneDialerPad` T9 contact match), active call & incoming call simulation | [x] | [x] | [x] |
+| 88 | **MessagingApp** | `MessagingApp` | — | — | — | — | Windows Phone Messaging Pivot (`threads`, `unread`), `MessageGroup`/`Bubble` conversation, `WordFlowKeyboard`, `PhotoChooser` attachment & `ActionCenterBus` reply alerts | [x] | [x] | [x] |
+| 89 | **OutlookMailApp** | `OutlookMailApp` | — | — | — | — | Windows Phone Outlook Mail Pivot (`all`, `unread`, `flagged`, `sent`), mail reader, compose with `FileOpenPicker` & `SharePicker`, syncs `LiveTile` unread count | [x] | [x] | [x] |
+| 90 | **CalendarApp** | `CalendarApp` | — | — | — | — | Windows Phone Calendar Pivot (`agenda`, `day`, `week`, `month`), appointment editor & publishes next appointment to `LockScreen` | [x] | [x] | [x] |
 | 91 | **MusicVideoApp** | `MusicVideoApp` | — | — | — | — | Zune Music+Video Panorama (`collection`, `now playing`, `playlists`, `videos`), embedded `MediaPlayer`, syncs active track to `VolumeOverlay` & `LockScreen` | [x] | [x] | [x] |
-| 92 | **FmRadioApp** | `FmRadioApp` | — | — | — | — | WP8.1 FM Radio (`87.5–108.0 MHz` tuner dial, preset station bookmarks, speaker/headset switch & RDS readout) | [x] | [x] | [x] |
-| 93 | **PhotosApp** | `PhotosApp` | — | — | — | — | WP8.1 Photos Panorama (`camera roll`, `albums`, `favorites`), reads `/Pictures/*` in `Vfs`, `SharePicker` & set Lock/Start wallpaper | [x] | [x] | [x] |
+| 92 | **FmRadioApp** | `FmRadioApp` | — | — | — | — | Windows Phone FM Radio (`87.5–108.0 MHz` tuner dial, preset station bookmarks, speaker/headset switch & RDS readout) | [x] | [x] | [x] |
+| 93 | **PhotosApp** | `PhotosApp` | — | — | — | — | Windows Phone Photos Panorama (`camera roll`, `albums`, `favorites`), reads `/Pictures/*` in `Vfs`, `SharePicker` & set Lock/Start wallpaper | [x] | [x] | [x] |
 | 94 | **CameraApp** | `CameraApp` | — | — | — | — | Lumia Camera app wrapping `CameraViewfinder` + `Lens` Pro dials, saves captures to `Vfs` `/Pictures/Camera Roll/` & pushes `Photos` `LiveTile` | [x] | [x] | [x] |
-| 95 | **AlarmsApp** | `AlarmsApp` | — | — | — | — | WP8.1 Alarms Pivot (`alarms`, `timer`, `stopwatch`, `world clock`), `RingtoneChooser` & `tabular_nums` stopwatch laps | [x] | [x] | [x] |
+| 95 | **AlarmsApp** | `AlarmsApp` | — | — | — | — | Windows Phone Alarms Pivot (`alarms`, `timer`, `stopwatch`, `world clock`), `RingtoneChooser` & `tabular_nums` stopwatch laps | [x] | [x] | [x] |
 | 96 | **StoreApp** | `StoreApp` | — | — | — | — | Windows Phone Store Panorama (`spotlight`, `apps`, `games`, `installed`), `Rating` & install/uninstall `AppKernel` apps | [x] | [x] | [x] |
 | 97 | **GamesApp** | `GamesApp` | — | — | — | — | Xbox Games Pivot (`spotlight`, `collection`, `achievements`), Xbox Gamerscore card & playable Metro 15-Puzzle mini-game | [x] | [x] | [x] |
-| 98 | **FilesApp** | `FilesApp` | — | — | — | — | WP8.1 Files `Vfs` browser: create folders, rename, delete, `OpenWithPicker`, `SharePicker` & `FileSavePicker` | [x] | [x] | [x] |
-| 99 | **StorageSenseApp** | `StorageSenseApp` | — | — | — | — | WP8.1 Storage Sense displaying live `Vfs.usage_by_category()` breakdown bars, `BarChart` & temporary file cleanup | [x] | [x] | [x] |
-| 100 | **BatterySaverApp** | `BatterySaverApp` | — | — | — | — | WP8.1 Battery Saver displaying battery percentage gauge, estimated runtime, `SettingsStore` Battery Saver toggle & per-app usage | [x] | [x] | [x] |
-| 101 | **CalculatorApp** | `CalculatorApp` | — | — | — | — | WP8.1 Standard & Scientific calculator with `tabular_nums` display & keyboard/button arithmetic | [x] | [x] | [x] |
+| 98 | **FilesApp** | `FilesApp` | — | — | — | — | Windows Phone Files `Vfs` browser: create folders, rename, delete, `OpenWithPicker`, `SharePicker` & `FileSavePicker` | [x] | [x] | [x] |
+| 99 | **StorageSenseApp** | `StorageSenseApp` | — | — | — | — | Windows Phone Storage Sense displaying live `Vfs.usage_by_category()` breakdown bars, `BarChart` & temporary file cleanup | [x] | [x] | [x] |
+| 100 | **BatterySaverApp** | `BatterySaverApp` | — | — | — | — | Windows Phone Battery Saver displaying battery percentage gauge, estimated runtime, `SettingsStore` Battery Saver toggle & per-app usage | [x] | [x] | [x] |
+| 101 | **CalculatorApp** | `CalculatorApp` | — | — | — | — | Windows Phone Standard & Scientific calculator with `tabular_nums` display & keyboard/button arithmetic | [x] | [x] | [x] |
 | 102 | **WeatherApp** | `WeatherApp` | — | — | — | — | MSN Weather: current conditions, hourly `LineChart`, 7-day forecast, city switcher & pushes `Weather` `LiveTile` | [x] | [x] | [x] |
 | 103 | **MapsApp** | `MapsApp` | — | — | — | — | Maps app embedding `Map` control, search, pushpins, `Road`/`Aerial`/`Dark`/`Transit` layers & route preview | [x] | [x] | [x] |
-| 104 | **BrowserApp** | `BrowserApp` | — | — | — | — | WP8.1 Internet Explorer: bottom address bar, tab switcher, favorites, history, Reading View & offline Metro fallback | [x] | [x] | [x] |
+| 104 | **BrowserApp** | `BrowserApp` | — | — | — | — | Windows Phone Internet Explorer: bottom address bar, tab switcher, favorites, history, Reading View & offline Metro fallback | [x] | [x] | [x] |
 | 105 | **OfficeApp** | `OfficeApp` | — | — | — | — | Office Mobile & OneNote Pivot (`recent`, `places`, `onenote`), `.wdoc`/`.wxls`/`.one` `Vfs` editing, `FileOpenPicker`/`FileSavePicker` & embedded `InkPresenter` | [x] | [x] | [x] |

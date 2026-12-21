@@ -11,7 +11,7 @@ use nsh_wpui::{self as wp, IconName, WpDateTimeFormat, chrono::Weekday, tokens};
 
 /// Dedicated `i18n & localization` category showcasing native NSH translations,
 /// live locale switching, RTL polarity, runtime `add_translations`, built-in
-/// localized WP8.1 components, and regional number/currency/date formatters.
+/// localized Windows Phone components, and regional number/currency/date formatters.
 pub fn cat_i18n_localization() -> AnyElement {
     let recipient = signal(SharedString::from("Alex Morgan"));
     let item_count = signal(3_i32);
@@ -229,7 +229,7 @@ pub fn cat_i18n_localization() -> AnyElement {
                 ),
         )
         // -------------------------------------------------------------------
-        // Section 3: Built-in WP8.1 Localized Controls & Formatters
+        // Section 3: Built-in Windows Phone Localized Controls & Formatters
         // -------------------------------------------------------------------
         .child(
             wp::metro_section()
@@ -293,7 +293,7 @@ pub fn cat_i18n_localization() -> AnyElement {
                                     .header(move || t!("i18n.hub_sample"))
                                     .is_header_interactive(true)
                                     .child(wp::body(move || {
-                                        t!("i18n.greeting", name = "WP8.1")
+                                        t!("i18n.greeting", name = "WP")
                                     })),
                             ),
                         )

@@ -6,7 +6,7 @@ order: 6
 galleryCategory: "tiles"
 ---
 
-Live tiles and typographic lists form the signature experience of Windows Phone 8.1. Every tile sits flush on a `0px` grid with pointer-aware 2.5D `tile_tilt`, while grouped lists pair accent letter squares (`JumpList`) with `SemanticZoom` overview jumps, drag-to-reorder (`ListView`), and cross-platform `PullToRefresh` / `SwipeItem` interactions.
+Live tiles and typographic lists form the signature experience of Windows Phone. Every tile sits flush on a `0px` grid with pointer-aware 2.5D `tile_tilt`, while grouped lists pair accent letter squares (`JumpList`) with `SemanticZoom` overview jumps, drag-to-reorder (`ListView`), and cross-platform `PullToRefresh` / `SwipeItem` interactions.
 
 This page covers `Tile` (`LiveTile`), `BannerTile`, `HubTile`, `TileGrid`, `JumpList` (`LongListSelector`, `JumpListGroup`), `SemanticZoom`, `ListItem`, `ListView`, `LongListMultiSelector` (`MultiselectList`), `GridView`, `PullToRefresh`, `SwipeItem` (`SwipeActions`), `Tree`, `Accordion`, `ExpanderView`, `Collapsible`, `Carousel` (`FlipView`), `MetroFlow`, and `PropertyGrid`.
 
@@ -49,7 +49,7 @@ view()
     .child(
         wp::banner_tile()
             .title("featured hub")
-            .subtitle("explore WP8.1 controls")
+            .subtitle("explore Windows Phone controls")
             .icon(IconName::Star),
     )
     .child(
@@ -129,7 +129,7 @@ export function TilesAndListsExample() {
         <HubTile title="photos" tileSize="medium" notification="12" displayNotification />
       </TileGrid>
 
-      <BannerTile title="featured hub" subtitle="explore WP8.1 controls" icon="star" />
+      <BannerTile title="featured hub" subtitle="explore Windows Phone controls" icon="star" />
 
       <PullToRefresh refreshing={refreshing()} onRefresh={() => setRefreshing(true)}>
         <SwipeItem trailingActions={[{ id: "delete", label: "delete", icon: "delete", destructive: true, accent: false }]} onAction={() => {}}>

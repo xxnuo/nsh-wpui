@@ -1,4 +1,4 @@
-//! Windows Phone (Metro) feedback controls: [`Progress`],
+//! Windows Phone (Metro & Modern UI) feedback controls: [`Progress`],
 //! [`PerformanceProgressBar`], [`ProgressRing`] ([`Spinner`]), [`Skeleton`],
 //! [`Shimmer`], [`Alert`], [`AlertTitle`], [`AlertDescription`],
 //! [`AlertAction`], and [`ErrorBar`].

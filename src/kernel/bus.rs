@@ -1,4 +1,4 @@
-//! Live Tile store, Action Center notification bus, and WP8.1 app lifecycle / backstack.
+//! Live Tile store, Action Center notification bus, and Windows Phone app lifecycle / backstack.
 
 use std::{cell::RefCell, collections::HashSet, rc::Rc};
 
@@ -53,13 +53,13 @@ pub struct LiveTileUpdate {
     /// Presentation template hint (`"iconic"`, `"flip"`, `"cycle"`).
     #[prop(skip_none)]
     pub mode: Option<SharedString>,
-    /// Whether the tile uses WP8.1 transparent parallax background styling.
+    /// Whether the tile uses Windows Phone transparent parallax background styling.
     #[prop(skip_none)]
     pub transparent: Option<bool>,
     /// Hints that M5/Start Screen should render this tile at Large (`4x4`) size when supported.
     #[prop(skip_none)]
     pub prefer_large: Option<bool>,
-    /// Child tile ids when representing a WP8.1 Live Folder.
+    /// Child tile ids when representing a Windows Phone Live Folder.
     #[prop(skip_none)]
     pub children_ids: Option<Vec<SharedString>>,
 }
@@ -131,10 +131,10 @@ pub struct LiveTileRecord {
     /// Back-face body text for flip tiles.
     #[prop(skip_none)]
     pub back_content: Option<SharedString>,
-    /// Child tile ids for WP8.1 Live Folders.
+    /// Child tile ids for Windows Phone Live Folders.
     #[prop(default)]
     pub children_ids: Vec<SharedString>,
-    /// Whether this tile opts into WP8.1 transparent parallax styling.
+    /// Whether this tile opts into Windows Phone transparent parallax styling.
     #[prop(default)]
     pub transparent: bool,
     /// Whether this tile prefers Large (`4x4`) projection in Start Screen.
@@ -239,7 +239,7 @@ impl LiveTileStore {
             })
             .collect();
 
-        // Seed realistic initial WP8.1 live tile data for key hubs.
+        // Seed realistic initial Windows Phone live tile data for key hubs.
         for rec in &mut records {
             match rec.id.as_ref() {
                 "outlook" => {
@@ -523,7 +523,7 @@ struct ActionCenterBusInner {
     listeners: Vec<(u64, Listener)>,
 }
 
-/// Runtime-safe notification feed and toast bus backing WP8.1 Action Center.
+/// Runtime-safe notification feed and toast bus backing Windows Phone Action Center.
 #[derive(Clone)]
 pub struct ActionCenterBus {
     inner: Rc<RefCell<ActionCenterBusInner>>,
@@ -801,7 +801,7 @@ pub struct RunningApp {
     /// Optional launch arguments string.
     #[prop(skip_none)]
     pub args: Option<SharedString>,
-    /// Opener app id that launched this app (used for WP8.1 Back key chaining).
+    /// Opener app id that launched this app (used for Windows Phone Back key chaining).
     #[prop(skip_none)]
     pub opener: Option<SharedString>,
     /// Whether this app prefers fullscreen chrome hiding.
@@ -826,7 +826,7 @@ struct AppLifecycleInner {
     listeners: Vec<(u64, Listener)>,
 }
 
-/// Runtime-safe WP8.1 app installation, foreground/suspend, and backstack manager.
+/// Runtime-safe Windows Phone app installation, foreground/suspend, and backstack manager.
 #[derive(Clone)]
 pub struct AppLifecycle {
     inner: Rc<RefCell<AppLifecycleInner>>,
@@ -1183,7 +1183,7 @@ impl AppLifecycle {
         Self::notify_all(listeners);
     }
 
-    /// Pops the foreground app along the WP8.1 opener backstack.
+    /// Pops the foreground app along the Windows Phone opener backstack.
     ///
     /// Returns `true` when an active app was closed/popped, or `false` when already at Start.
     pub fn go_back(&self) -> bool {

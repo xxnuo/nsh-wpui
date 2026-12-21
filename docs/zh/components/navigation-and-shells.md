@@ -6,7 +6,7 @@ order: 8
 galleryCategory: "navigation"
 ---
 
-`nsh-wpui` 同时提供可组合的 Windows Phone 8.1 系统外观组件（`WpShell`、`StatusBar`、`ApplicationBar`、`SystemNavBar`、`Panorama`、`Pivot`、`StartScreen`、`AppList`）以及自适应桌面/平板导航控件（`MasterDetails`、`Tabs`、`Sidebar`、`Breadcrumb`、`Pagination`、`Stepper`、`TitleBar`、`Menubar`、`NavigationMenu`）。
+`nsh-wpui` 同时提供可组合的 Windows Phone 系统外观组件（`WpShell`、`StatusBar`、`ApplicationBar`、`SystemNavBar`、`Panorama`、`Pivot`、`StartScreen`、`AppList`）以及自适应桌面/平板导航控件（`MasterDetails`、`Tabs`、`Sidebar`、`Breadcrumb`、`Pagination`、`Stepper`、`TitleBar`、`Menubar`、`NavigationMenu`）。
 
 本页覆盖全部 18 个导航与外壳组件及 `use_wp_nav()`。如需开箱即用且内置 21 款应用的全系统外壳，请参见[内置应用](./builtin-apps.md)。
 
@@ -144,7 +144,7 @@ export function NavigationExample() {
 
 - `MasterDetails`：响应式分栏（`breakpoint = 720.0`、`master_width = 300.0`、`master`、`detail`、`detail_title`、`empty_detail`）。事件：`DetailOpenChange(bool)`、`Back`。
 - `Tabs`：`value`/`default_value`、`variant`（`TabsVariant`；简写 `.underline()`、`.segmented()`）、`size`（`wp_sizable!`）、`accessibility_label`、`children`。事件：`Change(SharedString)`。子组件：`TabsList`、`TabsTrigger`、`TabsContent`、`Tab`。
-- `Sidebar`：WP8.1/UWP `SplitView`（`value`/`default_value`、`open`/`default_open`、`width = 224.0`、`compact_width = 48.0`、`header`、`footer`、`accessibility_label`、`children`）。事件：`Change(SharedString)`、`OpenChange(bool)`。子组件：`SidebarSection`、`SidebarItem`、`SidebarHeader`、`SidebarFooter`、`SidebarTrigger`。
+- `Sidebar`：Modern UI / UWP `SplitView`（`value`/`default_value`、`open`/`default_open`、`width = 224.0`、`compact_width = 48.0`、`header`、`footer`、`accessibility_label`、`children`）。事件：`Change(SharedString)`、`OpenChange(bool)`。子组件：`SidebarSection`、`SidebarItem`、`SidebarHeader`、`SidebarFooter`、`SidebarTrigger`。
 - `Breadcrumb`：`BreadcrumbList`、`BreadcrumbItem`、`BreadcrumbLink`、`BreadcrumbPage`、`BreadcrumbSeparator`、`BreadcrumbEllipsis`。
 - `Pagination`：`page`/`default_page`、`total_pages`（`1`）、`visible_pages`（`7`）、`disabled`、`accessibility_label`、`children`。事件：`Change(u32)`。子组件：`PaginationContent`、`PaginationItem`、`PaginationLink`、`PaginationPrevious`、`PaginationNext`、`PaginationEllipsis`。
 - `Stepper`：`step`/`default_step`、`orientation`（`Axis::Horizontal`）、`selectable`、`children`。事件：`Change(u32)`。子组件：`StepperItem`。

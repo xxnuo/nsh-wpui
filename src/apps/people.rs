@@ -1,4 +1,4 @@
-//! Windows Phone 8.1 **People** hub (`PeopleApp`): Panorama (`all` A–Z
+//! Windows Phone **People** hub (`PeopleApp`): Panorama (`all` A–Z
 //! `JumpList`, `recent`, `what's new`, `rooms`), contact detail view, add/edit
 //! contact form, direct Call / Message / Mail actions, and Pin to Start Live Tile.
 
@@ -193,7 +193,7 @@ const WHATS_NEW_FEED: &[FeedPost] = &[
         author: "Chloe Zhang",
         network: "People Feed",
         time: "2h ago",
-        body: "Loving the crisp 6-column transparent Start tiles on WP8.1.",
+        body: "Loving the crisp 6-column transparent Start tiles on Windows Phone.",
     },
     FeedPost {
         author: "Maya Patel",
@@ -293,7 +293,7 @@ fn contact_row(
     )
 }
 
-/// Windows Phone 8.1 **People** hub (`PeopleApp`).
+/// Windows Phone **People** hub (`PeopleApp`).
 #[component]
 pub fn PeopleApp(props: PeopleAppProps, _cx: Scope<PeopleAppEvent>) -> impl IntoElement {
     let kernel = use_app_kernel().unwrap_or_else(active_kernel);

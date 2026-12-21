@@ -1,4 +1,4 @@
-//! Global Windows Phone 8.1 HUD & system overlays:
+//! Global Windows Phone HUD & system overlays:
 //! - [`VolumeOverlay`]: Universal Volume Control (`0..=30` dual-channel Ringer +
 //!   Notifications & Media + Apps, Vibrate/Ring toggle, inline media transport,
 //!   and auto-hide timer)
@@ -6,7 +6,7 @@
 //! - [`PowerOffCurtain`]: `"slide down to power off"` drag curtain with `"Goodbye"` state
 //! - [`CortanaOverlay`]: Global Cortana & Search layer with breathing dual-ring pulse orb,
 //!   card stream, notebook trigger, voice toggle, and local intent resolver
-//! - [`IncomingCallBanner`] & [`PhoneCallScreen`]: WP8.1 incoming call curtain and
+//! - [`IncomingCallBanner`] & [`PhoneCallScreen`]: Windows Phone incoming call curtain and
 //!   6-button full-screen call UI with inline DTMF [`PhoneDialerPad`](super::soft_input::PhoneDialerPad).
 
 use std::{rc::Rc, time::Duration};
@@ -117,7 +117,7 @@ pub enum VolumeOverlayEvent {
     MediaNext,
 }
 
-/// Top-docked Windows Phone 8.1 Universal Volume Control (`0..=30` dual-channel
+/// Top-docked Windows Phone Universal Volume Control (`0..=30` dual-channel
 /// `Ringer + Notifications` & `Media + Apps`, Vibrate/Ring toggle, inline Zune
 /// media transport, and auto-hide timer).
 #[component]
@@ -681,7 +681,7 @@ pub enum OobeWizardEvent {
     Cancel,
 }
 
-/// Windows Phone 8.1 `"hi there"` 4-step Turnstile first-boot wizard:
+/// Windows Phone `"hi there"` 4-step Turnstile first-boot wizard:
 /// greeting, owner name, 20 accents + Dark/Light polarity, and privacy toggles.
 #[component]
 pub fn OobeWizard(props: OobeWizardProps, cx: Scope<OobeWizardEvent>) -> impl IntoElement {
@@ -1616,7 +1616,7 @@ fn default_cortana_cards(owner: Option<&str>) -> Vec<CortanaCard> {
     ]
 }
 
-/// Full-screen Windows Phone 8.1 Cortana & Global Search layer featuring a
+/// Full-screen Windows Phone Cortana & Global Search layer featuring a
 /// breathing dual-ring pulse orb, Notebook trigger, local intent answer cards,
 /// suggestion chips, and bottom input + Mic bar.
 #[component]
@@ -2058,7 +2058,7 @@ pub enum IncomingCallBannerEvent {
     TextReply,
 }
 
-/// Top-docked Windows Phone 8.1 incoming call curtain (`answer`, `ignore`, `text reply`).
+/// Top-docked Windows Phone incoming call curtain (`answer`, `ignore`, `text reply`).
 #[component]
 pub fn IncomingCallBanner(
     props: IncomingCallBannerProps,
@@ -2327,7 +2327,7 @@ fn format_call_duration(secs: u32) -> String {
     format!("{mins:02}:{rem:02}")
 }
 
-/// Full-screen Windows Phone 8.1 Phone Call UI featuring caller identity,
+/// Full-screen Windows Phone Phone Call UI featuring caller identity,
 /// `tabular_nums` duration counter, authentic 6-button call control grid
 /// (`speaker`, `mute`, `hold`, `add call`, `keypad`, `bluetooth`), inline DTMF
 /// [`PhoneDialerPad`](super::soft_input::PhoneDialerPad), and full-width `danger` `"end call"` button.

@@ -1,12 +1,12 @@
 ---
 title: "System HUDs & Contracts"
-description: "ActionCenter, LockScreen, TaskSwitcher, VolumeOverlay, PowerOffCurtain, CortanaOverlay, IncomingCallBanner, PhoneCallScreen, OobeWizard, and the 9 WP8.1 system contract pickers."
+description: "ActionCenter, LockScreen, TaskSwitcher, VolumeOverlay, PowerOffCurtain, CortanaOverlay, IncomingCallBanner, PhoneCallScreen, OobeWizard, and the 9 Windows Phone system contract pickers."
 section: components
 order: 10
 galleryCategory: "overlays"
 ---
 
-Windows Phone 8.1 overlays system-wide chrome above running applications via dedicated HUD layers and full-screen picker contracts. All contract pickers expose consistent `open` / `default_open` visibility, `Cancel`, and `OpenChange(bool)` events alongside Metro AppBar confirmation actions.
+Windows Phone overlays system-wide chrome above running applications via dedicated HUD layers and full-screen picker contracts. All contract pickers expose consistent `open` / `default_open` visibility, `Cancel`, and `OpenChange(bool)` events alongside Metro AppBar confirmation actions.
 
 This page covers the system HUDs (`ActionCenter`, `ActionCenterToggle`, `LockScreen`, `TaskSwitcher`, `VolumeOverlay`, `PowerOffCurtain`, `CortanaOverlay`, `IncomingCallBanner`, `PhoneCallScreen`, `OobeWizard`) and all 9 implemented contract pickers (`SharePicker`, `FileOpenPicker`, `FileSavePicker`, `FolderPicker`, `OpenWithPicker`, `ContactPicker`, `PhoneNumberChooser`, `PhotoChooser`, `RingtoneChooser`).
 
@@ -43,7 +43,7 @@ view()
             .open(move || Some(share_open.get()))
             .payload(SharePayload {
                 title: "Metro design".into(),
-                text: Some("Windows Phone 8.1 UI".into()),
+                text: Some("Windows Phone UI".into()),
                 ..Default::default()
             })
             .on_open_change(move |o: &bool| share_open.set(*o)),

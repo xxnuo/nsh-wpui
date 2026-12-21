@@ -1,5 +1,5 @@
 //! Visual Studio Windows Phone Toolkit (`Microsoft.Phone.Controls.Toolkit` / `WPToolkit`),
-//! Windows Phone 8.1 WinRT XAML (`Windows.UI.Xaml.Controls`), and
+//! Modern UI WinRT XAML (`Windows.UI.Xaml.Controls`), and
 //! Coding4Fun Toolkit (`Coding4Fun.Toolkit.Controls`) controls for `nsh-wpui`:
 //!
 //! - **WPToolkit**: [`WrapPanel`], [`HubTile`], [`ExpanderView`], [`PhoneTextBox`],
@@ -8,7 +8,7 @@
 //!   [`GestureListener`], [`TurnstileFeather`], [`TurnstileFeatherItem`], and
 //!   [`AutoCompleteBox`] (alias for `Combobox`).
 //! - **Cimbalino Toolkit**: [`PropertyGrid`].
-//! - **WP8.1 WinRT XAML**: [`GridView`], [`PickerFlyout`], [`ListPickerFlyout`].
+//! - **Modern UI WinRT XAML**: [`GridView`], [`PickerFlyout`], [`ListPickerFlyout`].
 //! - **Coding4Fun Toolkit**: [`RoundButton`], [`RoundToggleButton`],
 //!   [`InputPrompt`], [`AboutPrompt`], [`TimeSpanPicker`].
 
@@ -2078,7 +2078,7 @@ pub enum GridViewEvent {
     SelectionChange(Vec<SharedString>),
 }
 
-/// Windows Phone 8.1 WinRT XAML `GridView` (`Windows.UI.Xaml.Controls.GridView`):
+/// Modern UI WinRT XAML `GridView` (`Windows.UI.Xaml.Controls.GridView`):
 /// uniform sharp-edged Metro tile grid supporting `None`/`Single`/`Multiple`
 /// selection with top-right accent check badges.
 #[component]
@@ -2275,7 +2275,7 @@ pub enum PickerFlyoutEvent {
     OpenChange(bool),
 }
 
-/// Windows Phone 8.1 WinRT XAML `PickerFlyout`
+/// Modern UI WinRT XAML `PickerFlyout`
 /// (`Windows.UI.Xaml.Controls.PickerFlyout`): full-screen modal phone picker
 /// surface hosting arbitrary custom content with a docked bottom confirm/cancel bar.
 #[component]
@@ -2435,7 +2435,7 @@ pub enum ListPickerFlyoutEvent {
     OpenChange(bool),
 }
 
-/// Windows Phone 8.1 WinRT XAML `ListPickerFlyout`
+/// Modern UI WinRT XAML `ListPickerFlyout`
 /// (`Windows.UI.Xaml.Controls.ListPickerFlyout`): full-screen single or
 /// multi-select list picker overlay triggered from any button or settings row.
 #[component]
@@ -4724,7 +4724,7 @@ pub fn PropertyGrid(props: PropertyGridProps, cx: Scope<PropertyGridEvent>) -> i
 // TSX Registration
 // ============================================================================
 
-/// Registers all Visual Studio WPToolkit, WP8.1 WinRT XAML, Coding4Fun, and
+/// Registers all Visual Studio WPToolkit, Modern UI WinRT XAML, Coding4Fun, and
 /// Cimbalino controls for TSX (`import { ... } from "nsh-wpui"`).
 pub(crate) fn register(registry: &mut Registry) {
     registry

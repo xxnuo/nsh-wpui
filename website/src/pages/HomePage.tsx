@@ -61,14 +61,14 @@ export function HomePage({ strings }: HomePageProps) {
           </div>
         </div>
         <div className="panorama-peek" aria-hidden="true">
-          <div className="panorama-peek-title">metro</div>
+          <div className="panorama-peek-title">metro · modern</div>
           <div className="panorama-peek-stat">
             <span className="stat-num">53</span>
             <span className="stat-label">control families</span>
           </div>
           <div className="panorama-peek-stat">
             <span className="stat-num">21</span>
-            <span className="stat-label">built-in WP8.1 apps</span>
+            <span className="stat-label">built-in WP apps</span>
           </div>
           <div className="panorama-peek-stat">
             <span className="stat-num">1,263</span>

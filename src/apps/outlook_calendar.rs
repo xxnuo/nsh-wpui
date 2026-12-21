@@ -1,4 +1,4 @@
-//! Windows Phone 8.1 **Outlook Mail** (`OutlookMailApp`) and **Calendar**
+//! Windows Phone **Outlook Mail** (`OutlookMailApp`) and **Calendar**
 //! (`CalendarApp`) system applications wired to [`AppKernel`](crate::kernel::AppKernel).
 
 use nsh_core::prelude::*;
@@ -91,9 +91,9 @@ fn default_emails() -> Vec<MailMessage> {
             id: "mail-3".into(),
             from: "Windows Phone Store".into(),
             to: "Me".into(),
-            subject: "Windows Phone 8.1 Update 1 ready".into(),
+            subject: "Windows Phone System Update ready".into(),
             preview: "Live Folders, Cortana improvements, and One-Handed mode".into(),
-            body: "Your device is running Windows Phone 8.1 Update 1 (OS 8.10.14219). Explore Live Folders on Start and Cortana voice reminders.".into(),
+            body: "Your device is running Windows Phone (Metro & Modern UI). Explore Live Folders on Start and Cortana voice reminders.".into(),
             time: "Yesterday".into(),
             unread: true,
             flagged: false,
@@ -121,7 +121,7 @@ fn default_emails() -> Vec<MailMessage> {
             to: "David Kim".into(),
             subject: "Re: Kernel lifecycle backstack".into(),
             preview: "AppKernel opener chain verified across all hubs".into(),
-            body: "Verified that launching Phone -> People -> Messaging preserves the full WP8.1 opener backstack cleanly.".into(),
+            body: "Verified that launching Phone -> People -> Messaging preserves the full Windows Phone opener backstack cleanly.".into(),
             time: "Sun".into(),
             unread: false,
             flagged: false,
@@ -218,7 +218,7 @@ fn mail_row(t: WpThemeHandle, msg: MailMessage, on_open: impl Fn(SharedString) +
     ))
 }
 
-/// Windows Phone 8.1 **Outlook Mail** application (`all`, `unread`, `flagged`, `sent`,
+/// Windows Phone **Outlook Mail** application (`all`, `unread`, `flagged`, `sent`,
 /// message reader, compose with `FileOpenPicker` & `SharePicker`, and `LiveTile` sync).
 #[component]
 pub fn OutlookMailApp(
@@ -939,7 +939,7 @@ fn default_calendar_events() -> Vec<CalendarEventEntry> {
             id: "ev-4".into(),
             day: 19,
             hour: 11,
-            title: "WP8.1 Release Signoff".into(),
+            title: "Windows Phone Release Signoff".into(),
             time_range: "11:00 AM - 12:00 PM".into(),
             location: "Main Campus".into(),
             done: false,
@@ -951,7 +951,7 @@ fn escape_json_str(s: &str) -> String {
     s.replace('\\', "\\\\").replace('"', "\\\"")
 }
 
-/// Windows Phone 8.1 **Calendar** application (`agenda`, `day`, `week`, `month`),
+/// Windows Phone **Calendar** application (`agenda`, `day`, `week`, `month`),
 /// supporting appointment creation/toggling and publishing the next upcoming
 /// event to the `"calendar"` [`LiveTileStore`](crate::kernel::LiveTileStore) and
 /// VFS for [`LockScreen`](crate::ui::overlays::LockScreen).

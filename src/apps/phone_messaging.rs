@@ -1,4 +1,4 @@
-//! Windows Phone 8.1 **Phone** (`PhoneApp`) and **Messaging** (`MessagingApp`)
+//! Windows Phone **Phone** (`PhoneApp`) and **Messaging** (`MessagingApp`)
 //! system applications integrated with [`AppKernel`](crate::kernel::AppKernel).
 
 use nsh_core::prelude::*;
@@ -184,7 +184,7 @@ fn current_short_time() -> SharedString {
     }
 }
 
-/// Windows Phone 8.1 **Phone** application (`history`, `speed dial`, `keypad`
+/// Windows Phone **Phone** application (`history`, `speed dial`, `keypad`
 /// with live T9 contact matching, `PhoneCallScreen` trigger, and `IncomingCallBanner` demo).
 #[component]
 pub fn PhoneApp(props: PhoneAppProps, _cx: Scope<PhoneAppEvent>) -> impl IntoElement {
@@ -764,7 +764,7 @@ fn thread_row(
     ))
 }
 
-/// Windows Phone 8.1 **Messaging** application (`threads`, `unread`,
+/// Windows Phone **Messaging** application (`threads`, `unread`,
 /// `MessageGroup` / `Bubble` conversation thread, `WordFlowKeyboard`, `PhotoChooser`,
 /// simulated reply with `ActionCenterBus` notification and `LiveTile` unread sync).
 #[component]

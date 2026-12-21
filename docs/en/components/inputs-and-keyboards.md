@@ -6,7 +6,7 @@ order: 4
 galleryCategory: "inputs"
 ---
 
-Metro text fields contrast sharply with the screen background (`input_idle` transitioning to `input_bg` on focus), use `2px` borders and `3px` error bars when invalid, and pair directly with authentic Windows Phone 8.1 soft-input panels: `WordFlowKeyboard`, `PhoneDialerPad`, and `PinPad`.
+Metro text fields contrast sharply with the screen background (`input_idle` transitioning to `input_bg` on focus), use `2px` borders and `3px` error bars when invalid, and pair directly with authentic Windows Phone soft-input panels: `WordFlowKeyboard`, `PhoneDialerPad`, and `PinPad`.
 
 This page covers `Input`, `PhoneTextBox`, `PasswordBox`, `Textarea`, `NumberInput`, `OtpInput` (Rust alias: `InputOtp`), `Combobox` (Rust aliases: `AutoSuggestBox`, `AutoCompleteBox`), `Field` (`FieldGroup`, `FieldSet`, `FieldLegend`, `FieldLabel`, `FieldTitle`, `FieldDescription`, `FieldError`, `FieldSeparator`, `FieldContent`), `InputGroup` (`InputGroupAddon`, `InputGroupButton`, `InputGroupText`, `InputGroupInput`, `InputGroupTextarea`, `InputGroupPasswordToggle`), `SpeechTextBox`, `ChatBubbleTextBox`, `WordFlowKeyboard`, `PhoneDialerPad`, and `PinPad`.
 
@@ -228,7 +228,7 @@ Events: `Change(Vec<SharedString>)` (`onChange`), `QueryChange(SharedString)` (`
 
 ### WordFlowKeyboard
 
-WP8.1 QWERTY + `123&` symbol layers, Shift/Caps, top prediction strip, and `canvas` swipe-trail word resolution with sound/haptic feedback.
+Windows Phone QWERTY + `123&` symbol layers, Shift/Caps, top prediction strip, and `canvas` swipe-trail word resolution with sound/haptic feedback.
 
 | Rust prop | TSX prop | Type | Default | Description |
 | --- | --- | --- | --- | --- |

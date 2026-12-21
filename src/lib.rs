@@ -1,4 +1,4 @@
-//! Windows Phone (Metro) UI component library and whole-system shell for NSH
+//! Windows Phone (Metro & Modern UI) component library and whole-system shell for NSH
 //! (Rust + TSX).
 //!
 //! Call [`init`] once inside the root component body to apply the default true

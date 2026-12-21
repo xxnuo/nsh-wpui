@@ -1,4 +1,4 @@
-//! Windows Phone (Metro) picker controls: [`Select`] ([`ListPicker`]),
+//! Windows Phone (Metro & Modern UI) picker controls: [`Select`] ([`ListPicker`]),
 //! [`NativeSelect`], [`Calendar`], [`DatePicker`], and [`TimePicker`]
 //! ([`TimeField`]).
 

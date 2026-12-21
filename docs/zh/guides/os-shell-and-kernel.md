@@ -5,11 +5,11 @@ section: guides
 order: 7
 ---
 
-`nsh-wpui` 清晰区分了两套层级：**可组合应用框架**（用于构建独立 Metro 应用）与**整机操作系统壳**（用于呈现包含开始屏幕、通知总线、VFS、系统设置与 21 个内置应用的完整 Windows Phone 8.1 环境）。
+`nsh-wpui` 清晰区分了两套层级：**可组合应用框架**（用于构建独立 Metro 应用）与**整机操作系统壳**（用于呈现包含开始屏幕、通知总线、VFS、系统设置与 21 个内置应用的完整 Windows Phone (Metro & Modern UI) 环境）。
 
 ## 可组合应用框架（`WpShell`）
 
-当你的应用需要原生的 Windows Phone 8.1 导航与底栏时，使用 `WpShell`（Rust 别名：`phone_shell()`）：
+当你的应用需要原生的 Windows Phone 导航与底栏时，使用 `WpShell`（Rust 别名：`phone_shell()`）：
 
 - **`StatusBar`**：顶部 `32pt` `SystemTray`，含蜂窝网络类型（`NetworkType`）、信号格（`0..=5`）、Wi-Fi、飞行模式、漫游、蓝牙、省电模式、震动/静音、勿扰时段、驾驶模式、定位、媒体播放、电量/充电、`tabular_nums` 时钟、不确定态进度条，以及点击/下拉事件（`StatusBarEvent::{Tap, Pull}`）。
 - **`ApplicationBar`**（及 `CommandBar`）：底部 `PhoneChromeBrush` 操作栏（`AppBarMode::Default` `64pt` / `Mini` `29pt`），最多容纳 4 个圆形 `40pt` `2px` 描边 `AppBarButton`，并提供 `•••` 按钮展开 `AppBarMenuItem` 抽屉。
@@ -92,7 +92,7 @@ export function ChromeApp() {
 
 ## 整机系统壳（`WpOsShell`）
 
-如需开箱即用的完整 Windows Phone 8.1 体验，直接挂载 `WpOsShell`：
+如需开箱即用的完整 Windows Phone 体验，直接挂载 `WpOsShell`：
 
 ```rust
 use nsh_core::prelude::*;
@@ -119,14 +119,14 @@ export function PhoneOs() {
 
 `WpOsShell` 内置并串联了以下子系统：
 
-- **`StartScreen`**：WP8.1 开始屏幕磁贴网格（`more_tiles` 为 `true` 时 6 小列 / 3 中列，为 `false` 时 4 小列 / 2 中列），支持 `StartTileSize`（`Small`、`Medium`、`Wide`、`Large`）、`WpWallpaperPreset`（`MetroLines`、`LumiaPrism`、`AcrylicWave`）或自定义图片 `0.35x` 视差壁纸、`transparent_tiles` 半透明磁贴，以及编辑模式缩放/拖拽重排。
+- **`StartScreen`**：Windows Phone 开始屏幕磁贴网格（`more_tiles` 为 `true` 时 6 小列 / 3 中列，为 `false` 时 4 小列 / 2 中列），支持 `StartTileSize`（`Small`、`Medium`、`Wide`、`Large`）、`WpWallpaperPreset`（`MetroLines`、`LumiaPrism`、`AcrylicWave`）或自定义图片 `0.35x` 视差壁纸、`transparent_tiles` 半透明磁贴，以及编辑模式缩放/拖拽重排。
 - **`AppList`**：带 `"new"` 分组的 A–Z 应用列表，支持搜索过滤（`searchable`、`collapsible_search`）与固定按钮/长按菜单。
 - **`ActionCenter`**：下拉抽屉，内置快捷开关（`wifi`、`bluetooth`、`airplane`、`rotation_lock`、`brightness`、`battery_saver`、`quiet_hours`、`location`、`camera`、`theme`）与按应用分组的可滑动清除通知流。
 - **`LockScreen`**：`72pt` 细体时钟、日期、日历下一日程槽位（读取 `/Documents/CalendarNext.json` 或 `calendar` 磁贴）、`LockWallpaperMode`（`BingDaily`、`Accent`、`Photo`）、角标计数、媒体控制、上滑解锁、`PinPad` 与儿童角。
 - **`TaskSwitcher`**：横向多任务卡片切换器，支持点击切换与 `×` 关闭。
 - **全局 HUD 浮层**：`VolumeOverlay`、`PowerOffCurtain`、`CortanaOverlay`、`IncomingCallBanner`、`PhoneCallScreen`、`OobeWizard` 与可选的 `MetroGridHelper`。
 - **9 个系统契约选择器**：`FileOpenPicker`、`FileSavePicker`、`FolderPicker`、`SharePicker`、`OpenWithPicker`、`PhotoChooser`、`ContactPicker`、`PhoneNumberChooser` 与 `RingtoneChooser`。
-- **21 个内置 WP8.1 应用**：`SettingsApp`、`PeopleApp`、`PhoneApp`、`MessagingApp`、`OutlookMailApp`、`CalendarApp`、`MusicVideoApp`、`FmRadioApp`、`PhotosApp`、`CameraApp`、`AlarmsApp`、`StoreApp`、`GamesApp`、`FilesApp`、`StorageSenseApp`、`BatterySaverApp`、`CalculatorApp`、`WeatherApp`、`MapsApp`、`BrowserApp` 与 `OfficeApp`。
+- **21 个内置 Windows Phone 应用**：`SettingsApp`、`PeopleApp`、`PhoneApp`、`MessagingApp`、`OutlookMailApp`、`CalendarApp`、`MusicVideoApp`、`FmRadioApp`、`PhotosApp`、`CameraApp`、`AlarmsApp`、`StoreApp`、`GamesApp`、`FilesApp`、`StorageSenseApp`、`BatterySaverApp`、`CalculatorApp`、`WeatherApp`、`MapsApp`、`BrowserApp` 与 `OfficeApp`。
 - **可选 `gallery_slot` 与 `exit_label`**：可将自定义控件目录挂载为开始屏幕上的内置应用，并通过硬件条上的退出按钮触发 `WpOsShellEvent::Exit`。
 
 ## 运行时内核（`AppKernel` 与 `WpKernel`）
@@ -146,7 +146,7 @@ export function PhoneOs() {
 | **`AppManifest`**（`builtin_manifests()`） | 包含 **22** 个内置清单的目录（上述 21 个应用加上 `"cortana"`），支持通过 `register_manifest` 动态注册 | `matches_query`、`handles_target` 与链式构建方法（`category`、`preinstalled`、`removable`、`accent`、`default_tile`、`handles`、`share_target`、`fullscreen`、`rating`、`keywords`） |
 | **`LiveTileStore`**（`kernel.tiles()`） | 开始屏幕固定磁贴记录与实时更新 | `tiles`、`records`、`record`、`is_pinned`、`pin`、`pin_record`、`unpin`、`resize`、`reorder`、`push_update` |
 | **`ActionCenterBus`**（`kernel.notifications()`） | 操作中心通知流与运行时横幅 Toast 队列 | `notifications`、`push`、`push_with_args`、`dismiss`、`clear_all`、`clear_app`、`unread_count`、`mark_read`、`args_for` |
-| **`AppLifecycle`**（`kernel.lifecycle()`） | 应用安装态、运行/挂起实例与 WP8.1 打开者返回栈 | `manifests`、`installed`、`is_installed`、`new_apps`、`running`、`backstack`、`foreground`、`foreground_id`、`install`、`uninstall`、`launch`、`suspend`、`resume`、`switch_to`、`close`、`go_home`、`go_back` |
+| **`AppLifecycle`**（`kernel.lifecycle()`） | 应用安装态、运行/挂起实例与 Windows Phone 打开者返回栈 | `manifests`、`installed`、`is_installed`、`new_apps`、`running`、`backstack`、`foreground`、`foreground_id`、`install`、`uninstall`、`launch`、`suspend`、`resume`、`switch_to`、`close`、`go_home`、`go_back` |
 
 ### TSX `WpKernel` 模块
 
@@ -162,7 +162,7 @@ export function PhoneOs() {
 import { WpKernel } from "nsh-wpui";
 
 const docs = WpKernel.vfsList("/Documents");
-WpKernel.vfsWrite("/Documents/Note.txt", "text/plain", "Hello WP8.1");
+WpKernel.vfsWrite("/Documents/Note.txt", "text/plain", "Hello Windows Phone");
 
 WpKernel.pushTileUpdate("outlook", {
   count: 7,

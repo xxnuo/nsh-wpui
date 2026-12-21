@@ -451,7 +451,7 @@ fn every_control_family_from_controls_md_is_exported_in_tsx() {
         "MapsApp",
         "BrowserApp",
         "OfficeApp",
-        // Visual Studio WPToolkit, WP8.1 WinRT XAML & Coding4Fun controls
+        // Visual Studio WPToolkit, Modern UI WinRT XAML & Coding4Fun controls
         "WrapPanel",
         "HubTile",
         "ExpanderView",

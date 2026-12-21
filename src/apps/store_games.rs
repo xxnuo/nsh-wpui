@@ -76,7 +76,7 @@ pub enum StoreAppEvent {
     AppLaunched(SharedString),
 }
 
-/// Windows Phone 8.1 Store (`id: "store"`) with Spotlight, Apps, Games,
+/// Windows Phone Store (`id: "store"`) with Spotlight, Apps, Games,
 /// Installed management, star [`Rating`](crate::Rating), search, Start pinning,
 /// and live `AppKernel` install/uninstall/launch actions.
 #[component]
@@ -532,7 +532,7 @@ const XBOX_ACHIEVEMENTS: &[XboxAchievement] = &[
     XboxAchievement {
         id: "metro_welcome",
         title: "Metro Explorer",
-        description: "Open Xbox Games Hub on Windows Phone 8.1",
+        description: "Open Xbox Games Hub on Windows Phone",
         points: 25,
     },
     XboxAchievement {

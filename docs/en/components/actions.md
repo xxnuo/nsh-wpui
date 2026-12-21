@@ -6,7 +6,7 @@ order: 1
 galleryCategory: "buttons"
 ---
 
-Action controls follow the Windows Phone 8.1 Metro grammar: sharp `0px` corners, `2px` high-contrast borders, lowercase default button text (opt out via `preserve_case` / `preserveCase`), reverse-video press inversion, and 2.5D `press_tilt` / `control_tilt` feedback. Circular `IconButton` rings (`40pt` default) mirror ApplicationBar chrome.
+Action controls follow the Windows Phone Metro & Modern UI grammar: sharp `0px` corners, `2px` high-contrast borders, lowercase default button text (opt out via `preserve_case` / `preserveCase`), reverse-video press inversion, and 2.5D `press_tilt` / `control_tilt` feedback. Circular `IconButton` rings (`40pt` default) mirror ApplicationBar chrome.
 
 This page covers `Button`, `IconButton`, `RoundButton`, `RoundToggleButton`, `ButtonGroup` (`ButtonGroupSeparator`, `ButtonGroupText`), `Toggle`, `ToggleGroup` (`ToggleGroupItem`), and `Link` (Rust alias: `HyperlinkButton`). For Coding4Fun extras, see also `RectangularButton` and `OpacityToggleButton` in `src/ui/toolkit_ext.rs`.
 

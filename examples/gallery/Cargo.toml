@@ -3,7 +3,7 @@ name = "nsh-wpui-gallery"
 version = "1.0.0"
 edition = "2024"
 license = "MIT"
-description = "Windows Phone 8.1 (Metro) UI component catalog & full OS shell gallery, pure-Rust NSH app"
+description = "Windows Phone (Metro & Modern UI) component catalog & full OS shell gallery, pure-Rust NSH app"
 publish = false
 
 [workspace]

@@ -235,7 +235,7 @@ pub fn cat_buttons_actions() -> AnyElement {
 /// Category 3: Text inputs, password/PIN, WordFlow keyboard, phone dialer, and haptics.
 pub fn cat_inputs_keyboards() -> AnyElement {
     let name_val = signal(SharedString::from("Alex Morgan"));
-    let bio_val = signal(SharedString::from("Building Windows Phone 8.1 UI in Rust."));
+    let bio_val = signal(SharedString::from("Building Windows Phone Metro & Modern UI in Rust."));
     let pwd_val = signal(SharedString::from(""));
     let otp_val = signal(SharedString::from(""));
     let wf_text = signal(SharedString::from(""));
@@ -515,7 +515,7 @@ pub fn cat_toggles_pickers() -> AnyElement {
             wp::metro_section()
                 .title("ListPicker, DatePicker & TimePicker")
                 .description(
-                    "Full WP8.1 expanding ListPicker and looping wheel date/time pickers.",
+                    "Full Windows Phone expanding ListPicker and looping wheel date/time pickers.",
                 )
                 .child(
                     view()
@@ -629,7 +629,7 @@ pub fn cat_tiles_lists_data() -> AnyElement {
                                         .title("Calendar")
                                         .subtitle("Design Review · 14:00")
                                         .back_title("Studio 4")
-                                        .back_content("WP8.1 gallery verification")
+                                        .back_content("Windows Phone gallery verification")
                                         .icon(IconName::Calendar)
                                         .size(TileSize::Wide)
                                         .accent(WpAccent::Cobalt)
@@ -647,7 +647,7 @@ pub fn cat_tiles_lists_data() -> AnyElement {
             wp::metro_section()
                 .title("LongListSelector (JumpList)")
                 .description(
-                    "Built-in WP8.1 grouped list: tap any accent letter square to open the A–Z overlay.",
+                    "Built-in Windows Phone grouped list: tap any accent letter square to open the A–Z overlay.",
                 )
                 .child(
                     view()

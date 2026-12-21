@@ -150,7 +150,7 @@ pub enum PhotosAppEvent {
     },
 }
 
-/// Windows Phone 8.1 Photos Hub (`id: "photos"`) with Camera Roll, Albums,
+/// Windows Phone Photos Hub (`id: "photos"`) with Camera Roll, Albums,
 /// Favorites, EXIF detail viewer, `SharePicker` contract, and Lock/Start wallpaper assignment.
 #[component]
 pub fn PhotosApp(props: PhotosAppProps, cx: Scope<PhotosAppEvent>) -> impl IntoElement {

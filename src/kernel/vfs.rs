@@ -1,4 +1,4 @@
-//! In-memory Windows Phone 8.1 Virtual File System (`Vfs`) pre-seeded with
+//! In-memory Windows Phone Virtual File System (`Vfs`) pre-seeded with
 //! standard phone directories and sample documents/media.
 
 use std::{cell::RefCell, collections::BTreeMap, rc::Rc};
@@ -7,7 +7,7 @@ use nsh_core::prelude::*;
 
 type Listener = Rc<dyn Fn()>;
 
-/// Standard pre-seeded Windows Phone 8.1 directories.
+/// Standard pre-seeded Windows Phone directories.
 pub const DEFAULT_DIRS: &[&str] = &[
     "/Documents",
     "/Downloads",
@@ -196,7 +196,7 @@ impl Default for Vfs {
 }
 
 impl Vfs {
-    /// Creates a [`Vfs`] pre-seeded with the standard WP8.1 directory tree and sample files.
+    /// Creates a [`Vfs`] pre-seeded with the standard Windows Phone directory tree and sample files.
     pub fn new() -> Self {
         let vfs = Self::empty();
         vfs.seed_defaults();
@@ -243,7 +243,7 @@ impl Vfs {
             "title": "Welcome to Office Mobile",
             "author": "Lumia owner",
             "paragraphs": [
-                "Windows Phone 8.1 brings Word, Excel, and OneNote together in one hub.",
+                "Windows Phone brings Word, Excel, and OneNote together in one hub.",
                 "Documents created here are stored in your local phone storage under /Documents."
             ]
         })
@@ -289,7 +289,7 @@ impl Vfs {
         let _ = self.write_text(
             "/Documents/Readme.txt",
             Some("text/plain"),
-            "Windows Phone 8.1 local phone storage.\nUse Files, Photos, Music+Video, or Office to manage items here.",
+            "Windows Phone local phone storage.\nUse Files, Photos, Music+Video, or Office to manage items here.",
         );
         let _ = self.write_text(
             "/Downloads/WP81_Quick_Start.txt",

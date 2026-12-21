@@ -1,4 +1,4 @@
-//! Windows Phone (Metro) action controls: [`Button`], [`IconButton`],
+//! Windows Phone (Metro & Modern UI) action controls: [`Button`], [`IconButton`],
 //! [`ButtonGroup`], [`ButtonGroupSeparator`], [`ButtonGroupText`], [`Link`]
 //! ([`HyperlinkButton`]), [`Toggle`], [`ToggleGroup`], and [`ToggleGroupItem`].
 //!
@@ -475,7 +475,7 @@ mod components {
         Click,
     }
 
-    /// Windows Phone (Metro) rectangular sharp-edged button (`0px` radius, `2px` border,
+    /// Windows Phone (Metro & Modern UI) rectangular sharp-edged button (`0px` radius, `2px` border,
     /// reverse-video press inversion with [`press_tilt`], and WP lowercase default text).
     #[component]
     pub fn Button(props: ButtonProps, cx: Scope<ButtonEvent>) -> impl IntoElement {

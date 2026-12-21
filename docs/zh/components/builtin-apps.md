@@ -1,12 +1,12 @@
 ---
 title: "内置应用与系统外壳"
-description: "WpOsShell 与全部 21 款接入 WpKernel（VFS、SettingsStore、LiveTileStore、ActionCenterBus 与 AppLifecycle）的内置 Windows Phone 8.1 应用。"
+description: "WpOsShell 与全部 21 款接入 WpKernel（VFS、SettingsStore、LiveTileStore、ActionCenterBus 与 AppLifecycle）的内置 Windows Phone 应用。"
 section: components
 order: 13
 galleryCategory: "os"
 ---
 
-`WpOsShell` 是开箱即用的完整 Windows Phone 8.1 操作系统外壳，统一串联 `WpKernel`、`WpShell`、`StatusBar`、`StartScreen`、`AppList`、`LockScreen`、`ActionCenter`、`TaskSwitcher`、全部全局 HUD 浮层、全部 9 个系统契约选择器以及 21 款内置应用。每款应用也支持在 Rust 或 TSX 中独立挂载。
+`WpOsShell` 是开箱即用的完整 Windows Phone (Metro & Modern UI) 操作系统外壳，统一串联 `WpKernel`、`WpShell`、`StatusBar`、`StartScreen`、`AppList`、`LockScreen`、`ActionCenter`、`TaskSwitcher`、全部全局 HUD 浮层、全部 9 个系统契约选择器以及 21 款内置应用。每款应用也支持在 Rust 或 TSX 中独立挂载。
 
 ## 用法
 
@@ -14,7 +14,7 @@ galleryCategory: "os"
 use nsh_core::prelude::*;
 use nsh_wpui as wp;
 
-// 完整开箱即用的 Windows Phone 8.1 系统外壳
+// 完整开箱即用的 Windows Phone (Metro & Modern UI) 系统外壳
 wp::wp_os_shell()
     .initial_locked(false)
     .initial_oobe(false)
@@ -78,7 +78,7 @@ export function StandaloneAppExample() {
 | `LockedChange(bool)` | `onLockedChange` | `locked: boolean` | 锁屏状态变更时触发。 |
 | `Exit` | `onExit` | — | 用户点击退出外壳操作时触发。 |
 
-## 全部 21 款内置 WP8.1 应用
+## 全部 21 款内置 Windows Phone 应用
 
 所有内置应用均接受 `initial_tab`（`initialTab: string | null`，默认 `None`）以指定初始打开的 Pivot 或 Panorama 分页。
 
@@ -109,7 +109,7 @@ export function StandaloneAppExample() {
 ## 交互说明
 
 ### 移动端触控
-- `WpOsShell` 还原原生 WP8.1 操作：下拉 `StatusBar` 打开 `ActionCenter`，长按返回键进入 `TaskSwitcher`，长按 Start 键进入单手模式，上滑解锁 `LockScreen`。
+- `WpOsShell` 还原原生 Windows Phone 操作：下拉 `StatusBar` 打开 `ActionCenter`，长按返回键进入 `TaskSwitcher`，长按 Start 键进入单手模式，上滑解锁 `LockScreen`。
 - 全部 21 款应用共享同一 `WpKernel` 实例（`Vfs`、`SettingsStore`、`LiveTileStore`、`ActionCenterBus`），在一个应用中的修改（如主题色切换或相机拍照）会实时反映到整个系统外壳中。
 
 ### 桌面端键盘与鼠标
