@@ -1414,7 +1414,10 @@ pub struct TitleBarProps {
     pub title: Prop<Option<SharedString>>,
     /// Optional Windows Phone icon before the title.
     pub icon: Prop<Option<IconName>>,
-    /// Interactive actions placed after the title (search, buttons, theme toggle).
+    /// Preserves original casing on `title` (default `true`); set to `false` for uppercase kicker styling.
+    #[prop(default = true)]
+    pub preserve_case: Prop<bool>,
+    /// Interactive actions placed after the title, or full custom bar content when `title` and `icon` are omitted.
     pub children: Prop<Children>,
 }
 
@@ -1423,58 +1426,81 @@ pub struct TitleBarProps {
 #[component]
 pub fn TitleBar(props: TitleBarProps, _cx: Scope<NoEvent>) -> impl IntoElement {
     let t = scoped_theme();
+    let has_header = props.icon.get_untracked().is_some() || props.title.get_untracked().is_some();
     let has_children = !props.children.get_untracked().is_empty();
-    base_title_bar()
-        .w_full()
+    let preserve_case = props.preserve_case;
+
+    let inner = view()
+        .flex_1()
         .min_w(px(0.0))
-        .min_h(px(36.0))
+        .h_full()
         .px(px(tokens::SPACE_4))
         .flex_row()
         .items_center()
         .justify_between()
-        .gap(px(tokens::SPACE_3))
+        .gap(px(tokens::SPACE_3));
+
+    let inner = if has_header {
+        inner
+            .child(
+                view()
+                    .flex_1()
+                    .min_w(px(0.0))
+                    .flex_row()
+                    .items_center()
+                    .gap(px(tokens::SPACE_2))
+                    .child(dynamic(move || {
+                        props.icon.get().map(|name| {
+                            icon(name)
+                                .size(px(16.0))
+                                .flex_shrink_0()
+                                .text_color(move || t.accent())
+                                .into_element()
+                        })
+                    }))
+                    .child(dynamic(move || {
+                        props.title.get().map(|title| {
+                            let label = if preserve_case.get() {
+                                text(title)
+                                    .font_family(tokens::font_body())
+                                    .text_size(px(14.0))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                            } else {
+                                typography::kicker(text(title))
+                            };
+                            label
+                                .flex_1()
+                                .min_w(px(0.0))
+                                .number_of_lines(1)
+                                .text_color(move || t.foreground())
+                                .into_element()
+                        })
+                    })),
+            )
+            .child(when(
+                move || has_children,
+                move || {
+                    view()
+                        .flex_shrink_0()
+                        .flex_row()
+                        .items_center()
+                        .gap(px(tokens::SPACE_2))
+                        .child(props.children)
+                },
+            ))
+    } else {
+        inner.child(props.children)
+    };
+
+    base_title_bar()
+        .w_full()
+        .min_w(px(0.0))
+        .min_h(px(36.0))
         .bg(move || t.chrome())
         .text_color(move || t.foreground())
         .border_b_1()
         .border_color(move || t.border())
-        .child(
-            view()
-                .flex_1()
-                .min_w(px(0.0))
-                .flex_row()
-                .items_center()
-                .gap(px(tokens::SPACE_2))
-                .child(dynamic(move || {
-                    props.icon.get().map(|name| {
-                        icon(name)
-                            .size(px(16.0))
-                            .flex_shrink_0()
-                            .text_color(move || t.accent())
-                            .into_element()
-                    })
-                }))
-                .child(dynamic(move || {
-                    props.title.get().map(|title| {
-                        typography::kicker(text(title))
-                            .flex_1()
-                            .min_w(px(0.0))
-                            .number_of_lines(1)
-                            .text_color(move || t.foreground())
-                            .into_element()
-                    })
-                })),
-        )
-        .child(when(
-            move || has_children,
-            move || {
-                view()
-                    .flex_shrink_0()
-                    .flex_row()
-                    .items_center()
-                    .gap(px(tokens::SPACE_2))
-                    .child(props.children)
-            },
-        ))
+        .child(inner)
 }
 
 // ============================================================================

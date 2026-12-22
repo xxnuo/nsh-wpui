@@ -638,8 +638,8 @@ mod components {
         /// Uses `tabular-nums` spacing for numeric counters.
         #[prop(default = true)]
         pub numeric: Prop<bool>,
-        /// Preserves the original letter casing instead of uppercasing `label`.
-        #[prop(default)]
+        /// Preserves the original letter casing (default `true`); set to `false` to uppercase `label`.
+        #[prop(default = true)]
         pub preserve_case: Prop<bool>,
         /// Optional child content.
         pub children: Prop<Children>,
@@ -1825,8 +1825,8 @@ mod components {
         /// Shorthand Windows Phone icon rendered above `title`.
         #[prop(default)]
         pub icon: Prop<Option<IconName>>,
-        /// Preserves original casing on `title` instead of WP lowercase default.
-        #[prop(default)]
+        /// Preserves original casing on `title` (default `true`); set to `false` for WP lowercase styling.
+        #[prop(default = true)]
         pub preserve_case: Prop<bool>,
         /// Composable children ([`EmptyHeader`], [`EmptyContent`], or action buttons).
         pub children: Prop<Children>,
@@ -1959,8 +1959,8 @@ mod components {
         /// Title text.
         #[prop(default)]
         pub title: Prop<Option<SharedString>>,
-        /// Preserves original casing instead of WP lowercase default.
-        #[prop(default)]
+        /// Preserves original casing (default `true`); set to `false` for WP lowercase styling.
+        #[prop(default = true)]
         pub preserve_case: Prop<bool>,
         /// Optional inline content.
         pub children: Prop<Children>,

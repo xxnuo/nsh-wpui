@@ -179,7 +179,7 @@ fn rest_border(t: WpThemeHandle, variant: ButtonVariant, selected: bool) -> Adap
         };
     }
     match variant {
-        ButtonVariant::Default => t.control_border(),
+        ButtonVariant::Default => t.foreground().opacity(0.45),
         ButtonVariant::Primary => t.accent(),
         ButtonVariant::Secondary => t.border(),
         ButtonVariant::Ghost | ButtonVariant::Link => AdaptiveColor::TRANSPARENT,
@@ -354,13 +354,14 @@ struct ToggleGroupContext {
 }
 
 macro_rules! toggle_look {
-    ($el:expr, $t:expr, $pressed:expr, $variant:expr, $size:expr, $disabled:expr, $preserve_case:expr) => {{
+    ($el:expr, $t:expr, $pressed:expr, $variant:expr, $size:expr, $disabled:expr, $preserve_case:expr, $joined:expr) => {{
         let t = $t;
         let pressed = $pressed;
         let variant = $variant;
         let size = $size;
         let disabled = $disabled;
         let preserve_case = $preserve_case;
+        let joined = $joined;
         $el.flex_row()
             .flex_shrink_0()
             .items_center()
@@ -369,14 +370,20 @@ macro_rules! toggle_look {
             .px(move || px(button_padding_x(size())))
             .gap(move || px(button_gap(size())))
             .rounded(px(tokens::RADIUS))
-            .border(px(tokens::BORDER))
+            .border(move || {
+                if joined() {
+                    px(tokens::BORDER)
+                } else {
+                    px(tokens::HAIRLINE)
+                }
+            })
             .border_color(move || {
                 if pressed() {
                     t.accent()
                 } else if variant() == ToggleVariant::Ghost {
                     AdaptiveColor::TRANSPARENT
                 } else {
-                    t.control_border()
+                    t.foreground().opacity(0.45)
                 }
             })
             .bg(move || {
@@ -450,7 +457,7 @@ mod components {
     /// Props of [`Button`].
     #[derive(Debug, Clone, PartialEq, Props)]
     pub struct ButtonProps {
-        /// Visible label text on the button (rendered lowercase by default unless `preserve_case` is set).
+        /// Visible label text on the button (preserves original casing by default unless `preserve_case` is set to `false`).
         #[prop(default)]
         pub label: Prop<Option<SharedString>>,
         /// Visual style variant (`default`, `primary`, `secondary`, `ghost`, `danger`, `link`).
@@ -462,8 +469,8 @@ mod components {
         /// Optional leading Windows Phone icon rendered before the label.
         #[prop(default)]
         pub icon: Prop<Option<IconName>>,
-        /// Keeps the original letter casing instead of applying Windows Phone lowercase styling.
-        #[prop(default)]
+        /// Keeps the original letter casing (default `true`); set to `false` for classic Windows Phone lowercase styling.
+        #[prop(default = true)]
         pub preserve_case: Prop<bool>,
         /// Displays an animated wait glyph before the label and suppresses presses.
         #[prop(default)]
@@ -546,7 +553,12 @@ mod components {
             .border(move || {
                 if variant.get() == ButtonVariant::Link {
                     px(0.0)
-                } else if group.is_none() && variant.get() == ButtonVariant::Secondary {
+                } else if group.is_none()
+                    && matches!(
+                        variant.get(),
+                        ButtonVariant::Default | ButtonVariant::Secondary | ButtonVariant::Danger
+                    )
+                {
                     px(tokens::HAIRLINE)
                 } else {
                     px(tokens::BORDER)
@@ -1085,8 +1097,8 @@ mod components {
         /// Optional leading Windows Phone icon.
         #[prop(default)]
         pub icon: Prop<Option<IconName>>,
-        /// Keeps original casing instead of WP lowercase default.
-        #[prop(default)]
+        /// Keeps original casing (default `true`); set to `false` for classic Windows Phone lowercase styling.
+        #[prop(default = true)]
         pub preserve_case: Prop<bool>,
         /// Disables toggling and dims the control.
         #[prop(default)]
@@ -1167,7 +1179,8 @@ mod components {
                 variant,
                 size,
                 disabled,
-                move || preserve_case.get()
+                move || preserve_case.get(),
+                move || joined.get()
             )
             .pressed(move || on.get())
             .disabled(disabled)
@@ -1193,7 +1206,8 @@ mod components {
                 variant,
                 size,
                 disabled,
-                move || preserve_case.get()
+                move || preserve_case.get(),
+                || false
             )
             .self_start()
             .role(AccessibilityRole::Button)
@@ -1346,8 +1360,8 @@ mod components {
         /// Optional leading Windows Phone icon.
         #[prop(default)]
         pub icon: Prop<Option<IconName>>,
-        /// Keeps original casing instead of WP lowercase default.
-        #[prop(default)]
+        /// Keeps original casing (default `true`); set to `false` for classic Windows Phone lowercase styling.
+        #[prop(default = true)]
         pub preserve_case: Prop<bool>,
         /// Disables this item independently.
         #[prop(default)]
@@ -1385,7 +1399,8 @@ mod components {
             variant,
             size,
             disabled,
-            move || preserve_case.get()
+            move || preserve_case.get(),
+            joined
         )
         .pressed(pressed)
         .disabled(disabled)

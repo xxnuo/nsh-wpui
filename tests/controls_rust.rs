@@ -1104,13 +1104,13 @@ fn controlled_action_center_composable_command_and_uncontrolled_menu_checkboxes(
     app.wait_for("text:cmd:q=:cancel=1:sel=sync").unwrap();
 
     // Uncontrolled ContextMenuCheckboxItem toggles false -> true -> false
-    app.right_click("text:openctxmenu").unwrap();
+    app.right_click("text:OpenCtxMenu").unwrap();
     app.wait_for("text:ctxuncontrolledcheck").unwrap();
     app.press("text:ctxuncontrolledcheck").unwrap();
     app.wait_for("text:checks:ctx=true:1:dd=false:0").unwrap();
     app.wait(Duration::from_millis(200)).unwrap();
     if !app.shows("text:ctxuncontrolledcheck") {
-        app.right_click("text:openctxmenu").unwrap();
+        app.right_click("text:OpenCtxMenu").unwrap();
         app.wait_for("text:ctxuncontrolledcheck").unwrap();
     }
     app.press("text:ctxuncontrolledcheck").unwrap();
@@ -2147,8 +2147,23 @@ fn CompactSwitchAndBadgeCaseHarness() -> impl IntoElement {
                 .on_change(move |v: &bool| enabled.set(*v)),
         )
         .child(text(move || format!("sw={}", enabled.get())))
-        .child(wp::badge("exFAT").preserve_case(true))
         .child(wp::badge("exFAT"))
+        .child(wp::badge("exFAT").preserve_case(false))
+        .child(wp::button("MacDisk2"))
+        .child(wp::button("MacDisk2").preserve_case(false))
+        .child(
+            wp::title_bar()
+                .test_id("tb-custom")
+                .h(px(48.0))
+                .child(text("CustomBrand"))
+                .child(wp::button("Action")),
+        )
+        .child(
+            wp::title_bar()
+                .test_id("tb-header")
+                .title("MixedCaseTitle")
+                .preserve_case(false),
+        )
 }
 
 #[test]
@@ -2159,6 +2174,11 @@ fn compact_switch_and_badge_preserve_case() {
     app.wait_for("text:sw=false").unwrap();
     app.wait_for("text:exFAT").unwrap();
     app.wait_for("text:EXFAT").unwrap();
+    app.wait_for("text:MacDisk2").unwrap();
+    app.wait_for("text:macdisk2").unwrap();
+    app.wait_for("text:CustomBrand").unwrap();
+    app.wait_for("text:Action").unwrap();
+    app.wait_for("text:MIXEDCASETITLE").unwrap();
 
     app.press("role:switch[Hotplug]").unwrap();
     app.wait_for("text:已开启").unwrap();

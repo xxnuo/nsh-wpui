@@ -216,7 +216,16 @@ pub(crate) fn wp_action_button(
         .px(px(tokens::SPACE_4))
         .py(px(tokens::SPACE_2))
         .rounded(px(tokens::RADIUS))
-        .border(px(tokens::BORDER))
+        .border(move || {
+            if matches!(
+                variant(),
+                ButtonVariant::Default | ButtonVariant::Secondary | ButtonVariant::Danger
+            ) {
+                px(tokens::HAIRLINE)
+            } else {
+                px(tokens::BORDER)
+            }
+        })
         .flex_row()
         .items_center()
         .justify_center()
@@ -233,10 +242,17 @@ pub(crate) fn wp_action_button(
             ButtonVariant::Secondary => t.border(),
             ButtonVariant::Danger => t.danger(),
             ButtonVariant::Ghost | ButtonVariant::Link => AdaptiveColor::TRANSPARENT,
-            ButtonVariant::Default => t.control_border(),
+            ButtonVariant::Default => t.foreground().opacity(0.45),
         })
         .text_color(move || match variant() {
-            ButtonVariant::Primary | ButtonVariant::Danger => t.on_accent(),
+            ButtonVariant::Primary => t.on_accent(),
+            ButtonVariant::Danger => {
+                let bg = t.danger();
+                AdaptiveColor::new(
+                    crate::theme::on_accent_for(bg.light),
+                    crate::theme::on_accent_for(bg.dark),
+                )
+            }
             ButtonVariant::Link => t.accent(),
             _ => t.foreground(),
         })

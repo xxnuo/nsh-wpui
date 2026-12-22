@@ -121,7 +121,7 @@ fn slot_mode_dropdown_menu_reopen_persists_check() {
     let mut app = start::<SlotMenusPersistenceHarness>();
 
     // Open slot-mode DropdownMenu -> toggle checkbox -> verify checked=true
-    app.press("text:slotdropdowntrigger").unwrap();
+    app.press("text:SlotDropdownTrigger").unwrap();
     app.wait_for("text:ddslotcheck").unwrap();
     assert_eq!(
         app.screen()
@@ -139,7 +139,7 @@ fn slot_mode_dropdown_menu_reopen_persists_check() {
     app.wait_for_gone("text:ddslotcheck", Duration::from_millis(500)).unwrap();
 
     // Reopen slot-mode DropdownMenu -> verify checkbox persists
-    app.press("text:slotdropdowntrigger").unwrap();
+    app.press("text:SlotDropdownTrigger").unwrap();
     app.wait_for("text:ddslotcheck").unwrap();
     assert_eq!(
         app.screen()
@@ -161,14 +161,14 @@ fn slot_mode_dropdown_menu_reopen_persists_radio() {
     let mut app = start::<SlotMenusPersistenceHarness>();
 
     // Open slot-mode DropdownMenu -> select radio B (closes menu)
-    app.press("text:slotdropdowntrigger").unwrap();
+    app.press("text:SlotDropdownTrigger").unwrap();
     app.wait_for("text:ddradiob").unwrap();
     app.press("text:ddradiob").unwrap();
     app.wait_for("text:dd:chk=false:0:rad=b:1").unwrap();
     app.wait_for_gone("text:ddradiob", Duration::from_millis(500)).unwrap();
 
     // Reopen slot-mode DropdownMenu -> verify radio selection persists
-    app.press("text:slotdropdowntrigger").unwrap();
+    app.press("text:SlotDropdownTrigger").unwrap();
     app.wait_for("text:ddradiob").unwrap();
     assert_eq!(
         app.screen()
@@ -195,7 +195,7 @@ fn slot_mode_context_menu_reopen_persists_check() {
     let mut app = start::<SlotMenusPersistenceHarness>();
 
     // Open slot-mode ContextMenu via right-click -> toggle checkbox -> verify checked=true
-    app.right_click("text:slotcontexttrigger").unwrap();
+    app.right_click("text:SlotContextTrigger").unwrap();
     app.wait_for("text:ctxslotcheck").unwrap();
     assert_eq!(
         app.screen()
@@ -213,7 +213,7 @@ fn slot_mode_context_menu_reopen_persists_check() {
     app.wait_for_gone("text:ctxslotcheck", Duration::from_millis(500)).unwrap();
 
     // Reopen slot-mode ContextMenu -> verify checkbox persists
-    app.right_click("text:slotcontexttrigger").unwrap();
+    app.right_click("text:SlotContextTrigger").unwrap();
     app.wait_for("text:ctxslotcheck").unwrap();
     assert_eq!(
         app.screen()
@@ -235,14 +235,14 @@ fn slot_mode_context_menu_reopen_persists_radio() {
     let mut app = start::<SlotMenusPersistenceHarness>();
 
     // Open slot-mode ContextMenu -> select radio Y (closes menu)
-    app.right_click("text:slotcontexttrigger").unwrap();
+    app.right_click("text:SlotContextTrigger").unwrap();
     app.wait_for("text:ctxradioy").unwrap();
     app.press("text:ctxradioy").unwrap();
     app.wait_for("text:ctx:chk=false:0:rad=y:1").unwrap();
     app.wait_for_gone("text:ctxradioy", Duration::from_millis(500)).unwrap();
 
     // Reopen slot-mode ContextMenu -> verify radio selection persists
-    app.right_click("text:slotcontexttrigger").unwrap();
+    app.right_click("text:SlotContextTrigger").unwrap();
     app.wait_for("text:ctxradioy").unwrap();
     assert_eq!(
         app.screen()
