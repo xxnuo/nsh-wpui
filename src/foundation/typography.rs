@@ -13,8 +13,9 @@ use nsh_core::{
 use crate::tokens;
 
 /// Standard Windows Phone sans-serif font stack (bundled cross-platform `Open Sans`
-/// Light/Regular/SemiBold/Bold + Segoe & CJK fallbacks).
-pub const FONT_BODY: &str = "Open Sans, Segoe WP, Segoe UI, Noto Sans CJK SC, PingFang SC, Microsoft YaHei UI, Microsoft YaHei, Noto Sans, Liberation Sans, sans-serif";
+/// for Latin + platform/system-ui CJK faces ahead of `Noto Sans CJK SC` so Linux
+/// uses the desktop's `sans-serif`/TrueType UI font instead of forcing CFF fallback).
+pub const FONT_BODY: &str = "Open Sans, Segoe WP, Segoe UI, system-ui, PingFang SC, Microsoft YaHei UI, Microsoft YaHei, sans-serif, Noto Sans CJK SC, Noto Sans, Liberation Sans";
 
 /// Light display font stack for Page titles, Pivot tabs, and Panorama headers
 /// (uses unified family with `FontWeight::LIGHT` 300 so Light faces never mismatch).

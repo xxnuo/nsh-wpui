@@ -229,6 +229,18 @@ const SWITCH_THUMB_W: f32 = 20.0;
 const SWITCH_TRAVEL: f32 = SWITCH_TRACK_W - SWITCH_THUMB_W;
 const SWITCH_FILL_W: f32 = SWITCH_TRAVEL - SWITCH_BORDER - SWITCH_FILL_INSET * 2.0;
 
+const SWITCH_SM_TRACK_W: f32 = 44.0;
+const SWITCH_SM_TRACK_H: f32 = 22.0;
+const SWITCH_SM_FRAME_H: f32 = 20.0;
+const SWITCH_SM_BORDER: f32 = tokens::BORDER;
+const SWITCH_SM_CAVITY_W: f32 = SWITCH_SM_TRACK_W - SWITCH_SM_BORDER * 2.0;
+const SWITCH_SM_CAVITY_H: f32 = SWITCH_SM_FRAME_H - SWITCH_SM_BORDER * 2.0;
+const SWITCH_SM_FILL_INSET: f32 = 2.0;
+const SWITCH_SM_FILL_H: f32 = SWITCH_SM_CAVITY_H - SWITCH_SM_FILL_INSET * 2.0;
+const SWITCH_SM_THUMB_W: f32 = 12.0;
+const SWITCH_SM_TRAVEL: f32 = SWITCH_SM_TRACK_W - SWITCH_SM_THUMB_W;
+const SWITCH_SM_FILL_W: f32 = SWITCH_SM_TRAVEL - SWITCH_SM_BORDER - SWITCH_SM_FILL_INSET * 2.0;
+
 /// Props for [`Switch`] (`ToggleSwitch`).
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct SwitchProps {
@@ -247,6 +259,9 @@ pub struct SwitchProps {
     /// Disables toggling and dims the control to `0.4` opacity.
     #[prop(default)]
     pub disabled: Prop<bool>,
+    /// Size tier (`sm` renders a compact inline desktop toggle; `md`/`lg` keep the classic WP `ToggleSwitch`).
+    #[prop(default)]
+    pub size: Prop<ControlSize>,
     /// Text shown beside the track when checked (default `"On"`).
     #[prop(default = SharedString::from("On"))]
     pub on_label: Prop<SharedString>,
@@ -274,6 +289,14 @@ pub fn Switch(props: SwitchProps, cx: Scope<CheckedEvent>) -> impl IntoElement {
     });
     let checked = move || state.get();
     let fallback_label = spoken_label(props.accessibility_label);
+    let is_small = move || props.size.get() == ControlSize::Small;
+    let travel = move || {
+        if is_small() {
+            SWITCH_SM_TRAVEL
+        } else {
+            SWITCH_TRAVEL
+        }
+    };
     let effective_header = move || {
         props
             .header
@@ -281,22 +304,39 @@ pub fn Switch(props: SwitchProps, cx: Scope<CheckedEvent>) -> impl IntoElement {
             .filter(|s| !s.is_empty())
             .or_else(|| Some(props.label.get()).filter(|s| !s.is_empty()))
     };
+    let state_text = move || {
+        if checked() {
+            props.on_label.get()
+        } else {
+            props.off_label.get()
+        }
+    };
 
     let thumb_x = animated_value(if state.get_untracked() {
-        SWITCH_TRAVEL
+        if props.size.get_untracked() == ControlSize::Small {
+            SWITCH_SM_TRAVEL
+        } else {
+            SWITCH_TRAVEL
+        }
     } else {
         0.0
     });
     let last_checked = signal(state.get_untracked());
+    let last_small = signal(props.size.get_untracked() == ControlSize::Small);
     effect(move || {
         let is_on = checked();
-        let target = if is_on { SWITCH_TRAVEL } else { 0.0 };
-        if reduce_motion() || is_on == last_checked.get_untracked() {
+        let small = is_small();
+        let target = if is_on { travel() } else { 0.0 };
+        if reduce_motion()
+            || (is_on == last_checked.get_untracked() && small != last_small.get_untracked())
+            || is_on == last_checked.get_untracked()
+        {
             thumb_x.set(target);
         } else {
             let _ = thumb_x.spring(target, Spring::new(180.0));
         }
         last_checked.set(is_on);
+        last_small.set(small);
     });
 
     if let Some(f) = field_cx {
@@ -314,8 +354,8 @@ pub fn Switch(props: SwitchProps, cx: Scope<CheckedEvent>) -> impl IntoElement {
             .absolute()
             .top(px(0.0))
             .left(px(0.0))
-            .w(px(SWITCH_THUMB_W))
-            .h(px(SWITCH_TRACK_H))
+            .w(move || px(if is_small() { SWITCH_SM_THUMB_W } else { SWITCH_THUMB_W }))
+            .h(move || px(if is_small() { SWITCH_SM_TRACK_H } else { SWITCH_TRACK_H }))
             .rounded(px(tokens::RADIUS))
             .bg(move || t.contrast_bg()),
     )
@@ -324,12 +364,12 @@ pub fn Switch(props: SwitchProps, cx: Scope<CheckedEvent>) -> impl IntoElement {
     let fill_bar = motion::transition_colors(
         view()
             .absolute()
-            .top(px(SWITCH_FILL_INSET))
-            .left(px(SWITCH_FILL_INSET))
-            .h(px(SWITCH_FILL_H))
+            .top(move || px(if is_small() { SWITCH_SM_FILL_INSET } else { SWITCH_FILL_INSET }))
+            .left(move || px(if is_small() { SWITCH_SM_FILL_INSET } else { SWITCH_FILL_INSET }))
+            .h(move || px(if is_small() { SWITCH_SM_FILL_H } else { SWITCH_FILL_H }))
             .w(move || {
                 if checked() {
-                    px(SWITCH_FILL_W)
+                    px(if is_small() { SWITCH_SM_FILL_W } else { SWITCH_FILL_W })
                 } else {
                     px(0.0)
                 }
@@ -347,26 +387,26 @@ pub fn Switch(props: SwitchProps, cx: Scope<CheckedEvent>) -> impl IntoElement {
 
     let frame = motion::transition_colors(
         view()
-            .w(px(SWITCH_TRACK_W))
-            .h(px(SWITCH_FRAME_H))
+            .w(move || px(if is_small() { SWITCH_SM_TRACK_W } else { SWITCH_TRACK_W }))
+            .h(move || px(if is_small() { SWITCH_SM_FRAME_H } else { SWITCH_FRAME_H }))
             .p(px(0.0))
             .rounded(px(tokens::RADIUS))
-            .border(px(SWITCH_BORDER))
+            .border(move || px(if is_small() { SWITCH_SM_BORDER } else { SWITCH_BORDER }))
             .border_color(move || t.control_border())
             .bg(move || t.background()),
     )
     .child(
         view()
             .relative()
-            .w(px(SWITCH_CAVITY_W))
-            .h(px(SWITCH_CAVITY_H))
+            .w(move || px(if is_small() { SWITCH_SM_CAVITY_W } else { SWITCH_CAVITY_W }))
+            .h(move || px(if is_small() { SWITCH_SM_CAVITY_H } else { SWITCH_CAVITY_H }))
             .child(fill_bar),
     );
 
     let track = view()
         .relative()
-        .w(px(SWITCH_TRACK_W))
-        .h(px(SWITCH_TRACK_H))
+        .w(move || px(if is_small() { SWITCH_SM_TRACK_W } else { SWITCH_TRACK_W }))
+        .h(move || px(if is_small() { SWITCH_SM_TRACK_H } else { SWITCH_TRACK_H }))
         .flex_shrink_0()
         .items_center()
         .justify_center()
@@ -441,7 +481,7 @@ pub fn Switch(props: SwitchProps, cx: Scope<CheckedEvent>) -> impl IntoElement {
                     TouchPhase::Start => {
                         dragged_touch.set(false);
                         let base = if state.get_untracked() {
-                            SWITCH_TRAVEL
+                            untracked(travel)
                         } else {
                             0.0
                         };
@@ -460,7 +500,8 @@ pub fn Switch(props: SwitchProps, cx: Scope<CheckedEvent>) -> impl IntoElement {
                                 drag_start.set(Some((pid, sx, sy, base, true)));
                             }
                             if claimed {
-                                let live = (base + dx).clamp(0.0, SWITCH_TRAVEL);
+                                let max_travel = untracked(travel);
+                                let live = (base + dx).clamp(0.0, max_travel);
                                 thumb_x.set(live);
                             }
                         }
@@ -470,9 +511,10 @@ pub fn Switch(props: SwitchProps, cx: Scope<CheckedEvent>) -> impl IntoElement {
                             && claimed
                         {
                             release_pointer(pid);
-                            let live = (base + (x - sx)).clamp(0.0, SWITCH_TRAVEL);
-                            let desired = live >= SWITCH_TRAVEL * 0.5;
-                            let target = if desired { SWITCH_TRAVEL } else { 0.0 };
+                            let max_travel = untracked(travel);
+                            let live = (base + (x - sx)).clamp(0.0, max_travel);
+                            let desired = live >= max_travel * 0.5;
+                            let target = if desired { max_travel } else { 0.0 };
                             if reduce_motion() {
                                 thumb_x.set(target);
                             } else {
@@ -490,35 +532,58 @@ pub fn Switch(props: SwitchProps, cx: Scope<CheckedEvent>) -> impl IntoElement {
         })
         .flex_row()
         .items_center()
-        .justify_between()
-        .style_when(move || !props.show_state_label.get(), |s| s.justify_end())
-        .w_full()
-        .min_h(px(tokens::TOUCH_TARGET))
-        .gap(px(tokens::SPACE_3))
-        .child(when(props.show_state_label, move || {
-            text(move || {
-                if checked() {
-                    props.on_label.get()
-                } else {
-                    props.off_label.get()
-                }
-            })
-            .font_family(crate::foundation::typography::FONT_DISPLAY)
-            .font_weight(FontWeight::LIGHT)
-            .text_size(px(30.0))
-            .line_height(px(34.0))
-            .text_color(move || t.foreground())
-        }))
-        .child(track);
+        .style_when(is_small, |s| s.self_start().min_h(px(32.0)).gap(px(tokens::SPACE_2)))
+        .style_when(move || !is_small(), |s| {
+            s.w_full()
+                .min_h(px(tokens::TOUCH_TARGET))
+                .gap(px(tokens::SPACE_3))
+                .justify_between()
+                .style_when(move || !props.show_state_label.get(), |s| s.justify_end())
+        })
+        .child(when(
+            move || is_small() && effective_header().is_some(),
+            move || {
+                text(move || effective_header().unwrap_or_default())
+                    .font_family(tokens::font_body())
+                    .text_size(px(13.0))
+                    .line_height(px(18.0))
+                    .number_of_lines(1)
+                    .text_color(move || t.subtle())
+            },
+        ))
+        .child(when(
+            move || !is_small() && props.show_state_label.get(),
+            move || {
+                text(state_text)
+                    .font_family(crate::foundation::typography::FONT_DISPLAY)
+                    .font_weight(FontWeight::LIGHT)
+                    .text_size(px(30.0))
+                    .line_height(px(34.0))
+                    .text_color(move || t.foreground())
+            },
+        ))
+        .child(track)
+        .child(when(
+            move || is_small() && props.show_state_label.get() && !state_text().is_empty(),
+            move || {
+                text(state_text)
+                    .font_family(tokens::font_body())
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_size(px(tokens::TYPE_CAPTION))
+                    .line_height(px(16.0))
+                    .number_of_lines(1)
+                    .text_color(move || if checked() { t.accent() } else { t.subtle() })
+            },
+        ));
 
     view()
-        .w_full()
-        .max_w(relative(1.0))
+        .style_when(is_small, |s| s.self_start())
+        .style_when(move || !is_small(), |s| s.w_full().max_w(relative(1.0)))
         .flex_col()
         .gap(px(tokens::SPACE_1))
         .opacity(move || if disabled.get() { 0.4_f32 } else { 1.0_f32 })
         .child(dynamic(move || {
-            effective_header().map(|hdr| {
+            (!is_small()).then(effective_header).flatten().map(|hdr| {
                 text(hdr)
                     .font_family(tokens::font_body())
                     .text_size(px(tokens::TYPE_BODY))
@@ -539,6 +604,8 @@ pub fn Switch(props: SwitchProps, cx: Scope<CheckedEvent>) -> impl IntoElement {
             })
         }))
 }
+
+crate::wp_sizable!(SwitchElement);
 
 /// Rust alias for [`Switch`] (Windows Phone `ToggleSwitch`).
 pub type ToggleSwitch = Switch;

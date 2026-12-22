@@ -147,6 +147,14 @@ fn join_group_edge<E: Styled>(el: E, group: Option<ButtonGroupContext>) -> E {
     }
 }
 
+fn on_danger(t: WpThemeHandle) -> AdaptiveColor {
+    let bg = t.danger();
+    AdaptiveColor::new(
+        crate::theme::on_accent_for(bg.light),
+        crate::theme::on_accent_for(bg.dark),
+    )
+}
+
 fn rest_bg(t: WpThemeHandle, variant: ButtonVariant, selected: bool) -> AdaptiveColor {
     if selected {
         return match variant {
@@ -159,7 +167,7 @@ fn rest_bg(t: WpThemeHandle, variant: ButtonVariant, selected: bool) -> Adaptive
             AdaptiveColor::TRANSPARENT
         }
         ButtonVariant::Primary => t.accent(),
-        ButtonVariant::Secondary => t.surface(),
+        ButtonVariant::Secondary => t.inset(),
     }
 }
 
@@ -181,7 +189,10 @@ fn rest_border(t: WpThemeHandle, variant: ButtonVariant, selected: bool) -> Adap
 
 fn rest_fg(t: WpThemeHandle, variant: ButtonVariant, selected: bool) -> AdaptiveColor {
     if selected {
-        return t.on_accent();
+        return match variant {
+            ButtonVariant::Danger => on_danger(t),
+            _ => t.on_accent(),
+        };
     }
     match variant {
         ButtonVariant::Default | ButtonVariant::Secondary | ButtonVariant::Ghost => t.foreground(),
@@ -201,7 +212,7 @@ fn hover_bg(t: WpThemeHandle, variant: ButtonVariant, selected: bool) -> Adaptiv
     match variant {
         ButtonVariant::Default | ButtonVariant::Ghost => t.foreground().opacity(0.08),
         ButtonVariant::Primary => t.accent_dark(),
-        ButtonVariant::Secondary => t.inset(),
+        ButtonVariant::Secondary => t.foreground().opacity(0.20),
         ButtonVariant::Danger => t.danger().opacity(0.14),
         ButtonVariant::Link => AdaptiveColor::TRANSPARENT,
     }
@@ -211,7 +222,7 @@ fn hover_border(t: WpThemeHandle, variant: ButtonVariant) -> AdaptiveColor {
     match variant {
         ButtonVariant::Default => t.accent(),
         ButtonVariant::Primary => t.accent_dark(),
-        ButtonVariant::Secondary => t.control_border(),
+        ButtonVariant::Secondary => t.foreground().opacity(0.55),
         ButtonVariant::Ghost | ButtonVariant::Link => AdaptiveColor::TRANSPARENT,
         ButtonVariant::Danger => t.danger(),
     }
@@ -219,7 +230,10 @@ fn hover_border(t: WpThemeHandle, variant: ButtonVariant) -> AdaptiveColor {
 
 fn hover_fg(t: WpThemeHandle, variant: ButtonVariant, selected: bool) -> AdaptiveColor {
     if selected {
-        return t.on_accent();
+        return match variant {
+            ButtonVariant::Danger => on_danger(t),
+            _ => t.on_accent(),
+        };
     }
     match variant {
         ButtonVariant::Link => t.accent_light(),
@@ -247,7 +261,8 @@ fn active_border(t: WpThemeHandle, variant: ButtonVariant) -> AdaptiveColor {
 
 fn active_fg(t: WpThemeHandle, variant: ButtonVariant) -> AdaptiveColor {
     match variant {
-        ButtonVariant::Primary | ButtonVariant::Danger => t.on_accent(),
+        ButtonVariant::Primary => t.on_accent(),
+        ButtonVariant::Danger => on_danger(t),
         ButtonVariant::Link => t.accent_light(),
         ButtonVariant::Default | ButtonVariant::Secondary | ButtonVariant::Ghost => t.contrast_fg(),
     }
@@ -531,6 +546,8 @@ mod components {
             .border(move || {
                 if variant.get() == ButtonVariant::Link {
                     px(0.0)
+                } else if group.is_none() && variant.get() == ButtonVariant::Secondary {
+                    px(tokens::HAIRLINE)
                 } else {
                     px(tokens::BORDER)
                 }
@@ -710,7 +727,9 @@ mod components {
                 }
             })
             .text_color(move || {
-                if selected.get() || variant.get() == IconButtonVariant::Primary {
+                if selected.get() && variant.get() == IconButtonVariant::Danger {
+                    on_danger(t)
+                } else if selected.get() || variant.get() == IconButtonVariant::Primary {
                     t.on_accent()
                 } else if variant.get() == IconButtonVariant::Danger {
                     t.danger()
@@ -764,7 +783,8 @@ mod components {
                         _ => t.contrast_bg(),
                     })
                     .text_color(move || match variant.get() {
-                        IconButtonVariant::Primary | IconButtonVariant::Danger => t.on_accent(),
+                        IconButtonVariant::Primary => t.on_accent(),
+                        IconButtonVariant::Danger => on_danger(t),
                         _ => t.contrast_fg(),
                     })
             })

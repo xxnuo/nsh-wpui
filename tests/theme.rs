@@ -167,3 +167,33 @@ fn nested_wp_scope_resolution_inherits_and_overrides() {
     assert_eq!(base.mode(), ThemeMode::Dark);
     assert_eq!(base.accent(), WpAccent::Cyan.hsla());
 }
+
+#[test]
+fn dark_danger_and_input_contrast_and_cjk_font_order() {
+    let dark = Theme::dark(WpAccent::Cyan);
+    let danger_on_surface = contrast_ratio(dark.danger(), dark.surface());
+    assert!(
+        danger_on_surface >= 4.5,
+        "dark danger on surface contrast {danger_on_surface:.2} < 4.5"
+    );
+    let fg_on_idle = contrast_ratio(dark.input_fg(), dark.input_idle());
+    assert!(
+        fg_on_idle >= 4.5,
+        "dark input_fg on input_idle contrast {fg_on_idle:.2} < 4.5"
+    );
+    let fg_on_bg = contrast_ratio(dark.input_fg(), dark.input_bg());
+    assert!(
+        fg_on_bg >= 4.5,
+        "dark input_fg on input_bg contrast {fg_on_bg:.2} < 4.5"
+    );
+
+    let body = nsh_wpui::foundation::typography::FONT_BODY;
+    let sys_idx = body.find("system-ui").expect("FONT_BODY must contain system-ui");
+    let noto_idx = body
+        .find("Noto Sans CJK SC")
+        .expect("FONT_BODY must contain Noto Sans CJK SC");
+    assert!(
+        sys_idx < noto_idx,
+        "system-ui ({sys_idx}) must precede Noto Sans CJK SC ({noto_idx}) in FONT_BODY"
+    );
+}

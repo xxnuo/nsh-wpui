@@ -2096,13 +2096,6 @@ pub fn Textarea(props: TextareaProps, cx: Scope<TextareaEvent>) -> impl IntoElem
         move || invalid.get(),
         move || disabled.get(),
     )
-    .bg(move || {
-        if disabled.get() {
-            t.inset()
-        } else {
-            t.input_bg()
-        }
-    })
     .into_element()
 }
 

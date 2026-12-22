@@ -638,6 +638,9 @@ mod components {
         /// Uses `tabular-nums` spacing for numeric counters.
         #[prop(default = true)]
         pub numeric: Prop<bool>,
+        /// Preserves the original letter casing instead of uppercasing `label`.
+        #[prop(default)]
+        pub preserve_case: Prop<bool>,
         /// Optional child content.
         pub children: Prop<Children>,
     }
@@ -651,6 +654,7 @@ mod components {
         let outline = props.outline;
         let size = props.size;
         let numeric = props.numeric;
+        let preserve_case = props.preserve_case;
 
         view()
             .flex_row()
@@ -713,7 +717,7 @@ mod components {
             .child(dynamic(move || {
                 label.get().map(|l| {
                     text(l)
-                        .uppercase()
+                        .style_when(move || !preserve_case.get(), |s| s.uppercase())
                         .letter_spacing(px(0.3))
                         .into_element()
                 })

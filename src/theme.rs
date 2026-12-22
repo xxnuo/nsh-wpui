@@ -500,11 +500,11 @@ impl Theme {
                     on_accent,
                     border: ca(0xFFFFFF38),
                     control_border: c(0xFFFFFF),
-                    input_bg: c(0xFFFFFF),
-                    input_idle: ca(0xFFFFFFD6),
-                    input_idle_border: ca(0x00000000),
-                    input_fg: c(0x000000),
-                    danger: c(0xE51400),
+                    input_bg: c(0x0A0A0A),
+                    input_idle: c(0x141414),
+                    input_idle_border: ca(0xFFFFFF4D),
+                    input_fg: c(0xFFFFFF),
+                    danger: c(0xF04438),
                     warning: c(0xF09609),
                     success: c(0x339933),
                     info: c(0x1BA1E2),
@@ -536,7 +536,7 @@ impl Theme {
                     control_border: c(0x000000),
                     input_bg: c(0xFFFFFF),
                     input_idle: ca(0x00000014),
-                    input_idle_border: ca(0x0000009E),
+                    input_idle_border: ca(0x00000059),
                     input_fg: c(0x000000),
                     danger: c(0xE51400),
                     warning: c(0xD97706),
@@ -659,27 +659,27 @@ impl Theme {
         self.control_border
     }
 
-    /// `PhoneTextBoxEditBackgroundBrush` (`#FFFFFF`).
+    /// Text box focused background (`#0A0A0A` dark / `#FFFFFF` light).
     pub fn input_bg(&self) -> Hsla {
         self.input_bg
     }
 
-    /// `PhoneTextBoxBrush` idle text box surface.
+    /// Idle text box surface (`#141414` dark / subtle tint light).
     pub fn input_idle(&self) -> Hsla {
         self.input_idle
     }
 
-    /// Idle text box border matching Windows Phone native field chrome.
+    /// Idle text box border (30% white in dark / 35% black in light).
     pub fn input_idle_border(&self) -> Hsla {
         self.input_idle_border
     }
 
-    /// `PhoneTextBoxForegroundBrush` (`#000000`).
+    /// Text box foreground (`#FFFFFF` dark / `#000000` light).
     pub fn input_fg(&self) -> Hsla {
         self.input_fg
     }
 
-    /// Validation error and destructive action brush (`#E51400`).
+    /// Validation error and destructive action brush (`#F04438` dark / `#E51400` light).
     pub fn danger(&self) -> Hsla {
         self.danger
     }

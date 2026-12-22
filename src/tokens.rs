@@ -88,7 +88,7 @@ pub fn on_accent() -> AdaptiveColor {
     scoped_theme().on_accent()
 }
 
-/// Validation error / destructive action brush (`#E51400`).
+/// Validation error / destructive action brush (`#F04438` dark / `#E51400` light).
 pub fn danger() -> AdaptiveColor {
     scoped_theme().danger()
 }
@@ -135,7 +135,7 @@ pub fn input_idle() -> AdaptiveColor {
     scoped_theme().input_idle()
 }
 
-/// Idle text box border (`input_idle` in dark OLED, subtle dark stroke in light).
+/// Idle text box border (30% white in dark, subtle dark stroke in light).
 pub fn input_idle_border() -> AdaptiveColor {
     scoped_theme().input_idle_border()
 }

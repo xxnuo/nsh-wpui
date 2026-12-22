@@ -2129,3 +2129,38 @@ fn r2_deep_lock_screen_pin_kids_corner_and_start_screen_features() {
     app.wait_for("text:deep:lock=false:kids=none:more=false:ftog=1:res=mail:Small:unpin=mail")
         .unwrap();
 }
+
+#[component]
+fn CompactSwitchAndBadgeCaseHarness() -> impl IntoElement {
+    wp::init();
+    let enabled = signal(false);
+    view()
+        .p(px(16.0))
+        .gap(px(12.0))
+        .child(
+            wp::switch()
+                .small()
+                .label("Hotplug")
+                .on_label("已开启")
+                .off_label("已关闭")
+                .checked(move || Some(enabled.get()))
+                .on_change(move |v: &bool| enabled.set(*v)),
+        )
+        .child(text(move || format!("sw={}", enabled.get())))
+        .child(wp::badge("exFAT").preserve_case(true))
+        .child(wp::badge("exFAT"))
+}
+
+#[test]
+fn compact_switch_and_badge_preserve_case() {
+    let mut app = start::<CompactSwitchAndBadgeCaseHarness>();
+    app.wait_for("text:Hotplug").unwrap();
+    app.wait_for("text:已关闭").unwrap();
+    app.wait_for("text:sw=false").unwrap();
+    app.wait_for("text:exFAT").unwrap();
+    app.wait_for("text:EXFAT").unwrap();
+
+    app.press("role:switch[Hotplug]").unwrap();
+    app.wait_for("text:已开启").unwrap();
+    app.wait_for("text:sw=true").unwrap();
+}
