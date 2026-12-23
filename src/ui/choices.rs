@@ -662,6 +662,11 @@ pub enum RadioGroupEvent {
 
 /// Windows Phone radio group supporting roving arrow-key navigation and
 /// controlled/uncontrolled selection.
+///
+/// Recommended for 2-7 mutually exclusive options that should remain visible
+/// at once (matching Windows Phone / UWP selection guidance); use
+/// [`ListPicker`](crate::ui::pickers::ListPicker) (`Select`) when screen space
+/// is compact or when there are more than 5 options.
 #[component]
 pub fn RadioGroup(props: RadioGroupProps, cx: Scope<RadioGroupEvent>) -> impl IntoElement {
     let field_cx = current_field();

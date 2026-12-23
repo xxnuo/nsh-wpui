@@ -192,6 +192,11 @@ pub enum SelectEvent {
 /// Windows Phone `ListPicker` (`Select`): renders an inline Metro dropdown when
 /// `items.len() <= 5` (or `mode = Inline`) and a full-screen Metro picker overlay
 /// when `items.len() > 5` (or `mode = FullScreen`).
+///
+/// Preferred Windows Phone control for compact single-choice settings where
+/// an iOS-style segmented control would otherwise be used. For 2-7 choices that
+/// should remain visible simultaneously, consider
+/// [`RadioGroup`](crate::ui::choices::RadioGroup).
 #[component]
 pub fn Select(props: SelectProps, cx: Scope<SelectEvent>) -> impl IntoElement {
     let t = scoped_theme();
@@ -268,12 +273,20 @@ pub fn Select(props: SelectProps, cx: Scope<SelectEvent>) -> impl IntoElement {
                 .h(move || px(picker_height(size.get())))
                 .px(px(tokens::SPACE_3))
                 .rounded(px(tokens::RADIUS))
-                .border(px(LIST_PICKER_BORDER))
+                .border(move || {
+                    if is_open() || invalid.get() {
+                        px(LIST_PICKER_BORDER)
+                    } else {
+                        px(tokens::HAIRLINE)
+                    }
+                })
                 .border_l(move || {
                     if invalid.get() {
                         px(tokens::ACCENT_BAR)
-                    } else {
+                    } else if is_open() {
                         px(LIST_PICKER_BORDER)
+                    } else {
+                        px(tokens::HAIRLINE)
                     }
                 })
                 .border_color(move || {
@@ -284,16 +297,16 @@ pub fn Select(props: SelectProps, cx: Scope<SelectEvent>) -> impl IntoElement {
                     } else if is_open() {
                         t.accent()
                     } else {
-                        t.control_border()
+                        t.input_idle_border()
                     }
                 })
                 .bg(move || {
                     if disabled.get() {
                         t.inset()
                     } else if is_open() {
-                        t.surface()
+                        t.input_bg()
                     } else {
-                        t.background()
+                        t.input_idle()
                     }
                 })
                 .focus_visible(move |s| {
@@ -322,17 +335,21 @@ pub fn Select(props: SelectProps, cx: Scope<SelectEvent>) -> impl IntoElement {
                 }
             }),
         )
-        .child(
-            icon(IconName::ChevronDown)
-                .size(px(16.0))
-                .text_color(move || {
-                    if disabled.get() {
-                        t.disabled()
-                    } else {
-                        t.foreground()
-                    }
-                }),
-        )
+        .child(dynamic(move || {
+            icon(if is_open() {
+                IconName::ChevronUp
+            } else {
+                IconName::ChevronDown
+            })
+            .size(px(16.0))
+            .text_color(move || {
+                if disabled.get() {
+                    t.disabled()
+                } else {
+                    t.foreground()
+                }
+            })
+        }))
     };
 
     let search_query = signal(SharedString::default());
@@ -389,11 +406,11 @@ pub fn Select(props: SelectProps, cx: Scope<SelectEvent>) -> impl IntoElement {
                 };
                 view()
                     .w_full()
-                    .mt(px(-LIST_PICKER_BORDER))
+                    .mt(px(-tokens::HAIRLINE))
                     .focusable(true)
                     .flex_col()
                     .rounded(px(tokens::RADIUS))
-                    .border(px(LIST_PICKER_BORDER))
+                    .border(px(tokens::HAIRLINE))
                     .border_color(move || if invalid.get() { t.danger() } else { t.accent() })
                     .bg(move || t.chrome())
                     .overflow_hidden()
@@ -498,7 +515,13 @@ pub fn Select(props: SelectProps, cx: Scope<SelectEvent>) -> impl IntoElement {
                                                     ..AccessibilityState::default()
                                                 })
                                                 .w_full()
-                                                .min_h(px(tokens::TOUCH_TARGET))
+                                                .min_h(move || {
+                                                    px(if size.get() == ControlSize::Small {
+                                                        34.0
+                                                    } else {
+                                                        tokens::TOUCH_TARGET
+                                                    })
+                                                })
                                                 .px(px(tokens::SPACE_3))
                                                 .flex_row()
                                                 .items_center()
@@ -797,11 +820,17 @@ pub fn Select(props: SelectProps, cx: Scope<SelectEvent>) -> impl IntoElement {
 }
 
 /// Rust alias for [`Select`] (Windows Phone `ListPicker`).
+///
+/// Expands inline for `<= 5` items and opens a full-screen picker overlay for
+/// `> 5` items; preferred for compact single-choice settings.
 pub type ListPicker = Select;
 /// Rust alias for [`SelectElement`].
 pub type ListPickerElement = SelectElement;
 
 /// Rust alias constructor for [`select`] (`ListPicker`).
+///
+/// Expands inline for `<= 5` items and opens a full-screen picker overlay for
+/// `> 5` items; preferred for compact single-choice settings.
 pub fn list_picker<M>(items: impl IntoProp<Vec<SelectItem>, M>) -> SelectElement {
     select().items(items)
 }

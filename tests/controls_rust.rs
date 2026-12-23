@@ -2214,3 +2214,88 @@ fn inline_controls_respect_parent_items_center() {
         );
     }
 }
+
+#[component]
+fn InlineListPickerSmallHarness() -> impl IntoElement {
+    wp::init();
+    let val = signal(Some(SharedString::from("300")));
+    let items = vec![
+        wp::SelectItem::new("60", "1 分钟"),
+        wp::SelectItem::new("300", "5 分钟 (默认)"),
+        wp::SelectItem::new("900", "15 分钟"),
+        wp::SelectItem::new("1800", "30 分钟"),
+        wp::SelectItem::new("0", "不自动释放"),
+    ];
+    view()
+        .w(px(320.0))
+        .p(px(16.0))
+        .child(
+            wp::list_picker(items)
+                .small()
+                .accessibility_label("自动释放内存超时时间")
+                .value(move || val.get())
+                .on_change(move |v: &Option<SharedString>| val.set(v.clone())),
+        )
+        .child(text(move || {
+            format!("val={}", val.get().unwrap_or_default())
+        }))
+}
+
+#[test]
+fn list_picker_small_five_items_expands_inline_and_updates() {
+    let mut app = start::<InlineListPickerSmallHarness>();
+    app.wait_for("text:5 分钟 (默认)").unwrap();
+    app.wait_for("text:val=300").unwrap();
+    app.press("role:combobox[自动释放内存超时时间]").unwrap();
+    app.wait_for("text:15 分钟").unwrap();
+    assert!(
+        app.wait_for_gone("role:button[cancel]", Duration::from_millis(50))
+            .is_ok(),
+        "5 items should expand inline rather than full-screen"
+    );
+    app.press("text:15 分钟").unwrap();
+    app.wait_for("text:val=900").unwrap();
+    app.wait_for_gone("text:30 分钟", Duration::from_millis(50))
+        .unwrap();
+}
+
+#[component]
+fn JoinedToggleGroupAlignmentHarness() -> impl IntoElement {
+    wp::init();
+    let selected = signal(vec![SharedString::from("b")]);
+    view()
+        .test_id("tg-row")
+        .flex_row()
+        .items_center()
+        .h(px(48.0))
+        .gap(px(12.0))
+        .child(text("Align").text_size(px(14.0)))
+        .child(
+            wp::toggle_group()
+                .test_id("tg-strip")
+                .small()
+                .horizontal()
+                .value(move || Some(selected.get()))
+                .on_change(move |v: &Vec<SharedString>| selected.set(v.clone()))
+                .child(wp::toggle_group_item("a", "Left"))
+                .child(wp::toggle_group_item("b", "Center"))
+                .child(wp::toggle_group_item("c", "Right")),
+        )
+        .child(text(move || format!("sel={}", selected.get().join(","))))
+}
+
+#[test]
+fn joined_toggle_group_respects_parent_items_center_and_toggles() {
+    let mut app = start::<JoinedToggleGroupAlignmentHarness>();
+    app.wait_for("text:sel=b").unwrap();
+    let row = app.screen().layout("id:tg-row").unwrap().unwrap();
+    let strip = app.screen().layout("id:tg-strip").unwrap().unwrap();
+    let row_mid = row.bounds.origin.y.0 + row.bounds.size.height.0 / 2.0;
+    let strip_mid = strip.bounds.origin.y.0 + strip.bounds.size.height.0 / 2.0;
+    assert!(
+        (strip_mid - row_mid).abs() <= 1.0,
+        "joined ToggleGroup vertical center {strip_mid} != row center {row_mid}"
+    );
+    app.press("text:Right").unwrap();
+    app.wait_for("text:sel=c").unwrap();
+}

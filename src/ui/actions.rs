@@ -137,11 +137,11 @@ fn join_group_edge<E: Styled>(el: E, group: Option<ButtonGroupContext>) -> E {
         Some(g) => el
             .style_when(
                 move || g.orientation.get() == Axis::Horizontal,
-                |s| s.ml(px(-tokens::BORDER)),
+                |s| s.ml(px(-tokens::HAIRLINE)),
             )
             .style_when(
                 move || g.orientation.get() == Axis::Vertical,
-                |s| s.mt(px(-tokens::BORDER)),
+                |s| s.mt(px(-tokens::HAIRLINE)),
             ),
         None => el,
     }
@@ -354,7 +354,7 @@ struct ToggleGroupContext {
 }
 
 macro_rules! toggle_look {
-    ($el:expr, $t:expr, $pressed:expr, $variant:expr, $size:expr, $disabled:expr, $preserve_case:expr, $joined:expr) => {{
+    ($el:expr, $t:expr, $pressed:expr, $variant:expr, $size:expr, $disabled:expr, $preserve_case:expr, $joined:expr, $orientation:expr) => {{
         let t = $t;
         let pressed = $pressed;
         let variant = $variant;
@@ -362,6 +362,7 @@ macro_rules! toggle_look {
         let disabled = $disabled;
         let preserve_case = $preserve_case;
         let joined = $joined;
+        let orientation = $orientation;
         $el.flex_row()
             .flex_shrink_0()
             .items_center()
@@ -372,13 +373,37 @@ macro_rules! toggle_look {
             .rounded(px(tokens::RADIUS))
             .border(move || {
                 if joined() {
-                    px(tokens::BORDER)
+                    px(0.0)
                 } else {
                     px(tokens::HAIRLINE)
                 }
             })
+            .border_l(move || {
+                if !joined()
+                    || (variant() != ToggleVariant::Ghost && orientation() == Axis::Horizontal)
+                {
+                    px(tokens::HAIRLINE)
+                } else {
+                    px(0.0)
+                }
+            })
+            .border_t(move || {
+                if !joined()
+                    || (variant() != ToggleVariant::Ghost && orientation() == Axis::Vertical)
+                {
+                    px(tokens::HAIRLINE)
+                } else {
+                    px(0.0)
+                }
+            })
             .border_color(move || {
-                if pressed() {
+                if joined() {
+                    if variant() == ToggleVariant::Ghost {
+                        AdaptiveColor::TRANSPARENT
+                    } else {
+                        t.border()
+                    }
+                } else if pressed() {
                     t.accent()
                 } else if variant() == ToggleVariant::Ghost {
                     AdaptiveColor::TRANSPARENT
@@ -421,7 +446,13 @@ macro_rules! toggle_look {
                     }
                 })
                 .border_color(move || {
-                    if pressed() {
+                    if joined() {
+                        if variant() == ToggleVariant::Ghost {
+                            AdaptiveColor::TRANSPARENT
+                        } else {
+                            t.border()
+                        }
+                    } else if pressed() {
                         t.accent_dark()
                     } else {
                         t.accent()
@@ -552,8 +583,8 @@ mod components {
             .border(move || {
                 if variant.get() == ButtonVariant::Link {
                     px(0.0)
-                } else if group.is_none()
-                    && matches!(
+                } else if group.is_some()
+                    || matches!(
                         variant.get(),
                         ButtonVariant::Default | ButtonVariant::Secondary | ButtonVariant::Danger
                     )
@@ -563,6 +594,7 @@ mod components {
                     px(tokens::BORDER)
                 }
             })
+            .style_when(move || group.is_some() && selected.get(), |s| s.z_index(1))
             .border_color(move || rest_border(t, variant.get(), selected.get()))
             .bg(move || rest_bg(t, variant.get(), selected.get()))
             .text_color(move || rest_fg(t, variant.get(), selected.get()))
@@ -583,10 +615,12 @@ mod components {
                     .border_color(move || hover_border(t, variant.get()))
                     .text_color(move || hover_fg(t, variant.get(), selected.get()))
                     .style_when(move || variant.get() == ButtonVariant::Link, |s| s.underline())
+                    .style_when(move || group.is_some(), |s| s.z_index(1))
             })
             .focus_visible(move |s| {
                 s.border_color(move || t.accent())
                     .style_when(move || variant.get() == ButtonVariant::Link, |s| s.underline())
+                    .style_when(move || group.is_some(), |s| s.z_index(1))
             })
             .active(move |s| {
                 control_tilt(s, move || norm.get(), disabled)
@@ -700,10 +734,13 @@ mod components {
             .border(move || {
                 if variant.get() == IconButtonVariant::Ghost {
                     px(0.0)
+                } else if group.is_some() {
+                    px(tokens::HAIRLINE)
                 } else {
                     px(tokens::BORDER)
                 }
             })
+            .style_when(move || group.is_some() && selected.get(), |s| s.z_index(1))
             .border_color(move || {
                 if selected.get() {
                     match variant.get() {
@@ -778,8 +815,12 @@ mod components {
                     IconButtonVariant::Danger => t.danger(),
                     _ => t.accent(),
                 })
+                .style_when(move || group.is_some(), |s| s.z_index(1))
             })
-            .focus_visible(|s| s.border_color(move || t.accent()))
+            .focus_visible(move |s| {
+                s.border_color(move || t.accent())
+                    .style_when(move || group.is_some(), |s| s.z_index(1))
+            })
             .active(move |s| {
                 press_tilt(s, disabled)
                     .bg(move || match variant.get() {
@@ -865,7 +906,7 @@ mod components {
     }
 
     /// Joined sharp-edged strip of [`Button`], [`IconButton`], [`ButtonGroupSeparator`],
-    /// and [`ButtonGroupText`] items overlapping borders by `-BORDER` (`-2px`).
+    /// and [`ButtonGroupText`] items overlapping borders by `-HAIRLINE` (`-1px`).
     #[component]
     pub fn ButtonGroup(props: ButtonGroupProps, _cx: Scope<NoEvent>) -> impl IntoElement {
         let orientation = props.orientation;
@@ -879,18 +920,17 @@ mod components {
         view()
             .role(AccessibilityRole::Group)
             .optional_label(props.accessibility_label)
-            .self_start()
             .items_stretch()
             .on_key_down(move |ev: &KeyEvent| {
                 focus_ctx.handle_key(ev, orientation.get_untracked());
             })
             .style_when(
                 move || orientation.get() == Axis::Horizontal,
-                |s| s.flex_row().pl(px(tokens::BORDER)),
+                |s| s.flex_row().pl(px(tokens::HAIRLINE)),
             )
             .style_when(
                 move || orientation.get() == Axis::Vertical,
-                |s| s.flex_col().pt(px(tokens::BORDER)),
+                |s| s.flex_col().pt(px(tokens::HAIRLINE)),
             )
             .child(props.children)
     }
@@ -899,7 +939,7 @@ mod components {
     #[derive(Debug, Clone, PartialEq, Props)]
     pub struct ButtonGroupSeparatorProps {}
 
-    /// Sharp `2px` divider placed between items inside a [`ButtonGroup`].
+    /// Sharp `1px` divider placed between items inside a [`ButtonGroup`].
     #[component]
     pub fn ButtonGroupSeparator(
         _props: ButtonGroupSeparatorProps,
@@ -912,19 +952,19 @@ mod components {
             .flex_shrink_0()
             .self_stretch()
             .z_index(1)
-            .style_when(move || !vertical(), |s| s.w(px(tokens::BORDER)))
-            .style_when(vertical, |s| s.h(px(tokens::BORDER)))
-            .bg(move || t.control_border())
+            .style_when(move || !vertical(), |s| s.w(px(tokens::HAIRLINE)))
+            .style_when(vertical, |s| s.h(px(tokens::HAIRLINE)))
+            .bg(move || t.border())
             .accessibility_elements_hidden(true);
         match group {
             Some(g) => v
                 .style_when(
                     move || g.orientation.get() == Axis::Horizontal,
-                    |s| s.ml(px(-tokens::BORDER)),
+                    |s| s.ml(px(-tokens::HAIRLINE)),
                 )
                 .style_when(
                     move || g.orientation.get() == Axis::Vertical,
-                    |s| s.mt(px(-tokens::BORDER)),
+                    |s| s.mt(px(-tokens::HAIRLINE)),
                 ),
             None => v,
         }
@@ -960,7 +1000,7 @@ mod components {
             .px(move || px(button_padding_x(size())))
             .gap(move || px(button_gap(size())))
             .rounded(px(tokens::RADIUS))
-            .border(px(tokens::BORDER))
+            .border(px(tokens::HAIRLINE))
             .border_color(move || t.control_border())
             .bg(move || t.surface())
             .text_color(move || t.foreground())
@@ -1177,19 +1217,12 @@ mod components {
                 size,
                 disabled,
                 move || preserve_case.get(),
-                move || joined.get()
+                move || joined.get(),
+                move || orient.get()
             )
             .pressed(move || on.get())
             .disabled(disabled)
             .accessibility_label(move || props.accessibility_label.get().or_else(|| label.get()))
-            .style_when(
-                move || joined.get() && orient.get() == Axis::Horizontal,
-                |s| s.ml(px(-tokens::BORDER)),
-            )
-            .style_when(
-                move || joined.get() && orient.get() == Axis::Vertical,
-                |s| s.mt(px(-tokens::BORDER)),
-            )
             .on_change(move |next: &bool| request(*next))
             .child(icon_child)
             .child(label_child)
@@ -1204,7 +1237,8 @@ mod components {
                 size,
                 disabled,
                 move || preserve_case.get(),
-                || false
+                || false,
+                || Axis::Horizontal
             )
             .role(AccessibilityRole::Button)
             .focusable(move || !disabled())
@@ -1248,7 +1282,7 @@ mod components {
         /// Layout orientation (`horizontal` or `vertical`).
         #[prop(default = Axis::Horizontal)]
         pub orientation: Prop<Axis>,
-        /// Gap between items in points (`0.0` by default joins items into a sharp `-BORDER` strip).
+        /// Gap between items in points (`0.0` by default joins items into a sharp `1px`-framed strip).
         #[prop(default)]
         pub spacing: Prop<f32>,
         /// Disables every item in the group.
@@ -1271,9 +1305,16 @@ mod components {
 
     /// Sharp-edged Metro toggle strip supporting single (`multiple = false`) and
     /// multi-item (`multiple = true`) selection with roving arrow-key focus.
+    ///
+    /// Windows Phone (WP7/WP8) and UWP did not ship a native iOS-style segmented
+    /// picker: use `ToggleGroup` for toolbar toggle commands (e.g. bold/italic/align),
+    /// and prefer [`ListPicker`](crate::ui::pickers::ListPicker) (`Select`) or
+    /// [`RadioGroup`](crate::ui::choices::RadioGroup) for mutually exclusive settings.
     #[component]
     pub fn ToggleGroup(props: ToggleGroupProps, cx: Scope<ToggleGroupEvent>) -> impl IntoElement {
+        let t = crate::theme::scoped_theme();
         let value_prop = props.value;
+        let variant = props.variant;
         let multiple = props.multiple;
         let spacing = props.spacing;
         let orientation = props.orientation;
@@ -1305,7 +1346,7 @@ mod components {
         provide_context(ToggleGroupContext {
             value: current,
             size: props.size,
-            variant: props.variant,
+            variant,
             disabled: props.disabled,
             joined,
             orientation,
@@ -1317,26 +1358,41 @@ mod components {
         view()
             .role(AccessibilityRole::Group)
             .optional_label(props.accessibility_label)
-            .self_start()
+            .style_when(
+                move || orientation.get() == Axis::Horizontal,
+                |s| s.flex_row(),
+            )
+            .style_when(
+                move || orientation.get() == Axis::Vertical,
+                |s| s.flex_col(),
+            )
+            .style_when(
+                move || joined.get() && variant.get() != ToggleVariant::Ghost,
+                |s| {
+                    s.border(px(tokens::HAIRLINE))
+                        .border_color(move || t.foreground().opacity(0.35))
+                        .overflow_hidden()
+                },
+            )
             .child(
                 base_toggle_group()
                     .axis(axis)
                     .disabled(props.disabled)
                     .style_when(
-                        move || orientation.get() == Axis::Horizontal,
+                        move || orientation.get() == Axis::Horizontal && !joined.get(),
                         |s| s.flex_row().flex_wrap(),
                     )
                     .style_when(
-                        move || orientation.get() == Axis::Vertical,
+                        move || orientation.get() == Axis::Horizontal && joined.get(),
+                        |s| s.flex_row().ml(px(-tokens::HAIRLINE)),
+                    )
+                    .style_when(
+                        move || orientation.get() == Axis::Vertical && !joined.get(),
                         |s| s.flex_col(),
                     )
                     .style_when(
-                        move || joined.get() && orientation.get() == Axis::Horizontal,
-                        |s| s.pl(px(tokens::BORDER)),
-                    )
-                    .style_when(
-                        move || joined.get() && orientation.get() == Axis::Vertical,
-                        |s| s.pt(px(tokens::BORDER)),
+                        move || orientation.get() == Axis::Vertical && joined.get(),
+                        |s| s.flex_col().mt(px(-tokens::HAIRLINE)),
                     )
                     .items_center()
                     .gap(move || px(spacing.get().max(0.0)))
@@ -1396,19 +1452,12 @@ mod components {
             size,
             disabled,
             move || preserve_case.get(),
-            joined
+            joined,
+            orientation
         )
         .pressed(pressed)
         .disabled(disabled)
         .accessibility_label(move || props.accessibility_label.get().or_else(|| label.get()))
-        .style_when(
-            move || joined() && orientation() == Axis::Horizontal,
-            |s| s.ml(px(-tokens::BORDER)),
-        )
-        .style_when(
-            move || joined() && orientation() == Axis::Vertical,
-            |s| s.mt(px(-tokens::BORDER)),
-        )
         .on_change(move |next: &bool| {
             if let Some(g) = group {
                 g.request.with(|f| f(mine.get_untracked(), *next));

@@ -136,6 +136,18 @@ export function App() {
 mount(() => <App />);
 ```
 
+## Windows Phone Selection Control Guidelines
+
+Windows Phone (WP7/WP8) and UWP did not ship a native iOS-style joined segmented picker. Choose controls by intent:
+
+| Scenario | Recommended Control | Notes |
+| --- | --- | --- |
+| Binary on/off setting | `Switch` (`ToggleSwitch`) / `Checkbox` | Immediate toggle or form opt-in |
+| Compact single-choice setting | `ListPicker` (`Select`) | Expands inline for `<= 5` items, full-screen for `> 5` |
+| 2–7 visible mutually exclusive choices | `RadioGroup` + `Radio` | Keeps all options scannable without opening a picker |
+| Peer view switching | `Pivot` / `Panorama` / `Tabs` | Content navigation, not option values |
+| Toolbar toggle commands | `Toggle` / `ToggleGroup` | Commands like formatting or alignment (not settings forms) |
+
 ## Examples
 
 - **NSH-WPUI Gallery (`examples/gallery` — Default Pure Rust)**: Un-nested showcase separating the 10-category Component Catalog, full-bleed Panorama Hub, and full-screen Windows Phone OS Shell (`WpOsShell` + 21 built-in apps).
