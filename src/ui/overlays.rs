@@ -6,14 +6,14 @@
 
 use std::{
     cell::{Cell, RefCell},
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     fmt,
     rc::Rc,
     time::Duration,
 };
 
 use nsh_base::{
-    CommandEntry, ToastManager, ToastMotion, ToastOptions, ToastStackState,
+    CommandEntry, ToastManager, ToastMotion, ToastOptions,
     command as base_command, dialog as base_modal, hover_card as base_hover_card,
     input as base_input, popover as base_popover, sheet as base_sheet, toast as base_toast,
     toast_stack as base_toast_stack, toolbar as base_toolbar,
@@ -3555,19 +3555,43 @@ pub fn dismiss_all_toasts() {
     bump_toasts();
 }
 
-fn render_toast_outlet_view(t: WpThemeHandle) -> impl IntoElement {
+/// Props for [`ToasterOutlet`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct ToasterOutletProps {
+    /// Pause auto-dismiss countdown while the pointer hovers or touches a toast (default `true`).
+    #[prop(default = true)]
+    pub pause_on_hover: Prop<bool>,
+}
+
+/// Props for [`Toaster`].
+#[derive(Debug, Clone, PartialEq, Props)]
+pub struct ToasterProps {
+    /// Pause auto-dismiss countdown while the pointer hovers or touches a toast (default `true`).
+    #[prop(default = true)]
+    pub pause_on_hover: Prop<bool>,
+}
+
+fn render_toast_outlet_view(t: WpThemeHandle, pause_on_hover: Prop<bool>) -> impl IntoElement {
     let version = signal(0_u64);
     TOAST_VERSION.with_borrow_mut(|slot| *slot = Some(version));
-    let state = ToastStackState::new();
+    let hovered_ids: Rc<RefCell<HashSet<SharedString>>> = Rc::new(RefCell::new(HashSet::new()));
+    let touched_ids: Rc<RefCell<HashSet<SharedString>>> = Rc::new(RefCell::new(HashSet::new()));
+    let hovered_tick = Rc::clone(&hovered_ids);
+    let touched_tick = Rc::clone(&touched_ids);
     let timer = set_interval(Duration::from_millis(50), move || {
-        let changed = TOAST_MANAGER
-            .with_borrow_mut(|m| m.advance(now(), state.is_expanded()).changed);
+        let paused = pause_on_hover.get_untracked()
+            && (!hovered_tick.borrow().is_empty() || !touched_tick.borrow().is_empty());
+        let changed = TOAST_MANAGER.with_borrow_mut(|m| m.advance(now(), paused).changed);
         if changed {
             version.update(|n| *n = n.wrapping_add(1));
         }
     });
+    let hovered_all_cleanup = Rc::clone(&hovered_ids);
+    let touched_all_cleanup = Rc::clone(&touched_ids);
     cleanup(move || {
         timer.cancel();
+        hovered_all_cleanup.borrow_mut().clear();
+        touched_all_cleanup.borrow_mut().clear();
         let _ = TOAST_VERSION.try_with(|slot| *slot.borrow_mut() = None);
     });
 
@@ -3583,7 +3607,6 @@ fn render_toast_outlet_view(t: WpThemeHandle) -> impl IntoElement {
     base_toast_stack()
         .placement(nsh_base::Anchor::TopCenter)
         .motion(wp_toast_motion())
-        .state(state)
         .on_cancel(move || {
             let newest = TOAST_MANAGER.with_borrow(|m| m.visible(1).next().map(|(id, _, _)| id.clone()));
             if let Some(id) = newest {
@@ -3599,6 +3622,31 @@ fn render_toast_outlet_view(t: WpThemeHandle) -> impl IntoElement {
                 let id_for_btn = id_for_dismiss.clone();
                 let id_for_swipe = id_for_dismiss.clone();
                 let id_for_action = id_for_dismiss.clone();
+                let id_for_enter = id_for_dismiss.clone();
+                let id_for_leave = id_for_dismiss.clone();
+                let id_for_touch = id_for_dismiss.clone();
+                let id_for_cleanup = id_for_dismiss.clone();
+                let hovered_cleanup = Rc::clone(&hovered_ids);
+                let touched_cleanup = Rc::clone(&touched_ids);
+                cleanup(move || {
+                    hovered_cleanup.borrow_mut().remove(&id_for_cleanup);
+                    touched_cleanup.borrow_mut().remove(&id_for_cleanup);
+                });
+                let clear_interaction = {
+                    let hovered_ids = Rc::clone(&hovered_ids);
+                    let touched_ids = Rc::clone(&touched_ids);
+                    Rc::new(move |id: &SharedString| {
+                        hovered_ids.borrow_mut().remove(id);
+                        touched_ids.borrow_mut().remove(id);
+                    })
+                };
+                let clear_on_dismiss = Rc::clone(&clear_interaction);
+                let clear_on_swipe = Rc::clone(&clear_interaction);
+                let clear_on_action = Rc::clone(&clear_interaction);
+                let clear_on_btn = Rc::clone(&clear_interaction);
+                let hovered_enter = Rc::clone(&hovered_ids);
+                let hovered_leave = Rc::clone(&hovered_ids);
+                let touched_ev = Rc::clone(&touched_ids);
                 let swipe_start_y = stored(None::<f32>);
                 let data = row.with_untracked(|(_, d, _)| d.clone());
                 let kind = data.kind;
@@ -3622,7 +3670,16 @@ fn render_toast_outlet_view(t: WpThemeHandle) -> impl IntoElement {
                             None => d.title.clone(),
                         })
                     })
-                    .on_dismiss_request(move || dismiss_toast(&id_for_dismiss))
+                    .on_mouse_enter(move |_: &MouseEvent| {
+                        hovered_enter.borrow_mut().insert(id_for_enter.clone());
+                    })
+                    .on_mouse_leave(move |_: &MouseEvent| {
+                        hovered_leave.borrow_mut().remove(&id_for_leave);
+                    })
+                    .on_dismiss_request(move || {
+                        clear_on_dismiss(&id_for_dismiss);
+                        dismiss_toast(&id_for_dismiss);
+                    })
                     .w_full()
                     .min_h(px(48.0))
                     .pl(move || safe_left(tokens::SPACE_4))
@@ -3644,22 +3701,25 @@ fn render_toast_outlet_view(t: WpThemeHandle) -> impl IntoElement {
                             .items_center()
                             .gap(px(tokens::SPACE_3))
                             .on_touch(move |ev: &TouchEvent| {
-                                let Some(pt) = ev.points.first() else {
-                                    return;
-                                };
-                                let y = f32::from(pt.page.y);
                                 match ev.phase {
                                     TouchPhase::Start => {
-                                        swipe_start_y.replace(Some(y));
+                                        touched_ev.borrow_mut().insert(id_for_touch.clone());
+                                        if let Some(pt) = ev.points.first() {
+                                            swipe_start_y.replace(Some(f32::from(pt.page.y)));
+                                        }
                                     }
                                     TouchPhase::End => {
-                                        if let Some(sy) = swipe_start_y.replace(None)
-                                            && y - sy < -28.0
+                                        touched_ev.borrow_mut().remove(&id_for_touch);
+                                        if let Some(pt) = ev.points.first()
+                                            && let Some(sy) = swipe_start_y.replace(None)
+                                            && f32::from(pt.page.y) - sy < -28.0
                                         {
+                                            clear_on_swipe(&id_for_swipe);
                                             dismiss_toast(&id_for_swipe);
                                         }
                                     }
                                     TouchPhase::Cancel => {
+                                        touched_ev.borrow_mut().remove(&id_for_touch);
                                         swipe_start_y.replace(None);
                                     }
                                     TouchPhase::Move => {}
@@ -3682,6 +3742,7 @@ fn render_toast_outlet_view(t: WpThemeHandle) -> impl IntoElement {
                             )
                             .child(data.action_label.clone().map(|label| {
                                 let id_a = id_for_action.clone();
+                                let clear_a = Rc::clone(&clear_on_action);
                                 view()
                                     .role(AccessibilityRole::Button)
                                     .cursor_pointer()
@@ -3694,6 +3755,7 @@ fn render_toast_outlet_view(t: WpThemeHandle) -> impl IntoElement {
                                         if let Some(cb) = cb {
                                             cb();
                                         }
+                                        clear_a(&id_a);
                                         dismiss_toast(&id_a);
                                     })
                                     .child(caption(text(label.to_lowercase())).font_weight(FontWeight::BOLD))
@@ -3705,7 +3767,10 @@ fn render_toast_outlet_view(t: WpThemeHandle) -> impl IntoElement {
                                     .cursor_pointer()
                                     .p(px(tokens::SPACE_1))
                                     .hit_slop(touch_hit_slop(24.0, 24.0))
-                                    .on_press(move || dismiss_toast(&id_for_btn))
+                                    .on_press(move || {
+                                        clear_on_btn(&id_for_btn);
+                                        dismiss_toast(&id_for_btn);
+                                    })
                                     .child(icon(IconName::Close).size(px(16.0))),
                             ),
                     )
@@ -3716,14 +3781,14 @@ fn render_toast_outlet_view(t: WpThemeHandle) -> impl IntoElement {
 /// Embedded top full-width Windows Phone accent toast banner outlet (place inside a `WpShell`
 /// or page header container).
 #[component]
-pub fn ToasterOutlet() -> impl IntoElement {
+pub fn ToasterOutlet(props: ToasterOutletProps) -> impl IntoElement {
     let t = crate::theme::scoped_theme();
-    render_toast_outlet_view(t)
+    render_toast_outlet_view(t, props.pause_on_hover)
 }
 
 /// Floating top full-width Windows Phone accent toast overlay. Mount once near the app root.
 #[component]
-pub fn Toaster() -> impl IntoElement {
+pub fn Toaster(props: ToasterProps) -> impl IntoElement {
     let t = crate::theme::scoped_theme();
     overlay()
         .absolute()
@@ -3732,7 +3797,7 @@ pub fn Toaster() -> impl IntoElement {
         .right_0()
         .pt(move || px(safe_area().top.0))
         .pointer_events(PointerEvents::BoxNone)
-        .child(render_toast_outlet_view(t))
+        .child(render_toast_outlet_view(t, props.pause_on_hover))
 }
 
 /// Imperative Windows Phone toast module exported to TSX (`toast`, `dismissToast`, `dismissAllToasts`, `TOAST_TIMEOUT`).

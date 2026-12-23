@@ -2299,3 +2299,85 @@ fn joined_toggle_group_respects_parent_items_center_and_toggles() {
     app.press("text:Right").unwrap();
     app.wait_for("text:sel=c").unwrap();
 }
+
+#[component]
+fn ToasterOutletRecoveryHarness() -> impl IntoElement {
+    wp::init();
+    view()
+        .size_full()
+        .flex_col()
+        .child(view().w_full().flex_shrink_0().child(wp::toaster_outlet()))
+        .child(wp::button("TriggerDelayed").on_press(|| {
+            wp::toast("FirstToast");
+            spawn(async move {
+                timer(Duration::from_millis(6500)).await;
+                wp::toast("SecondToast");
+            });
+        }))
+        .child(wp::button("TriggerErr").on_press(|| {
+            wp::toast_with(wp::Toast::new("ErrToast").error());
+        }))
+}
+
+#[test]
+fn toaster_outlet_auto_dismisses_and_recovers_after_hovered_close() {
+    wp::dismiss_all_toasts();
+    let mut app = start::<ToasterOutletRecoveryHarness>();
+    app.press("text:TriggerDelayed").unwrap();
+    app.wait_for("text:FirstToast").unwrap();
+
+    // Hovering pauses auto-dismiss past the default 4.5s lifetime.
+    app.hover("text:FirstToast").unwrap();
+    assert!(
+        app.wait_for_gone("text:FirstToast", Duration::from_secs(6))
+            .is_err(),
+        "hovered toast must stay visible while hovered"
+    );
+
+    // Dismissing while hovered without moving the pointer must not freeze subsequent toasts.
+    app.press("role:button[Dismiss notification]").unwrap();
+    app.wait_for_gone("text:FirstToast", Duration::from_millis(500))
+        .unwrap();
+    app.wait_for("text:SecondToast").unwrap();
+    app.wait_for_gone("text:SecondToast", Duration::from_secs(6))
+        .unwrap();
+
+    // Error toasts stay persistent until manually dismissed.
+    app.press("text:TriggerErr").unwrap();
+    app.wait_for("text:ErrToast").unwrap();
+    assert!(
+        app.wait_for_gone("text:ErrToast", Duration::from_secs(6))
+            .is_err(),
+        "error toast must stay visible until dismissed"
+    );
+    wp::dismiss_all_toasts();
+}
+
+#[component]
+fn ToasterOutletNoHoverPauseHarness() -> impl IntoElement {
+    wp::init();
+    view()
+        .size_full()
+        .flex_col()
+        .child(
+            view()
+                .w_full()
+                .flex_shrink_0()
+                .child(wp::toaster_outlet().pause_on_hover(false)),
+        )
+        .child(wp::button("TriggerNoPause").on_press(|| {
+            wp::toast("NoPauseToast");
+        }))
+}
+
+#[test]
+fn toaster_outlet_pause_on_hover_false_still_auto_dismisses() {
+    wp::dismiss_all_toasts();
+    let mut app = start::<ToasterOutletNoHoverPauseHarness>();
+    app.press("text:TriggerNoPause").unwrap();
+    app.wait_for("text:NoPauseToast").unwrap();
+    app.hover("text:NoPauseToast").unwrap();
+    app.wait_for_gone("text:NoPauseToast", Duration::from_secs(6))
+        .unwrap();
+    wp::dismiss_all_toasts();
+}
