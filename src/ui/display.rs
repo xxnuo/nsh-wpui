@@ -659,7 +659,6 @@ mod components {
         view()
             .flex_row()
             .flex_shrink_0()
-            .self_start()
             .items_center()
             .justify_center()
             .h(move || {
@@ -798,7 +797,6 @@ mod components {
         view()
             .flex_row()
             .flex_shrink_0()
-            .self_start()
             .items_center()
             .h(move || px(height()))
             .rounded(px(tokens::RADIUS))

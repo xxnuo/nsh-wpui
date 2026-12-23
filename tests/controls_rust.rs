@@ -2184,3 +2184,33 @@ fn compact_switch_and_badge_preserve_case() {
     app.wait_for("text:已开启").unwrap();
     app.wait_for("text:sw=true").unwrap();
 }
+
+#[component]
+fn InlineAlignmentHarness() -> impl IntoElement {
+    wp::init();
+    view()
+        .test_id("aligned-row")
+        .flex_row()
+        .items_center()
+        .h(px(48.0))
+        .gap(px(12.0))
+        .child(text("AnyMacFS").text_size(px(16.0)))
+        .child(wp::badge("处理中...").test_id("aligned-badge"))
+        .child(wp::button("刷新").small().test_id("aligned-btn"))
+}
+
+#[test]
+fn inline_controls_respect_parent_items_center() {
+    let mut app = start::<InlineAlignmentHarness>();
+    app.wait_for("text:AnyMacFS").unwrap();
+    let row = app.screen().layout("id:aligned-row").unwrap().unwrap();
+    let row_mid = row.bounds.origin.y.0 + row.bounds.size.height.0 / 2.0;
+    for sel in ["id:aligned-badge", "id:aligned-btn"] {
+        let node = app.screen().layout(sel).unwrap().unwrap();
+        let node_mid = node.bounds.origin.y.0 + node.bounds.size.height.0 / 2.0;
+        assert!(
+            (node_mid - row_mid).abs() <= 1.0,
+            "{sel} vertical center {node_mid} != row center {row_mid}"
+        );
+    }
+}

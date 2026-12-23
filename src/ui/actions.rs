@@ -537,7 +537,6 @@ mod components {
             .on_mouse_leave(move |_: &MouseEvent| norm.set((0.0, 0.0)))
             .flex_row()
             .flex_shrink_0()
-            .self_start()
             .items_center()
             .justify_center()
             .min_h(move || px(button_height(size())))
@@ -689,7 +688,6 @@ mod components {
             .busy(loading)
             .flex_row()
             .flex_shrink_0()
-            .self_start()
             .items_center()
             .justify_center()
             .size(move || px(icon_button_side(size())))
@@ -1030,7 +1028,6 @@ mod components {
             .current(props.current)
             .accessibility_label(props.accessibility_label)
             .flex_row()
-            .self_start()
             .items_center()
             .min_h(px(tokens::TOUCH_TARGET))
             .px(px(tokens::SPACE_1))
@@ -1209,7 +1206,6 @@ mod components {
                 move || preserve_case.get(),
                 || false
             )
-            .self_start()
             .role(AccessibilityRole::Button)
             .focusable(move || !disabled())
             .cursor_pointer()

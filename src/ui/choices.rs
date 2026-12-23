@@ -117,7 +117,6 @@ pub fn Checkbox(props: CheckboxProps, cx: Scope<CheckedEvent>) -> impl IntoEleme
             cx.emit(CheckedEvent::Change(*next));
         })
         .flex_row()
-        .self_start()
         .items_center()
         .gap(px(tokens::SPACE_3))
         .min_h(px(tokens::TOUCH_TARGET))
@@ -532,7 +531,7 @@ pub fn Switch(props: SwitchProps, cx: Scope<CheckedEvent>) -> impl IntoElement {
         })
         .flex_row()
         .items_center()
-        .style_when(is_small, |s| s.self_start().min_h(px(32.0)).gap(px(tokens::SPACE_2)))
+        .style_when(is_small, |s| s.min_h(px(32.0)).gap(px(tokens::SPACE_2)))
         .style_when(move || !is_small(), |s| {
             s.w_full()
                 .min_h(px(tokens::TOUCH_TARGET))
@@ -577,7 +576,6 @@ pub fn Switch(props: SwitchProps, cx: Scope<CheckedEvent>) -> impl IntoElement {
         ));
 
     view()
-        .style_when(is_small, |s| s.self_start())
         .style_when(move || !is_small(), |s| s.w_full().max_w(relative(1.0)))
         .flex_col()
         .gap(px(tokens::SPACE_1))
@@ -761,7 +759,6 @@ pub fn Radio(props: RadioProps, _cx: Scope<NoEvent>) -> impl IntoElement {
             }
         })
         .flex_row()
-        .self_start()
         .items_center()
         .gap(px(tokens::SPACE_3))
         .min_h(px(tokens::TOUCH_TARGET))
