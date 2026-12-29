@@ -1,15 +1,15 @@
 ---
 title: "简介"
-description: "了解 nsh-wpui 的定位、Windows Phone（Metro & Modern UI）设计语言，以及基于 NSH 的 Rust 优先与 TSX 双语言架构。"
+description: "了解 nsh-wpui 的定位、Windows Phone 7/8（Metro UI）设计语言，以及基于 NSH 的 Rust 优先与 TSX 双语言架构。"
 section: guides
 order: 1
 ---
 
-`nsh-wpui` 是基于 [NSH](https://github.com/longbridge/nsh) 构建的 Windows Phone（Metro & Modern UI）组件库与整机操作系统壳。项目提供 **105 个控件家族**，涵盖基础 UI 原语、Windows Phone Toolkit / Coding4Fun / Cimbalino 控件、软键盘、系统 HUD、9 个系统契约选择器，以及由运行时 `AppKernel` 驱动的 21 应用整机 `WpOsShell`。
+`nsh-wpui` 是基于 [NSH](https://github.com/longbridge/nsh) 构建的 Windows Phone 7/8（Metro UI）组件库与整机操作系统壳。项目提供 **105 个控件家族**，涵盖基础 UI 原语、Windows Phone Toolkit / Coding4Fun / Cimbalino 控件、软键盘、系统 HUD、9 个系统契约选择器，以及由运行时 `AppKernel` 驱动的 21 应用整机 `WpOsShell`。
 
 ## 设计语言
 
-`nsh-wpui` 不是给圆角卡片换皮，而是严格遵循 Windows Phone（Metro & Modern UI）的几何与排版规则：
+`nsh-wpui` 不是给圆角卡片换皮，而是严格遵循 Windows Phone 7/8（Metro UI）的几何与排版规则：
 
 - **锐利 `0px` 几何**：`tokens::RADIUS` 为 `0.0`，`themes/wpui.json` 将 `"radius"` 设为 `"0rem"`。卡片、磁贴、按钮、输入框、对话框与进度条均为无阴影平直角矩形。（仅 `ApplicationBar` 的圆形 `IconButton` 和 `Radio` 等原汁原味环形控件使用圆形轮廓。）
 - **明确边框层级**：标准交互描边为 `tokens::BORDER`（`2.0pt`）；焦点、强调色与校验错误竖条为 `tokens::ACCENT_BAR`（`3.0pt`）；弱分隔线为 `tokens::HAIRLINE`（`1.0pt`）。

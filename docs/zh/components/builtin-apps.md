@@ -6,7 +6,7 @@ order: 13
 galleryCategory: "os"
 ---
 
-`WpOsShell` 是开箱即用的完整 Windows Phone (Metro & Modern UI) 操作系统外壳，统一串联 `WpKernel`、`WpShell`、`StatusBar`、`StartScreen`、`AppList`、`LockScreen`、`ActionCenter`、`TaskSwitcher`、全部全局 HUD 浮层、全部 9 个系统契约选择器以及 21 款内置应用。每款应用也支持在 Rust 或 TSX 中独立挂载。
+`WpOsShell` 是开箱即用的完整 Windows Phone 7/8 (Metro UI) 操作系统外壳，统一串联 `WpKernel`、`WpShell`、`StatusBar`、`StartScreen`、`AppList`、`LockScreen`、`ActionCenter`、`TaskSwitcher`、全部全局 HUD 浮层、全部 9 个系统契约选择器以及 21 款内置应用。每款应用也支持在 Rust 或 TSX 中独立挂载。
 
 ## 用法
 
@@ -14,7 +14,7 @@ galleryCategory: "os"
 use nsh_core::prelude::*;
 use nsh_wpui as wp;
 
-// 完整开箱即用的 Windows Phone (Metro & Modern UI) 系统外壳
+// 完整开箱即用的 Windows Phone 7/8 (Metro UI) 系统外壳
 wp::wp_os_shell()
     .initial_locked(false)
     .initial_oobe(false)

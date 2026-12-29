@@ -626,7 +626,7 @@ fn default_ringtones() -> Vec<PickerRingtoneItem> {
         PickerRingtoneItem {
             id: "metro-pulse".into(),
             name: "Metro Pulse".into(),
-            category: Some("Modern".into()),
+            category: Some("Metro".into()),
             duration_label: Some("0:18".into()),
         },
         PickerRingtoneItem {

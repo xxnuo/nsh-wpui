@@ -252,7 +252,7 @@ fn gallery_wp_toolkit_and_winrt_controls() {
     .unwrap();
     app.wait(Duration::from_millis(80)).unwrap();
     app.press("role:button[AboutPrompt]").unwrap();
-    app.wait_for("text:version 1.0 · Metro & Modern UI + WPToolkit").unwrap();
+    app.wait_for("text:version 1.0 · Metro UI + WPToolkit").unwrap();
     app.press("role:button[ok]").unwrap();
 
     // Drag down to LoopingSelector, ColorHexagonPicker & MetroFlow

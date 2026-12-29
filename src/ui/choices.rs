@@ -1,4 +1,4 @@
-//! Windows Phone (Metro & Modern UI) choice controls: [`Checkbox`], [`Switch`]
+//! Windows Phone (Metro UI) choice controls: [`Checkbox`], [`Switch`]
 //! ([`ToggleSwitch`]), [`RadioGroup`], [`Radio`] ([`RadioGroupItem`]),
 //! [`Slider`], [`Rating`], and [`ColorPicker`].
 
@@ -664,7 +664,7 @@ pub enum RadioGroupEvent {
 /// controlled/uncontrolled selection.
 ///
 /// Recommended for 2-7 mutually exclusive options that should remain visible
-/// at once (matching Windows Phone / UWP selection guidance); use
+/// at once (matching Windows Phone WP7/WP8 selection guidance); use
 /// [`ListPicker`](crate::ui::pickers::ListPicker) (`Select`) when screen space
 /// is compact or when there are more than 5 options.
 #[component]

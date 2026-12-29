@@ -1,4 +1,4 @@
-//! Windows Phone (Metro & Modern UI) palettes, official WP8/WP7 accents, semantic brushes,
+//! Windows Phone 7/8 (Metro UI) palettes, official WP8/WP7 accents, semantic brushes,
 //! `themes/wpui.json` export, and subtree scope resolution.
 //!
 //! By default `nsh-wpui` uses true OLED Dark (`#000000`) with WP8 `Cyan`
@@ -396,7 +396,7 @@ pub fn derive_accent_light(accent: Hsla) -> Hsla {
     .to_hsla()
 }
 
-/// A complete Windows Phone (Metro & Modern UI) semantic color palette.
+/// A complete Windows Phone 7/8 (Metro UI) semantic color palette.
 ///
 /// Built with [`Theme::dark`], [`Theme::light`], [`Theme::new`],
 /// [`Theme::with_wp7_accent`], or [`Theme::with_accent_hex`], and applied to the

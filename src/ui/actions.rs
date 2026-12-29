@@ -1,4 +1,4 @@
-//! Windows Phone (Metro & Modern UI) action controls: [`Button`], [`IconButton`],
+//! Windows Phone (Metro UI) action controls: [`Button`], [`IconButton`],
 //! [`ButtonGroup`], [`ButtonGroupSeparator`], [`ButtonGroupText`], [`Link`]
 //! ([`HyperlinkButton`]), [`Toggle`], [`ToggleGroup`], and [`ToggleGroupItem`].
 //!
@@ -528,7 +528,7 @@ mod components {
         Click,
     }
 
-    /// Windows Phone (Metro & Modern UI) rectangular sharp-edged button (`0px` radius, `2px` border,
+    /// Windows Phone (Metro UI) rectangular sharp-edged button (`0px` radius, `2px` border,
     /// reverse-video press inversion with [`press_tilt`], and WP lowercase default text).
     #[component]
     pub fn Button(props: ButtonProps, cx: Scope<ButtonEvent>) -> impl IntoElement {
@@ -1306,7 +1306,7 @@ mod components {
     /// Sharp-edged Metro toggle strip supporting single (`multiple = false`) and
     /// multi-item (`multiple = true`) selection with roving arrow-key focus.
     ///
-    /// Windows Phone (WP7/WP8) and UWP did not ship a native iOS-style segmented
+    /// Windows Phone (WP7/WP8) did not ship a native iOS-style segmented
     /// picker: use `ToggleGroup` for toolbar toggle commands (e.g. bold/italic/align),
     /// and prefer [`ListPicker`](crate::ui::pickers::ListPicker) (`Select`) or
     /// [`RadioGroup`](crate::ui::choices::RadioGroup) for mutually exclusive settings.

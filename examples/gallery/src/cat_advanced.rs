@@ -551,7 +551,7 @@ pub fn cat_contract_pickers() -> AnyElement {
 
     let mut share_payload = SharePayload::default();
     share_payload.title = "NSH-WPUI 1.0".into();
-    share_payload.text = Some("Windows Phone Metro & Modern UI kit for Rust & TSX".into());
+    share_payload.text = Some("Windows Phone 7/8 Metro UI kit for Rust & TSX".into());
     share_payload.url = Some("https://github.com/xxnuo/nsh-wpui".into());
     share_payload.mime = Some("text/plain".into());
 

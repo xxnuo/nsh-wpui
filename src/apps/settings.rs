@@ -301,7 +301,7 @@ fn category_summary(id: &str, data: &SettingsData, kernel: &AppKernel) -> Shared
             }
         }
         "phone update" => "your phone is up to date".into(),
-        "about" => "Windows Phone (Metro & Modern UI) • Lumia 930".into(),
+        "about" => "Windows Phone (Metro UI) • Lumia 930".into(),
         _ => "".into(),
     }
 }

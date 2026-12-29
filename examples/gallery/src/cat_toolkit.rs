@@ -1,5 +1,5 @@
 //! Category 11: Visual Studio Windows Phone Toolkit (`WPToolkit`),
-//! Modern UI WinRT XAML (`Windows.UI.Xaml.Controls`), and `Coding4Fun.Toolkit.Controls`.
+//! WP8 WinRT XAML (`Windows.UI.Xaml.Controls`), and `Coding4Fun.Toolkit.Controls`.
 
 use nsh_core::prelude::*;
 use nsh_wpui::{
@@ -406,7 +406,7 @@ pub fn cat_wp_toolkit_winrt() -> AnyElement {
         )
         .child(
             wp::metro_section()
-                .title("GridView (Modern UI WinRT XAML)")
+                .title("GridView (WP8 WinRT XAML)")
                 .description("Uniform sharp Metro tile grid with multi-selection check badges.")
                 .child(
                     view()
@@ -432,7 +432,7 @@ pub fn cat_wp_toolkit_winrt() -> AnyElement {
             wp::metro_section()
                 .title("CommandBar, AppBarToggleButton & RoundButtons")
                 .description(
-                    "Modern UI WinRT CommandBar toggle/separator buttons and Coding4Fun standalone circular buttons.",
+                    "WP8 WinRT CommandBar toggle/separator buttons and Coding4Fun standalone circular buttons.",
                 )
                 .child(
                     view()
@@ -503,7 +503,7 @@ pub fn cat_wp_toolkit_winrt() -> AnyElement {
         )
         .child(
             wp::metro_section()
-                .title("Hub & HubSection (Modern UI WinRT XAML)")
+                .title("Hub & HubSection (WP8 WinRT XAML)")
                 .description("Interactive HubSection headers with SEE MORE › navigation cues.")
                 .child(
                     view()
@@ -1197,7 +1197,7 @@ pub fn cat_wp_toolkit_winrt() -> AnyElement {
                 .open(move || Some(about_open.get()))
                 .on_open_change(move |v: &bool| about_open.set(*v))
                 .app_title("NSH-WPUI")
-                .version("version 1.0 · Metro & Modern UI + WPToolkit")
+                .version("version 1.0 · Metro UI + WPToolkit")
                 .author("Native Rust + TSX Metro UI Kit")
                 .description(
                     "Replicates Windows Phone SDK, WPToolkit, WinRT XAML, and Coding4Fun controls.",

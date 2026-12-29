@@ -439,7 +439,7 @@ fn render_active_app(
     }
 }
 
-/// Complete, drop-in Windows Phone (Metro & Modern UI) operating system shell wiring [`AppKernel`],
+/// Complete, drop-in Windows Phone 7/8 (Metro UI) operating system shell wiring [`AppKernel`],
 /// [`WpShell`], [`StatusBar`], [`StartScreen`], [`AppList`], [`LockScreen`],
 /// [`ActionCenter`], [`TaskSwitcher`], all global HUD overlays (`VolumeOverlay`,
 /// `OobeWizard`, `PowerOffCurtain`, `CortanaOverlay`, `IncomingCallBanner`,

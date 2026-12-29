@@ -6,7 +6,7 @@ order: 13
 galleryCategory: "os"
 ---
 
-`WpOsShell` is a complete, drop-in Windows Phone (Metro & Modern UI) operating system shell wiring `WpKernel`, `WpShell`, `StatusBar`, `StartScreen`, `AppList`, `LockScreen`, `ActionCenter`, `TaskSwitcher`, all global HUD overlays, all 9 system contract pickers, and all 21 built-in apps. Every app can also be mounted standalone in Rust or TSX.
+`WpOsShell` is a complete, drop-in Windows Phone 7/8 (Metro UI) operating system shell wiring `WpKernel`, `WpShell`, `StatusBar`, `StartScreen`, `AppList`, `LockScreen`, `ActionCenter`, `TaskSwitcher`, all global HUD overlays, all 9 system contract pickers, and all 21 built-in apps. Every app can also be mounted standalone in Rust or TSX.
 
 ## Usage
 
@@ -14,7 +14,7 @@ galleryCategory: "os"
 use nsh_core::prelude::*;
 use nsh_wpui as wp;
 
-// Full drop-in Windows Phone (Metro & Modern UI) OS shell
+// Full drop-in Windows Phone 7/8 (Metro UI) OS shell
 wp::wp_os_shell()
     .initial_locked(false)
     .initial_oobe(false)

@@ -5,7 +5,7 @@ section: guides
 order: 7
 ---
 
-`nsh-wpui` 清晰区分了两套层级：**可组合应用框架**（用于构建独立 Metro 应用）与**整机操作系统壳**（用于呈现包含开始屏幕、通知总线、VFS、系统设置与 21 个内置应用的完整 Windows Phone (Metro & Modern UI) 环境）。
+`nsh-wpui` 清晰区分了两套层级：**可组合应用框架**（用于构建独立 Metro 应用）与**整机操作系统壳**（用于呈现包含开始屏幕、通知总线、VFS、系统设置与 21 个内置应用的完整 Windows Phone 7/8（Metro UI）环境）。
 
 ## 可组合应用框架（`WpShell`）
 

@@ -1,4 +1,4 @@
-//! Windows Phone (Metro & Modern UI) shell containers and whole-system experience:
+//! Windows Phone (Metro UI) shell containers and whole-system experience:
 //! [`StatusBar`], [`Page`], [`PageHeader`], [`Panorama`], [`PanoramaSection`],
 //! [`Pivot`], [`PivotItem`], [`ApplicationBar`], [`AppBarButton`],
 //! [`AppBarMenuItem`], [`SystemNavBar`], [`StartScreen`], [`AppList`], and
@@ -1151,7 +1151,7 @@ pub fn PanoramaSection(props: PanoramaSectionProps, _cx: Scope<NoEvent>) -> impl
 }
 
 // ============================================================================
-// Hub & HubSection (Modern UI WinRT XAML Panorama Successor)
+// Hub & HubSection (WP8 WinRT XAML Panorama Successor)
 // ============================================================================
 
 /// Props of [`Hub`].
@@ -1181,7 +1181,7 @@ pub enum HubEvent {
     Change(u32),
 }
 
-/// Modern UI WinRT XAML `Hub` (`Windows.UI.Xaml.Controls.Hub`):
+/// WP8 WinRT XAML `Hub` (`Windows.UI.Xaml.Controls.Hub`):
 /// Panorama-style horizontal peeking hub with differential parallax and
 /// interactive [`HubSection`] headers (`IsHeaderInteractive`).
 #[component]
@@ -2536,7 +2536,7 @@ pub enum CommandBarEvent {
     OpenChange(bool),
 }
 
-/// Modern UI WinRT XAML `CommandBar` (`Windows.UI.Xaml.Controls.CommandBar`):
+/// WP8 WinRT XAML `CommandBar` (`Windows.UI.Xaml.Controls.CommandBar`):
 /// bottom command surface hosting primary [`AppBarButton`], [`AppBarToggleButton`],
 /// [`AppBarSeparator`], and expandable secondary [`AppBarMenuItem`] commands.
 #[component]
@@ -2576,7 +2576,7 @@ pub enum AppBarToggleButtonEvent {
     Change(bool),
 }
 
-/// Modern UI WinRT XAML `AppBarToggleButton` (`Windows.UI.Xaml.Controls.AppBarToggleButton`):
+/// WP8 WinRT XAML `AppBarToggleButton` (`Windows.UI.Xaml.Controls.AppBarToggleButton`):
 /// circular `40pt` `2px`-bordered command button filling with `PhoneAccentBrush` when checked.
 /// Registers into an enclosing [`CommandBar`] / [`ApplicationBar`] or renders standalone when mounted outside.
 #[component]
@@ -2718,7 +2718,7 @@ pub struct AppBarSeparatorProps {
     pub in_menu: Prop<bool>,
 }
 
-/// Modern UI WinRT XAML `AppBarSeparator` (`Windows.UI.Xaml.Controls.AppBarSeparator`):
+/// WP8 WinRT XAML `AppBarSeparator` (`Windows.UI.Xaml.Controls.AppBarSeparator`):
 /// vertical rule between primary [`CommandBar`] / [`ApplicationBar`] buttons, or horizontal
 /// divider inside the secondary menu drawer when `in_menu` is `true`.
 #[component]

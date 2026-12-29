@@ -1,4 +1,4 @@
-//! Windows Phone (Metro & Modern UI) font stacks and Type Ramp helpers.
+//! Windows Phone 7/8 (Metro UI) font stacks and Type Ramp helpers.
 //!
 //! Metro typography pairs oversized `Light` (`300`) display headers with crisp
 //! `Regular` (`400`) body copy, `uppercase` `APPLICATION TITLE` kickers,

@@ -1,6 +1,6 @@
 # `nsh-wpui` Control Comparison Matrix & Implementation Checklist
 
-Complete mapping of every control family across `nsh-omarchy`, `nsh-longbridge`, `nsh-shadcn`, `nsh-neobrutalism`, and Windows Phone (WP7 / WP8 / Windows Phone / UWP / Metro) design primitives (`thirdparty/Windows-Phone-Design`), unified in Rust and TSX (`#[native_module("nsh-wpui")]`).
+Complete mapping of every control family across `nsh-omarchy`, `nsh-longbridge`, `nsh-shadcn`, `nsh-neobrutalism`, and Windows Phone 7/8 (Metro UI) design primitives (`thirdparty/Windows-Phone-Design`), unified in Rust and TSX (`#[native_module("nsh-wpui")]`).
 
 ## Core UI Control Families (#1–#48)
 
@@ -38,7 +38,7 @@ Complete mapping of every control family across `nsh-omarchy`, `nsh-longbridge`,
 | 30 | **Pivot** | `Pivot`, `PivotItem` | — | — | — | — | WP signature horizontal Light headers with active-tab left-shift infinite wrap-around & directional slide-in | [x] | [x] | [x] |
 | 31 | **ApplicationBar** | `ApplicationBar`, `AppBarButton`, `AppBarMenuItem` | — | — | — | — | WP bottom `PhoneChromeBrush` bar (`64px` compact / `29px` mini), <=4 circular icon buttons + `•••` drawer | [x] | [x] | [x] |
 | 32 | **Tabs** | `Tabs`, `TabsList`, `TabsTrigger`, `TabsContent`, `Tab` | `Tabs`, `Tab` | `Tabs*` | `Tabs*` | `Tabs` | Sharp `0px` underline & segmented Metro tabs | [x] | [x] | [x] |
-| 33 | **Sidebar / SplitView** | `Sidebar`, `SidebarSection`, `SidebarItem`, `SidebarHeader`, `SidebarFooter`, `SidebarTrigger`, `MasterDetails`, `TitleBar` | `Sidebar*`, `TitleBar` | — | `Sidebar*` | `Sidebar` | Modern UI / UWP `SplitView` + responsive `MasterDetails` (`<720px` stacked / `>=720px` split) + desktop `TitleBar` | [x] | [x] | [x] |
+| 33 | **Sidebar / SplitView** | `Sidebar`, `SidebarSection`, `SidebarItem`, `SidebarHeader`, `SidebarFooter`, `SidebarTrigger`, `MasterDetails`, `TitleBar` | `Sidebar*`, `TitleBar` | — | `Sidebar*` | `Sidebar` | Metro collapsible navigation pane (`SplitView`) + responsive `MasterDetails` (`<720px` stacked / `>=720px` split) + desktop `TitleBar` | [x] | [x] | [x] |
 | 34 | **Breadcrumb, Pagination, Stepper** | `Breadcrumb*`, `Pagination*`, `Stepper`, `StepperItem`, `Menubar*`, `NavigationMenu*` | `Pagination` | `Breadcrumb*`, `Pagination`, `Stepper*` | `Breadcrumb*`, `Pagination`, `Menubar*`, `NavigationMenu*` | `Breadcrumb`, `Pagination` | Sharp Metro breadcrumbs, paginator, step wizard & top menu bar | [x] | [x] | [x] |
 | 35 | **LiveTile & TileGrid** | `Tile` (`LiveTile` alias), `TileGrid` | — | — | — | — | WP Start Screen tiles (`Small 1x1`, `Medium 2x2`, `Wide 4x2`), icon + count + label, `Flip`/`Peek`/`Cycle`/`Iconic` + `Tilt` | [x] | [x] | [x] |
 | 36 | **LongListSelector / JumpList** | `JumpList`, `JumpListGroup` | — | — | — | — | WP grouped list with accent-bordered square letter headers; tap opens 4-col A-Z JumpList grid overlay | [x] | [x] | [x] |
@@ -73,7 +73,7 @@ Complete mapping of every control family across `nsh-omarchy`, `nsh-longbridge`,
 | 55 | **InkPresenter** | `InkPresenter`, `InkPoint`, `InkStroke`, `InkColorRole` | — | — | — | — | Hardware `canvas` handwriting & drawing surface with semantic theme color swatches, `2/4/8pt` pen widths, intersection eraser, undo stack, and clear | [x] | [x] | [x] |
 | 56 | **Map** | `Map`, `MapCoord`, `MapPushpin`, `MapRoute`, `MapLayer` | — | — | — | — | Vector Metro `canvas` map (`Road`/`Aerial`/`Dark`/`Transit`), interactive `0px` pushpins, polyline routes, scale bar, drag-pan & zoom controls | [x] | [x] | [x] |
 | 57 | **CameraViewfinder & Lens** | `CameraViewfinder`, `Lens`, `CameraCaptureResult`, `CameraGridMode`, `CameraFlashMode`, `CameraMode`, `CameraFacing`, `CameraLensFilter`, `CameraLensItem` | — | — | — | — | Lumia Pro Camera viewfinder with tap-to-focus reticle, composition grids, `Lens` switcher, and `canvas` concentric arc dials (`WB`, `Focus`, `ISO`, `Shutter`, `EV`) | [x] | [x] | [x] |
-| 58 | **SemanticZoom** | `SemanticZoom` | — | — | — | — | Two-state WP/UWP pinch & button toggle container transitioning via `Continuum` between detailed content and overview slot | [x] | [x] | [x] |
+| 58 | **SemanticZoom** | `SemanticZoom` | — | — | — | — | Two-state WP/Metro pinch & button toggle container transitioning via `Continuum` between detailed content and overview slot | [x] | [x] | [x] |
 | 59 | **ListView & ReorderMode** | `ListView`, `ListViewItem`, `ListViewSelectionMode`, `ListViewReorderEvent` | — | — | — | — | WP `ListView` supporting `None`/`Single`/`Multiple` selection and `ReorderMode` (grip handles, Move Up/Down, vertical drag-to-reorder with drop indicator) | [x] | [x] | [x] |
 | 60 | **MetroGridHelper** | `MetroGridHelper` | — | — | — | — | Official WP7/WP8 `25x25pt + 12pt` gutter red alignment grid overlay (`PointerEvents::None`) with `24pt` margin & `32pt` tray guides | [x] | [x] | [x] |
 | 61 | **SlideInAnimationGroup** | `SlideInAnimationGroup` | — | — | — | — | Staggered WP `MotionSpec` delay coordinator (`delay_ms`, `distance`, `direction`) integrating automatically with `PivotItem` transitions | [x] | [x] | [x] |

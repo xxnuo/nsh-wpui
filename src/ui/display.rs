@@ -1,4 +1,4 @@
-//! Windows Phone (Metro & Modern UI) display controls:
+//! Windows Phone (Metro UI) display controls:
 //! - Typography ramp: [`Heading`], [`Subheader`], [`Title`], [`Subtitle`],
 //!   [`Body`], [`Caption`], [`Code`], and [`Markdown`]
 //! - Icon & Indicators: [`Icon`], [`Badge`], [`FilterChip`]

@@ -158,7 +158,7 @@ Events: `Navigate(SharedString)` (`route`), `StackChange(Vec<SharedString>)` (`s
 
 - `MasterDetails`: responsive split pane (`breakpoint = 720.0`, `master_width = 300.0`, `master`, `detail`, `detail_title`, `empty_detail`). Events: `DetailOpenChange(bool)`, `Back`.
 - `Tabs`: `value`/`default_value`, `variant` (`TabsVariant`; shorthands `.underline()`, `.segmented()`), `size` (`wp_sizable!`), `accessibility_label`, `children`. Event: `Change(SharedString)`. Parts: `TabsList`, `TabsTrigger`, `TabsContent`, `Tab`.
-- `Sidebar`: Modern UI / UWP `SplitView` (`value`/`default_value`, `open`/`default_open`, `width = 224.0`, `compact_width = 48.0`, `header`, `footer`, `accessibility_label`, `children`). Events: `Change(SharedString)`, `OpenChange(bool)`. Parts: `SidebarSection`, `SidebarItem`, `SidebarHeader`, `SidebarFooter`, `SidebarTrigger`.
+- `Sidebar`: Metro collapsible `SplitView` navigation pane (`value`/`default_value`, `open`/`default_open`, `width = 224.0`, `compact_width = 48.0`, `header`, `footer`, `accessibility_label`, `children`). Events: `Change(SharedString)`, `OpenChange(bool)`. Parts: `SidebarSection`, `SidebarItem`, `SidebarHeader`, `SidebarFooter`, `SidebarTrigger`.
 - `Breadcrumb`: landmark wrapper with `BreadcrumbList`, `BreadcrumbItem`, `BreadcrumbLink`, `BreadcrumbPage`, `BreadcrumbSeparator`, `BreadcrumbEllipsis`.
 - `Pagination`: `page`/`default_page`, `total_pages` (`1`), `visible_pages` (`7`), `disabled`, `accessibility_label`, `children`. Event: `Change(u32)`. Parts: `PaginationContent`, `PaginationItem`, `PaginationLink`, `PaginationPrevious`, `PaginationNext`, `PaginationEllipsis`.
 - `Stepper`: `step`/`default_step`, `orientation` (`Axis::Horizontal`), `selectable`, `children`. Event: `Change(u32)`. Child: `StepperItem`.

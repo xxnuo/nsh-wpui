@@ -93,7 +93,7 @@ fn default_emails() -> Vec<MailMessage> {
             to: "Me".into(),
             subject: "Windows Phone System Update ready".into(),
             preview: "Live Folders, Cortana improvements, and One-Handed mode".into(),
-            body: "Your device is running Windows Phone (Metro & Modern UI). Explore Live Folders on Start and Cortana voice reminders.".into(),
+            body: "Your device is running Windows Phone (Metro UI). Explore Live Folders on Start and Cortana voice reminders.".into(),
             time: "Yesterday".into(),
             unread: true,
             flagged: false,

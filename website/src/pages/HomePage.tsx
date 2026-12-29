@@ -61,7 +61,7 @@ export function HomePage({ strings }: HomePageProps) {
           </div>
         </div>
         <div className="panorama-peek" aria-hidden="true">
-          <div className="panorama-peek-title">metro · modern</div>
+          <div className="panorama-peek-title">metro ui</div>
           <div className="panorama-peek-stat">
             <span className="stat-num">53</span>
             <span className="stat-label">control families</span>

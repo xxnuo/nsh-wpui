@@ -235,7 +235,7 @@ pub fn cat_buttons_actions() -> AnyElement {
 /// Category 3: Text inputs, password/PIN, WordFlow keyboard, phone dialer, and haptics.
 pub fn cat_inputs_keyboards() -> AnyElement {
     let name_val = signal(SharedString::from("Alex Morgan"));
-    let bio_val = signal(SharedString::from("Building Windows Phone Metro & Modern UI in Rust."));
+    let bio_val = signal(SharedString::from("Building Windows Phone 7/8 Metro UI in Rust."));
     let pwd_val = signal(SharedString::from(""));
     let otp_val = signal(SharedString::from(""));
     let wf_text = signal(SharedString::from(""));

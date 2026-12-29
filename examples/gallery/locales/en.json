@@ -22,7 +22,7 @@
   "toast.accent": "Accent: %{name}",
   "toast.lang": "Language: %{lang}",
   "about.version": "1.0 · Pure Rust",
-  "about.description": "Windows Phone Metro & Modern UI, WPToolkit, Coding4Fun & Cimbalino component showcase with native NSH i18n.",
+  "about.description": "Windows Phone 7/8 Metro UI, WPToolkit, Coding4Fun & Cimbalino component showcase with native NSH i18n.",
   "panorama.title": "panorama",
   "panorama.whats_new": "whats new",
   "panorama.whats_new_body": "Full-bleed Windows Phone Panorama Hub with smooth parallax scrolling and zero nested shells.",

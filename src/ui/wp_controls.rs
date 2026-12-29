@@ -1,4 +1,4 @@
-//! Windows Phone (Metro & Modern UI) specialized controls and alignment tools:
+//! Windows Phone (Metro UI) specialized controls and alignment tools:
 //! - [`Map`], [`Pushpin`], and [`UserLocationMarker`]: Vector Metro map with
 //!   `Road`/`Aerial`/`Dark`/`Transit` layers, WPToolkit `maptk:Pushpin` flag-spike
 //!   markers, `maptk:UserLocationMarker` GPS accuracy halo + heading reticle,
@@ -2643,7 +2643,7 @@ pub enum SemanticZoomEvent {
     ViewChange(bool),
 }
 
-/// Windows Phone / UWP two-state [`SemanticZoom`] container supporting pinch
+/// Windows Phone / Metro two-state [`SemanticZoom`] container supporting pinch
 /// gestures and header toggle transitions using Metro [`continuum_in`] motion.
 #[component]
 pub fn SemanticZoom(
