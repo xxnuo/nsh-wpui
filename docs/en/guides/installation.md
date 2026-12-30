@@ -5,7 +5,7 @@ section: guides
 order: 2
 ---
 
-`nsh-wpui` targets **NSH `0.10.1`** and Rust edition **2024**. Choose the Rust setup (default) for native binaries and full compile-time typing, or the TSX setup to consume `nsh-wpui` as an `nshm` package.
+`nsh-wpui` targets **NSH `0.11.1`** and Rust edition **2024**. Choose the Rust setup (default) for native binaries and full compile-time typing, or the TSX setup to consume `nsh-wpui` as an `nshm` package.
 
 ## Rust App Setup
 
@@ -21,7 +21,7 @@ nsh-wpui = { git = "https://github.com/xxnuo/nsh-wpui" }
 # nsh-wpui = { path = "../nsh-wpui" }
 # Or crates.io version (when published)
 # nsh-wpui = "0.1"
-nsh-core = "0.10.1"
+nsh-core = "0.11.1"
 ```
 
 The `chart` feature (`LineChart`, `AreaChart`, `BarChart`, `PieChart`, `ChartContainer`, backed by `nsh-base/plot`) is enabled by default. Disable it if you do not need charts:

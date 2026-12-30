@@ -20,7 +20,7 @@ Add to `Cargo.toml`:
 ```toml
 [dependencies]
 nsh-wpui = { git = "https://github.com/xxnuo/nsh-wpui" }
-nsh-core = "0.10.1"
+nsh-core = "0.11.1"
 ```
 
 Use `wp::init()` (or `wp::init_with`) in your root component:

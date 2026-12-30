@@ -5,7 +5,7 @@ section: guides
 order: 2
 ---
 
-`nsh-wpui` 面向 **NSH `0.10.1`** 与 Rust **2024 edition**。默认推荐 Rust 方式以获得原生二进制与完整编译期类型检查；也可以使用 TSX 方式作为 `nshm` 包引入。
+`nsh-wpui` 面向 **NSH `0.11.1`** 与 Rust **2024 edition**。默认推荐 Rust 方式以获得原生二进制与完整编译期类型检查；也可以使用 TSX 方式作为 `nshm` 包引入。
 
 ## Rust 应用配置
 
@@ -21,7 +21,7 @@ nsh-wpui = { git = "https://github.com/xxnuo/nsh-wpui" }
 # nsh-wpui = { path = "../nsh-wpui" }
 # 或 crates.io 版本（发布后）
 # nsh-wpui = "0.1"
-nsh-core = "0.10.1"
+nsh-core = "0.11.1"
 ```
 
 `chart` 特性（`LineChart`、`AreaChart`、`BarChart`、`PieChart`、`ChartContainer`，底层依赖 `nsh-base/plot`）默认开启。不需要图表时可关闭：

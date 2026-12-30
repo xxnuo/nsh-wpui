@@ -36,9 +36,9 @@ jobs:
             . -> target
             examples/gallery -> target
 
-      - name: Install NSH CLI v0.10.1
+      - name: Install NSH CLI v0.11.1
         run: |
-          curl -fsSL https://github.com/longbridge/nsh/releases/download/v0.10.1/install.sh | NSH_VERSION=v0.10.1 sh
+          curl -fsSL https://github.com/longbridge/nsh/releases/download/v0.11.1/install.sh | NSH_VERSION=v0.11.1 sh
           echo "$HOME/.nsh/bin" >> "$GITHUB_PATH"
 
       - name: Verify NSH and add web component
