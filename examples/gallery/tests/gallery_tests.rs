@@ -118,7 +118,7 @@ fn gallery_panorama_mode_mouse_drag_and_exit() {
     app.wait_for("text:ApplicationBar (live bottom bar)").unwrap();
     app.press("role:button[launch Panorama demo]").unwrap();
     app.wait_for("text:panorama").unwrap();
-    app.wait_for("text:whats new").unwrap();
+    app.wait_for("text:what's new").unwrap();
     assert!(
         !app.shows("text:10:24"),
         "Panorama showcase must not glue a fake status bar onto the screen"
@@ -126,7 +126,7 @@ fn gallery_panorama_mode_mouse_drag_and_exit() {
 
     // Mouse-drag left to swipe to next section ("recent")
     app.drag(
-        "text:whats new",
+        "text:what's new",
         point(px(-220.0), px(0.0)),
         DragOptions::default(),
     )
@@ -204,11 +204,11 @@ fn gallery_wp_toolkit_and_winrt_controls() {
     .unwrap();
     app.wait(Duration::from_millis(80)).unwrap();
     app.press("role:button[wp toolkit & winrt]").unwrap();
-    app.wait_for("text:PhoneTextBox (WPToolkit)").unwrap();
+    app.wait_for("text:phonetextbox (wptoolkit)").unwrap();
 
     // Drag page down to ExpanderView & LongListMultiSelector
     app.drag(
-        "text:PhoneTextBox (WPToolkit)",
+        "text:phonetextbox (wptoolkit)",
         point(px(0.0), px(-500.0)),
         DragOptions::default(),
     )
@@ -234,7 +234,7 @@ fn gallery_wp_toolkit_and_winrt_controls() {
 
     // Drag further down to Coding4Fun RoundToggleButton & AboutPrompt
     app.drag(
-        "text:LongListMultiSelector (WPToolkit)",
+        "text:longlistmultiselector (wptoolkit)",
         point(px(0.0), px(-650.0)),
         DragOptions::default(),
     )
@@ -245,7 +245,7 @@ fn gallery_wp_toolkit_and_winrt_controls() {
         .unwrap();
 
     app.drag(
-        "text:CommandBar, AppBarToggleButton & RoundButtons",
+        "text:commandbar, appbartogglebutton & roundbuttons",
         point(px(0.0), px(-520.0)),
         DragOptions::default(),
     )
@@ -257,7 +257,7 @@ fn gallery_wp_toolkit_and_winrt_controls() {
 
     // Drag down to LoopingSelector, ColorHexagonPicker & MetroFlow
     app.drag(
-        "text:Flyouts, TimeSpanPicker & Coding4Fun Prompts",
+        "text:flyouts, timespanpicker & coding4fun prompts",
         point(px(0.0), px(-620.0)),
         DragOptions::default(),
     )
@@ -266,7 +266,7 @@ fn gallery_wp_toolkit_and_winrt_controls() {
     app.wait_for("text:Mon, Wed, Fri").unwrap();
 
     app.drag(
-        "text:LoopingSelector & RecurringDaysPicker (WPToolkit)",
+        "text:loopingselector & recurringdayspicker (wptoolkit)",
         point(px(0.0), px(-640.0)),
         DragOptions::default(),
     )
@@ -291,14 +291,14 @@ fn gallery_new_wptoolkit_maps_cimbalino_and_coding4fun_controls() {
     .unwrap();
     app.wait(Duration::from_millis(80)).unwrap();
     app.press("role:button[wp toolkit & winrt]").unwrap();
-    app.wait_for("text:PhoneTextBox (WPToolkit)").unwrap();
+    app.wait_for("text:phonetextbox (wptoolkit)").unwrap();
 
     // Calibrated HubTile sizes (Large preset) + ExpanderView NonExpandableHeader
     app.wait_for("text:Weather · Seattle").unwrap();
 
     // Switch LongListMultiSelector to Grid mode
     app.press("role:button[Switch to Grid mode]").unwrap();
-    app.wait_for("text:switch to list mode").unwrap();
+    app.wait_for("text:Switch to List mode").unwrap();
 
     // Open and confirm CustomMessageBox
     app.press("role:button[CustomMessageBox]").unwrap();

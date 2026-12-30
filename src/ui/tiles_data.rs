@@ -271,7 +271,18 @@ pub fn Tile(props: TileProps, cx: Scope<TileEvent>) -> impl IntoElement {
                 .values(MotionChannel::TranslateY, [from_y, 0.0])
                 .values(MotionChannel::Opacity, [0.25, 1.0]),
             );
-        } else if matches!(mode, TileMode::Flip | TileMode::Cycle) {
+        } else if mode == TileMode::Cycle {
+            let (_, h) = tile_wh();
+            let dist = h.max(84.0);
+            let from_y = if flipped { dist } else { -dist };
+            play_motion(
+                &face_motion,
+                MotionSpec::new(
+                    KeyframeTiming::new(tokens::DURATION_SLOW).easing(wp_ease_out()),
+                )
+                .values(MotionChannel::TranslateY, [from_y, 0.0]),
+            );
+        } else if mode == TileMode::Flip {
             let from_rx = if flipped { -90.0 } else { 90.0 };
             play_motion(
                 &face_motion,
@@ -286,6 +297,7 @@ pub fn Tile(props: TileProps, cx: Scope<TileEvent>) -> impl IntoElement {
 
     let front_face = view().size_full().child(dynamic(move || {
         let sz = props.size.get();
+        let mode = props.mode.get();
         if sz == TileSize::Small {
             view()
                 .relative()
@@ -304,13 +316,74 @@ pub fn Tile(props: TileProps, cx: Scope<TileEvent>) -> impl IntoElement {
                 }))
                 .child(dynamic(move || {
                     props.count.get().map(|n| {
-                        typography::caption(text(n.to_string()))
-                            .font_weight(FontWeight::BOLD)
-                            .tabular_nums()
-                            .text_color(tile_fg)
+                        view()
+                            .absolute()
+                            .top(px(4.0))
+                            .right(px(6.0))
+                            .child(
+                                typography::caption(text(n.to_string()))
+                                    .font_weight(FontWeight::BOLD)
+                                    .tabular_nums()
+                                    .text_color(tile_fg),
+                            )
                             .into_element()
                     })
                 }))
+                .into_element()
+        } else if mode == TileMode::Iconic {
+            // WP8 official Iconic template: centered bold icon, prominent top-right count, bottom-left title.
+            let ic_sz = if sz == TileSize::Wide { 56.0 } else { 52.0 };
+            view()
+                .relative()
+                .size_full()
+                .child(
+                    view()
+                        .absolute()
+                        .inset_0()
+                        .flex_row()
+                        .items_center()
+                        .justify_center()
+                        .child(dynamic(move || {
+                            props.icon.get().map(|ic| {
+                                icon(ic)
+                                    .size(px(ic_sz))
+                                    .text_color(tile_fg)
+                                    .into_element()
+                            })
+                        })),
+                )
+                .child(dynamic(move || {
+                    props.count.get().map(|n| {
+                        view()
+                            .absolute()
+                            .top(px(8.0))
+                            .right(px(12.0))
+                            .child(
+                                typography::header(text(n.to_string()))
+                                    .text_size(px(36.0))
+                                    .line_height(px(38.0))
+                                    .tabular_nums()
+                                    .text_color(tile_fg),
+                            )
+                            .into_element()
+                    })
+                }))
+                .child(
+                    view()
+                        .absolute()
+                        .left(px(10.0))
+                        .right(px(10.0))
+                        .bottom(px(8.0))
+                        .child(dynamic(move || {
+                            props.title.get().map(|lbl| {
+                                typography::caption(text(lbl))
+                                    .text_size(px(13.0))
+                                    .text_color(tile_fg)
+                                    .number_of_lines(1)
+                                    .into_element()
+                            })
+                        })),
+                )
                 .into_element()
         } else {
             let ic_sz = if sz == TileSize::Wide { 44.0 } else { 40.0 };
@@ -384,7 +457,6 @@ pub fn Tile(props: TileProps, cx: Scope<TileEvent>) -> impl IntoElement {
                             .flex_row()
                             .items_center()
                             .justify_center()
-                            .gap(px(8.0))
                             .child(dynamic(move || {
                                 props.icon.get().map(|ic| {
                                     icon(ic)
@@ -392,18 +464,24 @@ pub fn Tile(props: TileProps, cx: Scope<TileEvent>) -> impl IntoElement {
                                         .text_color(tile_fg)
                                         .into_element()
                                 })
-                            }))
-                            .child(dynamic(move || {
-                                props.count.get().map(|n| {
+                            })),
+                    )
+                    .child(dynamic(move || {
+                        props.count.get().map(|n| {
+                            view()
+                                .absolute()
+                                .top(px(8.0))
+                                .right(px(10.0))
+                                .child(
                                     typography::header(text(n.to_string()))
                                         .text_size(px(28.0))
                                         .line_height(px(30.0))
                                         .tabular_nums()
-                                        .text_color(tile_fg)
-                                        .into_element()
-                                })
-                            })),
-                    )
+                                        .text_color(tile_fg),
+                                )
+                                .into_element()
+                        })
+                    }))
                     .child(
                         view()
                             .absolute()
@@ -925,6 +1003,7 @@ pub fn JumpList(props: JumpListProps, cx: Scope<JumpListEvent>) -> impl IntoElem
                 })
                 .child(
                     view()
+                        .relative()
                         .size_full()
                         .bg(move || t.scrim())
                         .pt(move || safe_top(tokens::SPACE_4))
@@ -981,125 +1060,93 @@ pub fn JumpList(props: JumpListProps, cx: Scope<JumpListEvent>) -> impl IntoElem
                         })
                         .child(
                             view()
+                                .absolute()
+                                .inset_0()
+                                .on_press(move || set_open(false)),
+                        )
+                        .child(
+                            wp_scroll()
                                 .w_full()
+                                .flex_1()
+                                .min_h(px(0.0))
+                                .scrollbar(false)
                                 .style_when(
                                     move || window().width >= px(600.0),
                                     |s| s.max_w(px(560.0)).self_center(),
                                 )
-                                .bg(move || t.background())
-                                .border_2()
-                                .border_color(move || t.control_border())
-                                .p(px(tokens::SPACE_4))
-                                .flex_col()
-                                .gap(px(tokens::SPACE_3))
                                 .bind_motion(&overlay_motion)
-                        .child(
-                            view()
-                                .flex_row()
-                                .items_center()
-                                .justify_between()
-                                .child(
-                                    typography::kicker(text("jump to"))
-                                        .text_color(move || t.subtle()),
-                                )
                                 .child(
                                     view()
-                                        .role(AccessibilityRole::Button)
-                                        .label("Close JumpList")
-                                        .focusable(true)
-                                        .cursor_pointer()
-                                        .hit_slop(touch_hit_slop(32.0, 32.0))
-                                        .focus_visible(move |s| {
-                                            s.outline(px(tokens::BORDER))
-                                                .outline_color(move || t.accent())
-                                        })
-                                        .size(px(32.0))
-                                        .flex_row()
-                                        .items_center()
-                                        .justify_center()
-                                        .on_press(move || set_open(false))
-                                        .child(
-                                            icon(IconName::Close)
-                                                .size(px(16.0))
-                                                .text_color(move || t.foreground()),
+                                        .grid()
+                                        .grid_cols(4)
+                                        .w_full()
+                                        .gap(px(tokens::SPACE_2))
+                                        .children(
+                                            letters
+                                                .into_iter()
+                                                .enumerate()
+                                                .map(move |(idx, letter)| {
+                                                    let enabled = available
+                                                        .iter()
+                                                        .any(|k| k.eq_ignore_ascii_case(&letter));
+                                                    let k_sel = letter.clone();
+                                                    let k_lbl = letter.to_lowercase();
+                                                    let tile_ref = tile_refs[idx].clone();
+                                                    view()
+                                                        .element_ref(&tile_ref)
+                                                        .role(AccessibilityRole::Button)
+                                                        .focusable(enabled)
+                                                        .disabled(!enabled)
+                                                        .cursor_pointer()
+                                                        .h(px(72.0))
+                                                        .bg(move || {
+                                                            if enabled {
+                                                                t.accent()
+                                                            } else {
+                                                                t.surface()
+                                                            }
+                                                        })
+                                                        .focus_visible(move |s| {
+                                                            s.outline(px(tokens::BORDER))
+                                                                .outline_color(move || t.foreground())
+                                                        })
+                                                        .flex_col()
+                                                        .items_start()
+                                                        .justify_end()
+                                                        .pl(px(10.0))
+                                                        .pb(px(6.0))
+                                                        .on_focus(move || focus_idx.set(Some(idx)))
+                                                        .on_press(move || {
+                                                            if enabled {
+                                                                trigger_haptic(WpHaptic::Selection);
+                                                                if props.active_key.get_untracked().is_none()
+                                                                {
+                                                                    own_active.set(Some(k_sel.clone()));
+                                                                }
+                                                                set_open(false);
+                                                                cx.emit(JumpListEvent::Jump(k_sel.clone()));
+                                                            } else {
+                                                                set_open(false);
+                                                            }
+                                                        })
+                                                        .child(
+                                                            typography::subheader(text(k_lbl))
+                                                                .text_size(px(32.0))
+                                                                .line_height(px(34.0))
+                                                                .text_color(move || {
+                                                                    if enabled {
+                                                                        t.on_accent()
+                                                                    } else {
+                                                                        t.dim()
+                                                                    }
+                                                                }),
+                                                        )
+                                                        .into_element()
+                                                })
+                                                .collect::<Vec<_>>(),
                                         ),
                                 ),
-                        )
-                        .child(
-                            view()
-                                .grid()
-                                .grid_cols(4)
-                                .w_full()
-                                .gap(px(tokens::SPACE_2))
-                                .children(
-                                    letters
-                                        .into_iter()
-                                        .enumerate()
-                                        .map(move |(idx, letter)| {
-                                            let enabled = available
-                                                .iter()
-                                                .any(|k| k.eq_ignore_ascii_case(&letter));
-                                            let k_sel = letter.clone();
-                                            let k_lbl = letter.clone();
-                                            let tile_ref = tile_refs[idx].clone();
-                                            view()
-                                                .element_ref(&tile_ref)
-                                                .role(AccessibilityRole::Button)
-                                                .focusable(enabled)
-                                                .disabled(!enabled)
-                                                .cursor_pointer()
-                                                .h(px(48.0))
-                                                .border_2()
-                                                .border_color(move || {
-                                                    if enabled {
-                                                        t.accent()
-                                                    } else {
-                                                        t.border()
-                                                    }
-                                                })
-                                                .bg(move || {
-                                                    if enabled {
-                                                        t.accent()
-                                                    } else {
-                                                        t.surface()
-                                                    }
-                                                })
-                                                .focus_visible(move |s| {
-                                                    s.outline(px(tokens::BORDER))
-                                                        .outline_color(move || t.foreground())
-                                                })
-                                                .flex_row()
-                                                .items_center()
-                                                .justify_center()
-                                                .on_focus(move || focus_idx.set(Some(idx)))
-                                                .on_press(move || {
-                                                    if enabled {
-                                                        trigger_haptic(WpHaptic::Selection);
-                                                        if props.active_key.get_untracked().is_none()
-                                                        {
-                                                            own_active.set(Some(k_sel.clone()));
-                                                        }
-                                                        set_open(false);
-                                                        cx.emit(JumpListEvent::Jump(k_sel.clone()));
-                                                    }
-                                                })
-                                                .child(
-                                                    typography::title(text(k_lbl)).text_color(
-                                                        move || {
-                                                            if enabled {
-                                                                t.on_accent()
-                                                            } else {
-                                                                t.dim()
-                                                            }
-                                                        },
-                                                    ),
-                                                )
-                                                .into_element()
-                                        })
-                                        .collect::<Vec<_>>(),
-                                ),
                         ),
-                ),
                 )
         },
     );
@@ -1163,7 +1210,7 @@ pub fn JumpListGroup(props: JumpListGroupProps, _cx: Scope<NoEvent>) -> impl Int
         });
     }
 
-    let is_active = computed(move || {
+    let _is_active = computed(move || {
         ctx.is_some_and(|c| {
             c.active
                 .get()
@@ -1187,19 +1234,11 @@ pub fn JumpListGroup(props: JumpListGroupProps, _cx: Scope<NoEvent>) -> impl Int
                         .focusable(true)
                         .cursor_pointer()
                         .size(px(46.0))
-                        .border_2()
-                        .border_color(move || t.accent())
-                        .bg(move || {
-                            if is_active.get() {
-                                t.accent()
-                            } else {
-                                AdaptiveColor::TRANSPARENT
-                            }
-                        })
+                        .bg(move || t.accent())
                         .active(|s| press_tilt(s, || false))
-                        .flex_row()
-                        .items_end()
-                        .justify_start()
+                        .flex_col()
+                        .items_start()
+                        .justify_end()
                         .pl(px(6.0))
                         .pb(px(2.0))
                         .on_press(move || {
@@ -1211,13 +1250,7 @@ pub fn JumpListGroup(props: JumpListGroupProps, _cx: Scope<NoEvent>) -> impl Int
                             typography::title(text(move || props.letter.get().to_lowercase()))
                                 .text_size(px(28.0))
                                 .line_height(px(30.0))
-                                .text_color(move || {
-                                    if is_active.get() {
-                                        t.on_accent()
-                                    } else {
-                                        t.foreground()
-                                    }
-                                }),
+                                .text_color(move || t.on_accent()),
                         ),
                 )
                 .child(dynamic(move || {
@@ -6397,10 +6430,10 @@ mod tests {
         app.pause_clock().unwrap();
 
         app.press("role:button[Jump group a]").unwrap();
-        app.wait_for("text:JUMP TO").unwrap();
+        app.wait_for("text:#").unwrap();
         app.run_for(Duration::from_millis(220)).unwrap();
 
-        let leaf = app.screen().layout("text:JUMP TO").unwrap().unwrap();
+        let leaf = app.screen().layout("text:#").unwrap().unwrap();
         assert!(!leaf.clipped);
         let nodes = app.screen().layout_nodes();
         let by_id: HashMap<_, _> = nodes.iter().map(|n| (n.id, n)).collect();
@@ -6432,10 +6465,10 @@ mod tests {
             top.bounds
         );
 
-        // Close button triggers WpPresence exit (140ms): stays mounted briefly, then unmounts.
-        app.press("role:button[Close JumpList]").unwrap();
-        assert!(app.screen().matches("text:JUMP TO").unwrap());
+        // Pressing Escape triggers WpPresence exit (140ms): stays mounted briefly, then unmounts.
+        app.press_key("Escape").unwrap();
+        assert!(app.screen().matches("text:#").unwrap());
         app.run_for(Duration::from_millis(200)).unwrap();
-        assert!(!app.screen().matches("text:JUMP TO").unwrap());
+        assert!(!app.screen().matches("text:#").unwrap());
     }
 }

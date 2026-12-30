@@ -33,7 +33,7 @@ pub fn cat_typography_icons() -> AnyElement {
                         .w_full()
                         .flex_col()
                         .gap(px(tokens::SPACE_2))
-                        .child(wp::heading("heading 46pt"))
+                        .child(wp::heading("heading 54pt"))
                         .child(wp::subheader("subheader 34pt"))
                         .child(wp::title("title 24pt"))
                         .child(wp::subtitle("subtitle 20pt"))
@@ -363,7 +363,7 @@ pub fn cat_inputs_keyboards() -> AnyElement {
         )
         .child(
             wp::metro_section()
-                .title("WP audio & haptic feedback")
+                .title("wp audio & haptic feedback")
                 .description(
                     "System UI clicks, camera shutter, notifications, DTMF tones, and haptics.",
                 )
@@ -513,7 +513,7 @@ pub fn cat_toggles_pickers() -> AnyElement {
         )
         .child(
             wp::metro_section()
-                .title("ListPicker, DatePicker & TimePicker")
+                .title("listpicker, datepicker & timepicker")
                 .description(
                     "Full Windows Phone expanding ListPicker and looping wheel date/time pickers.",
                 )
@@ -645,7 +645,7 @@ pub fn cat_tiles_lists_data() -> AnyElement {
         )
         .child(
             wp::metro_section()
-                .title("LongListSelector (JumpList)")
+                .title("longlistselector (jumplist)")
                 .description(
                     "Built-in Windows Phone grouped list: tap any accent letter square to open the A–Z overlay.",
                 )
@@ -694,7 +694,7 @@ pub fn cat_tiles_lists_data() -> AnyElement {
         )
         .child(
             wp::metro_section()
-                .title("SemanticZoom")
+                .title("semanticzoom")
                 .description("Tap any row to zoom out to the quick group selector buttons.")
                 .child(
                     wp::semantic_zoom()
@@ -720,7 +720,7 @@ pub fn cat_tiles_lists_data() -> AnyElement {
         )
         .child(
             wp::metro_section()
-                .title("ListView with ReorderMode")
+                .title("listview with reordermode")
                 .description("Move items up/down or toggle reorder mode cleanly.")
                 .child(
                     wp::list_view()
@@ -740,7 +740,7 @@ pub fn cat_tiles_lists_data() -> AnyElement {
                     if wp::is_chinese() {
                         SharedString::from("SwipeItem 滑动操作")
                     } else {
-                        SharedString::from("SwipeItem / SwipeActions")
+                        SharedString::from("swipeitem / swipeactions")
                     }
                 })
                 .description(move || {
@@ -796,7 +796,7 @@ pub fn cat_tiles_lists_data() -> AnyElement {
                     if wp::is_chinese() {
                         SharedString::from("PullToRefresh 下拉刷新")
                     } else {
-                        SharedString::from("PullToRefresh")
+                        SharedString::from("pulltorefresh")
                     }
                 })
                 .description(move || {

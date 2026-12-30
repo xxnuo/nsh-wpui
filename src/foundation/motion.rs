@@ -135,17 +135,25 @@ pub fn transition_transform<E: Styled>(el: E) -> E {
     timing_fast(el.transition_transform())
 }
 
-/// Standard WP press-sink feedback (`0.97` scale while pressed), honoring `idle`
-/// (disabled/loading) and `reduce_motion()`.
+/// Standard WP7/WP8 press-tilt feedback (subtle inward 2.5D tilt + `0.97` depression
+/// while pressed), honoring `idle` (disabled/loading) and `reduce_motion()`.
 pub fn press_tilt(
     s: StyleRefinement,
     idle: impl Fn() -> bool + Copy + 'static,
 ) -> StyleRefinement {
+    let tilt_rad = 2.0_f32.to_radians();
     s.scale(move || {
         if idle() || reduce_motion() {
             1.0_f32
         } else {
             tokens::PRESS_SCALE
+        }
+    })
+    .rotate_x(move || {
+        if idle() || reduce_motion() {
+            Radians(0.0)
+        } else {
+            Radians(-tilt_rad)
         }
     })
 }
@@ -225,9 +233,10 @@ pub fn swivel_in() -> MotionSpec {
         .values(MotionChannel::RotateX, [-45.0, 0.0])
 }
 
-/// WP `Swivel` X-axis dialog/MessageBox exit (`RotateX` `0° -> 45°`, `Opacity` `1 -> 0`).
+/// WP `Swivel` X-axis dialog/MessageBox exit calibrated to Microsoft
+/// `SwivelBackwardOut.xaml` (`RotateX` `0° -> 45°`, `250ms` [`wp_ease_in`], `Opacity` `1 -> 0`).
 pub fn swivel_out() -> MotionSpec {
-    MotionSpec::new(KeyframeTiming::new(tokens::DURATION_FAST).easing(wp_ease_in()))
+    MotionSpec::new(KeyframeTiming::new(tokens::DURATION_NORMAL).easing(wp_ease_in()))
         .values(MotionChannel::Opacity, [1.0, 0.0])
         .values(MotionChannel::RotateX, [0.0, 45.0])
 }

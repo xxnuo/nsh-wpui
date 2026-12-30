@@ -19,7 +19,7 @@ use crate::{
         choices::switch,
         contract_pickers::ringtone_chooser,
         fields::input,
-        shells::{pivot, pivot_item},
+        shells::{app_bar_button, application_bar, pivot, pivot_item},
     },
 };
 
@@ -330,28 +330,12 @@ pub fn AlarmsApp(props: AlarmsAppProps, cx: Scope<AlarmsAppEvent>) -> impl IntoE
                 .gap(px(tokens::SPACE_3))
                 .pb(px(tokens::SPACE_6))
                 .child(
-                    view()
-                        .flex_row()
-                        .items_center()
-                        .justify_between()
-                        .child(
-                            typography::caption(text(move || {
-                                let count = alarms.get().iter().filter(|a| a.enabled).count();
-                                format!("{count} active alarms")
-                            }))
-                            .tabular_nums()
-                            .text_color(move || t.subtle()),
-                        )
-                        .child(
-                            button_primary(move || {
-                                if add_open.get() {
-                                    "cancel new"
-                                } else {
-                                    "+ new alarm"
-                                }
-                            })
-                            .on_press(move || add_open.update(|o| *o = !*o)),
-                        ),
+                    typography::caption(text(move || {
+                        let count = alarms.get().iter().filter(|a| a.enabled).count();
+                        format!("{count} active alarms")
+                    }))
+                    .tabular_nums()
+                    .text_color(move || t.subtle()),
                 )
                 .child({
                     let k_alarms_add = k_alarms.clone();
@@ -362,8 +346,10 @@ pub fn AlarmsApp(props: AlarmsAppProps, cx: Scope<AlarmsAppEvent>) -> impl IntoE
                             let k_save_disp = k_save.clone();
                         view()
                             .w_full()
-                            .p(px(tokens::SPACE_3))
-                            .bg(move || t.chrome())
+                            .py(px(tokens::SPACE_2))
+                            .pl(px(tokens::SPACE_3))
+                            .border_l(px(tokens::ACCENT_BAR))
+                            .border_color(move || t.accent())
                             .flex_col()
                             .gap(px(tokens::SPACE_3))
                             .child(
@@ -900,6 +886,23 @@ pub fn AlarmsApp(props: AlarmsAppProps, cx: Scope<AlarmsAppEvent>) -> impl IntoE
                 .child(timer_panel)
                 .child(stopwatch_panel)
                 .child(world_clock_panel),
+        )
+        .child(
+            application_bar().child(
+                app_bar_button()
+                    .icon(IconName::Add)
+                    .label(move || {
+                        SharedString::from(if add_open.get() {
+                            "cancel new"
+                        } else {
+                            "+ new alarm"
+                        })
+                    })
+                    .on_press(move || {
+                        active_tab.set("alarms".into());
+                        add_open.update(|o| *o = !*o);
+                    }),
+            ),
         )
         .child(
             ringtone_chooser()

@@ -3,9 +3,10 @@
 //! ([`HyperlinkButton`]), [`Toggle`], [`ToggleGroup`], and [`ToggleGroupItem`].
 //!
 //! All controls adhere to Metro sharp `0px` geometry (with `40pt` circular
-//! `2px`-bordered [`IconButton`] rings), reverse-video press inversion,
-//! [`press_tilt`] sink feedback, WP lowercase default button casing (overridable
-//! via `preserve_case`), and reactive [`ThemeScope`](crate::ThemeScope) tokens.
+//! `2px`-bordered [`IconButton`] rings), accent press fills,
+//! [`press_tilt`] sink feedback, original casing by default (`preserve_case = true`,
+//! set `preserve_case = false` for classic WP lowercase), and reactive
+//! [`ThemeScope`](crate::ThemeScope) tokens.
 
 use std::{
     cell::{Cell, RefCell},
@@ -163,11 +164,12 @@ fn rest_bg(t: WpThemeHandle, variant: ButtonVariant, selected: bool) -> Adaptive
         };
     }
     match variant {
-        ButtonVariant::Default | ButtonVariant::Ghost | ButtonVariant::Danger | ButtonVariant::Link => {
-            AdaptiveColor::TRANSPARENT
-        }
+        ButtonVariant::Default
+        | ButtonVariant::Secondary
+        | ButtonVariant::Ghost
+        | ButtonVariant::Danger
+        | ButtonVariant::Link => AdaptiveColor::TRANSPARENT,
         ButtonVariant::Primary => t.accent(),
-        ButtonVariant::Secondary => t.inset(),
     }
 }
 
@@ -179,7 +181,7 @@ fn rest_border(t: WpThemeHandle, variant: ButtonVariant, selected: bool) -> Adap
         };
     }
     match variant {
-        ButtonVariant::Default => t.foreground().opacity(0.45),
+        ButtonVariant::Default => t.control_border(),
         ButtonVariant::Primary => t.accent(),
         ButtonVariant::Secondary => t.border(),
         ButtonVariant::Ghost | ButtonVariant::Link => AdaptiveColor::TRANSPARENT,
@@ -210,9 +212,10 @@ fn hover_bg(t: WpThemeHandle, variant: ButtonVariant, selected: bool) -> Adaptiv
         };
     }
     match variant {
-        ButtonVariant::Default | ButtonVariant::Ghost => t.foreground().opacity(0.08),
+        ButtonVariant::Default | ButtonVariant::Secondary | ButtonVariant::Ghost => {
+            t.foreground().opacity(0.08)
+        }
         ButtonVariant::Primary => t.accent_dark(),
-        ButtonVariant::Secondary => t.foreground().opacity(0.20),
         ButtonVariant::Danger => t.danger().opacity(0.14),
         ButtonVariant::Link => AdaptiveColor::TRANSPARENT,
     }
@@ -222,7 +225,7 @@ fn hover_border(t: WpThemeHandle, variant: ButtonVariant) -> AdaptiveColor {
     match variant {
         ButtonVariant::Default => t.accent(),
         ButtonVariant::Primary => t.accent_dark(),
-        ButtonVariant::Secondary => t.foreground().opacity(0.55),
+        ButtonVariant::Secondary => t.control_border(),
         ButtonVariant::Ghost | ButtonVariant::Link => AdaptiveColor::TRANSPARENT,
         ButtonVariant::Danger => t.danger(),
     }
@@ -246,7 +249,7 @@ fn active_bg(t: WpThemeHandle, variant: ButtonVariant) -> AdaptiveColor {
         ButtonVariant::Primary => t.accent_dark(),
         ButtonVariant::Danger => t.danger(),
         ButtonVariant::Link => t.foreground().opacity(0.12),
-        ButtonVariant::Default | ButtonVariant::Secondary | ButtonVariant::Ghost => t.contrast_bg(),
+        ButtonVariant::Default | ButtonVariant::Secondary | ButtonVariant::Ghost => t.accent(),
     }
 }
 
@@ -255,7 +258,7 @@ fn active_border(t: WpThemeHandle, variant: ButtonVariant) -> AdaptiveColor {
         ButtonVariant::Primary => t.accent_dark(),
         ButtonVariant::Danger => t.danger(),
         ButtonVariant::Link => AdaptiveColor::TRANSPARENT,
-        ButtonVariant::Default | ButtonVariant::Secondary | ButtonVariant::Ghost => t.contrast_bg(),
+        ButtonVariant::Default | ButtonVariant::Secondary | ButtonVariant::Ghost => t.accent(),
     }
 }
 
@@ -264,7 +267,7 @@ fn active_fg(t: WpThemeHandle, variant: ButtonVariant) -> AdaptiveColor {
         ButtonVariant::Primary => t.on_accent(),
         ButtonVariant::Danger => on_danger(t),
         ButtonVariant::Link => t.accent_light(),
-        ButtonVariant::Default | ButtonVariant::Secondary | ButtonVariant::Ghost => t.contrast_fg(),
+        ButtonVariant::Default | ButtonVariant::Secondary | ButtonVariant::Ghost => t.on_accent(),
     }
 }
 
@@ -375,22 +378,22 @@ macro_rules! toggle_look {
                 if joined() {
                     px(0.0)
                 } else {
-                    px(tokens::HAIRLINE)
+                    px(tokens::BORDER)
                 }
             })
             .border_l(move || {
-                if !joined()
-                    || (variant() != ToggleVariant::Ghost && orientation() == Axis::Horizontal)
-                {
+                if !joined() {
+                    px(tokens::BORDER)
+                } else if variant() != ToggleVariant::Ghost && orientation() == Axis::Horizontal {
                     px(tokens::HAIRLINE)
                 } else {
                     px(0.0)
                 }
             })
             .border_t(move || {
-                if !joined()
-                    || (variant() != ToggleVariant::Ghost && orientation() == Axis::Vertical)
-                {
+                if !joined() {
+                    px(tokens::BORDER)
+                } else if variant() != ToggleVariant::Ghost && orientation() == Axis::Vertical {
                     px(tokens::HAIRLINE)
                 } else {
                     px(0.0)
@@ -408,7 +411,7 @@ macro_rules! toggle_look {
                 } else if variant() == ToggleVariant::Ghost {
                     AdaptiveColor::TRANSPARENT
                 } else {
-                    t.foreground().opacity(0.45)
+                    t.control_border()
                 }
             })
             .bg(move || {
@@ -462,9 +465,9 @@ macro_rules! toggle_look {
             .focus_visible(move |s| s.border_color(move || t.accent()).z_index(2))
             .active(move |s| {
                 press_tilt(s, disabled)
-                    .bg(move || t.contrast_bg())
-                    .border_color(move || t.contrast_bg())
-                    .text_color(move || t.contrast_fg())
+                    .bg(move || t.accent())
+                    .border_color(move || t.accent())
+                    .text_color(move || t.on_accent())
             })
             .disabled_style(move |s| {
                 s.bg(move || {
@@ -529,7 +532,7 @@ mod components {
     }
 
     /// Windows Phone (Metro UI) rectangular sharp-edged button (`0px` radius, `2px` border,
-    /// reverse-video press inversion with [`press_tilt`], and WP lowercase default text).
+    /// accent press fill with [`press_tilt`], preserving original casing by default).
     #[component]
     pub fn Button(props: ButtonProps, cx: Scope<ButtonEvent>) -> impl IntoElement {
         let t = crate::theme::scoped_theme();
@@ -583,12 +586,7 @@ mod components {
             .border(move || {
                 if variant.get() == ButtonVariant::Link {
                     px(0.0)
-                } else if group.is_some()
-                    || matches!(
-                        variant.get(),
-                        ButtonVariant::Default | ButtonVariant::Secondary | ButtonVariant::Danger
-                    )
-                {
+                } else if group.is_some() {
                     px(tokens::HAIRLINE)
                 } else {
                     px(tokens::BORDER)
@@ -768,7 +766,6 @@ mod components {
                 } else {
                     match variant.get() {
                         IconButtonVariant::Primary => t.accent(),
-                        IconButtonVariant::Secondary => t.surface(),
                         _ => AdaptiveColor::TRANSPARENT,
                     }
                 }
@@ -802,7 +799,6 @@ mod components {
                     } else {
                         match variant.get() {
                             IconButtonVariant::Primary => t.accent_dark(),
-                            IconButtonVariant::Secondary => t.inset(),
                             IconButtonVariant::Danger => t.danger().opacity(0.14),
                             _ => t.foreground().opacity(0.10),
                         }
@@ -826,17 +822,17 @@ mod components {
                     .bg(move || match variant.get() {
                         IconButtonVariant::Primary => t.accent_dark(),
                         IconButtonVariant::Danger => t.danger(),
-                        _ => t.contrast_bg(),
+                        _ => t.accent(),
                     })
                     .border_color(move || match variant.get() {
                         IconButtonVariant::Primary => t.accent_dark(),
                         IconButtonVariant::Danger => t.danger(),
-                        _ => t.contrast_bg(),
+                        _ => t.accent(),
                     })
                     .text_color(move || match variant.get() {
                         IconButtonVariant::Primary => t.on_accent(),
                         IconButtonVariant::Danger => on_danger(t),
-                        _ => t.contrast_fg(),
+                        _ => t.on_accent(),
                     })
             })
             .disabled_style(move |s| {
@@ -1369,8 +1365,8 @@ mod components {
             .style_when(
                 move || joined.get() && variant.get() != ToggleVariant::Ghost,
                 |s| {
-                    s.border(px(tokens::HAIRLINE))
-                        .border_color(move || t.foreground().opacity(0.35))
+                    s.border(px(tokens::BORDER))
+                        .border_color(move || t.control_border())
                         .overflow_hidden()
                 },
             )

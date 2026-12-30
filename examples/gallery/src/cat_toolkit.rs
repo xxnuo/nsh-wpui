@@ -186,7 +186,7 @@ pub fn cat_wp_toolkit_winrt() -> AnyElement {
         .pb(px(tokens::SPACE_6))
         .child(
             wp::metro_section()
-                .title("PhoneTextBox (WPToolkit)")
+                .title("phonetextbox (wptoolkit)")
                 .description(
                     "Watermark hint, embedded ActionIcon button, and tabular_nums length counter.",
                 )
@@ -215,7 +215,7 @@ pub fn cat_wp_toolkit_winrt() -> AnyElement {
         )
         .child(
             wp::metro_section()
-                .title("HubTile & TurnstileFeather (WPToolkit)")
+                .title("hubtile & turnstilefeather (wptoolkit)")
                 .description(
                     "Calibrated Small (99x99), Medium (173x173) & Large (358x173) HubTiles with notification panels and TurnstileFeather.",
                 )
@@ -298,7 +298,7 @@ pub fn cat_wp_toolkit_winrt() -> AnyElement {
         )
         .child(
             wp::metro_section()
-                .title("ExpanderView (WPToolkit)")
+                .title("expanderview (wptoolkit)")
                 .description(
                     "Outlook Mail conversation expander with left circle toggle, 3px vertical connector line, and NonExpandable state.",
                 )
@@ -328,7 +328,7 @@ pub fn cat_wp_toolkit_winrt() -> AnyElement {
         )
         .child(
             wp::metro_section()
-                .title("LongListMultiSelector (WPToolkit)")
+                .title("longlistmultiselector (wptoolkit)")
                 .description(
                     "Switch between List mode (left-edge checkboxes) and Grid mode (top-right accent check badges).",
                 )
@@ -383,7 +383,7 @@ pub fn cat_wp_toolkit_winrt() -> AnyElement {
         )
         .child(
             wp::metro_section()
-                .title("TransferControl (WPToolkit)")
+                .title("transfercontrol (wptoolkit)")
                 .description("Background download queue row with Pause / Resume / Cancel controls.")
                 .child(
                     wp::transfer_control()
@@ -406,7 +406,7 @@ pub fn cat_wp_toolkit_winrt() -> AnyElement {
         )
         .child(
             wp::metro_section()
-                .title("GridView (WP8 WinRT XAML)")
+                .title("gridview (wp8 winrt xaml)")
                 .description("Uniform sharp Metro tile grid with multi-selection check badges.")
                 .child(
                     view()
@@ -430,7 +430,7 @@ pub fn cat_wp_toolkit_winrt() -> AnyElement {
         )
         .child(
             wp::metro_section()
-                .title("CommandBar, AppBarToggleButton & RoundButtons")
+                .title("commandbar, appbartogglebutton & roundbuttons")
                 .description(
                     "WP8 WinRT CommandBar toggle/separator buttons and Coding4Fun standalone circular buttons.",
                 )
@@ -503,7 +503,7 @@ pub fn cat_wp_toolkit_winrt() -> AnyElement {
         )
         .child(
             wp::metro_section()
-                .title("Hub & HubSection (WP8 WinRT XAML)")
+                .title("hub & hubsection (wp8 winrt xaml)")
                 .description("Interactive HubSection headers with SEE MORE › navigation cues.")
                 .child(
                     view()
@@ -539,7 +539,7 @@ pub fn cat_wp_toolkit_winrt() -> AnyElement {
         )
         .child(
             wp::metro_section()
-                .title("Flyouts, TimeSpanPicker & Coding4Fun Prompts")
+                .title("flyouts, timespanpicker & coding4fun prompts")
                 .description(
                     "ListPickerFlyout, PickerFlyout, TimeSpanPicker (HH:MM:SS), InputPrompt, and AboutPrompt.",
                 )
@@ -586,7 +586,7 @@ pub fn cat_wp_toolkit_winrt() -> AnyElement {
         )
         .child(
             wp::metro_section()
-                .title("LoopingSelector & RecurringDaysPicker (WPToolkit)")
+                .title("loopingselector & recurringdayspicker (wptoolkit)")
                 .description(
                     "Infinite vertical looping drum tile wheel and Alarms day-of-week recurrence summarizer.",
                 )
@@ -622,7 +622,7 @@ pub fn cat_wp_toolkit_winrt() -> AnyElement {
         )
         .child(
             wp::metro_section()
-                .title("SpeechTextBox & ChatBubbleTextBox")
+                .title("speechtextbox & chatbubbletextbox")
                 .description(
                     "WP8 SpeechTextBox dictation bar and Coding4Fun ChatBubbleTextBox with speech tail.",
                 )
@@ -648,7 +648,7 @@ pub fn cat_wp_toolkit_winrt() -> AnyElement {
         )
         .child(
             wp::metro_section()
-                .title("ColorHexagonPicker & MetroFlow (Coding4Fun)")
+                .title("colorhexagonpicker & metroflow (coding4fun)")
                 .description(
                     "127-cell Coding4Fun hexagonal color palette and 120pt expanding MetroFlow strip.",
                 )
@@ -679,7 +679,7 @@ pub fn cat_wp_toolkit_winrt() -> AnyElement {
         )
         .child(
             wp::metro_section()
-                .title("AppBarPrompt, ProgressOverlay, TileNotification & Diagnostics")
+                .title("appbarprompt, progressoverlay, tilenotification & diagnostics")
                 .description(
                     "Bottom command prompt, busy ProgressOverlay, TileNotification, RelativeTimeText, and MemoryCounter.",
                 )
@@ -756,7 +756,7 @@ pub fn cat_wp_toolkit_winrt() -> AnyElement {
         )
         .child(
             wp::metro_section()
-                .title("CustomMessageBox & GestureListener")
+                .title("custommessagebox & gesturelistener")
                 .description(
                     "WPToolkit CustomMessageBox, HeaderedContentControl, HeaderedItemsControl, and declarative GestureListener.",
                 )
@@ -839,7 +839,7 @@ pub fn cat_wp_toolkit_winrt() -> AnyElement {
         )
         .child(
             wp::metro_section()
-                .title("PropertyGrid & Maps Toolkit")
+                .title("propertygrid & maps toolkit")
                 .description(
                     "Cimbalino PropertyGrid with Metro accent groups plus WPToolkit Pushpin & UserLocationMarker.",
                 )
@@ -886,7 +886,7 @@ pub fn cat_wp_toolkit_winrt() -> AnyElement {
         )
         .child(
             wp::metro_section()
-                .title("ChatBubble, SuperSlider & Colors")
+                .title("chatbubble, superslider & colors")
                 .description(
                     "Coding4Fun ChatBubble tails, SuperSlider with step snapping, ColorSlider, and 2D ColorSpectrumPicker.",
                 )
@@ -940,7 +940,7 @@ pub fn cat_wp_toolkit_winrt() -> AnyElement {
         )
         .child(
             wp::metro_section()
-                .title("ImageTile & Coding4Fun Buttons")
+                .title("imagetile & coding4fun buttons")
                 .description(
                     "Coding4Fun 3x3 mosaic ImageTile, borderless OpacityToggleButton, and 2px RectangularButton.",
                 )
@@ -1007,7 +1007,7 @@ pub fn cat_wp_toolkit_winrt() -> AnyElement {
         )
         .child(
             wp::metro_section()
-                .title("Prompts, LockScreen & DateTime")
+                .title("prompts, lockscreen & datetime")
                 .description(
                     "MessagePrompt, PasswordInputPrompt, ToastPrompt, miniature WP8 LockScreenPreview, and all 6 WpDateTimeText formats.",
                 )

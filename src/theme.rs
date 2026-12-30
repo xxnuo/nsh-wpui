@@ -500,11 +500,11 @@ impl Theme {
                     on_accent,
                     border: ca(0xFFFFFF38),
                     control_border: c(0xFFFFFF),
-                    input_bg: c(0x0A0A0A),
-                    input_idle: c(0x141414),
-                    input_idle_border: ca(0xFFFFFF4D),
-                    input_fg: c(0xFFFFFF),
-                    danger: c(0xF04438),
+                    input_bg: c(0xFFFFFF),
+                    input_idle: ca(0xFFFFFFD6),
+                    input_idle_border: ca(0x00000000),
+                    input_fg: c(0x000000),
+                    danger: c(0xE51400),
                     warning: c(0xF09609),
                     success: c(0x339933),
                     info: c(0x1BA1E2),
@@ -536,12 +536,12 @@ impl Theme {
                     control_border: c(0x000000),
                     input_bg: c(0xFFFFFF),
                     input_idle: ca(0x00000014),
-                    input_idle_border: ca(0x00000059),
+                    input_idle_border: ca(0x0000009E),
                     input_fg: c(0x000000),
                     danger: c(0xE51400),
-                    warning: c(0xD97706),
-                    success: c(0x107C10),
-                    info: c(0x0078D7),
+                    warning: c(0xF09609),
+                    success: c(0x339933),
+                    info: c(0x1BA1E2),
                     scrim: ca(0xFFFFFFB8),
                     chart: [accent, c(0x008A00), c(0xFA6800), c(0x6A00FF), c(0xD80073)],
                 }
@@ -659,27 +659,27 @@ impl Theme {
         self.control_border
     }
 
-    /// Text box focused background (`#0A0A0A` dark / `#FFFFFF` light).
+    /// `PhoneTextBoxEditBackgroundBrush` (`#FFFFFF` in both dark and light themes).
     pub fn input_bg(&self) -> Hsla {
         self.input_bg
     }
 
-    /// Idle text box surface (`#141414` dark / subtle tint light).
+    /// `PhoneTextBoxBrush` idle text box surface (`#FFFFFFD6` dark / `#00000014` light).
     pub fn input_idle(&self) -> Hsla {
         self.input_idle
     }
 
-    /// Idle text box border (30% white in dark / 35% black in light).
+    /// Idle text box border (transparent on solid idle block in dark / high-contrast stroke in light).
     pub fn input_idle_border(&self) -> Hsla {
         self.input_idle_border
     }
 
-    /// Text box foreground (`#FFFFFF` dark / `#000000` light).
+    /// `PhoneTextBoxForegroundBrush` (`#000000` in both dark and light themes).
     pub fn input_fg(&self) -> Hsla {
         self.input_fg
     }
 
-    /// Validation error and destructive action brush (`#F04438` dark / `#E51400` light).
+    /// Validation error and destructive action brush (official WP8 Red `#E51400`).
     pub fn danger(&self) -> Hsla {
         self.danger
     }

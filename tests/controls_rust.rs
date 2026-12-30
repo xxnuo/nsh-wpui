@@ -1998,7 +1998,7 @@ fn r2_global_hud_overlays_volume_oobe_power_cortana_and_calls() {
         DragOptions::default(),
     )
     .unwrap();
-    app.wait_for("text:Goodbye").unwrap();
+    app.wait_for("text:goodbye").unwrap();
     app.wait_for("text:hud:ring=19:oobe=Lumia owner:pwr=true:cort=42 * 3:call=false:mute=true:dtmf=5")
         .unwrap();
 }

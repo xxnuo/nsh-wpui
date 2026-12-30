@@ -73,7 +73,7 @@ pub enum CheckedEvent {
 }
 
 /// Windows Phone `CheckBox`: `30x30` sharp square with `2px` border,
-/// `contrast_bg` fill and [`IconName::Check`] mark when checked, and a `44pt`
+/// `accent` fill and [`IconName::Check`] mark when checked, and a `44pt`
 /// touch-friendly hit row.
 #[component]
 pub fn Checkbox(props: CheckboxProps, cx: Scope<CheckedEvent>) -> impl IntoElement {
@@ -134,10 +134,8 @@ pub fn Checkbox(props: CheckboxProps, cx: Scope<CheckedEvent>) -> impl IntoEleme
                             t.disabled()
                         } else if invalid.get() {
                             t.danger()
-                        } else if indeterminate.get() {
+                        } else if indeterminate.get() || checked() {
                             t.accent()
-                        } else if checked() {
-                            t.contrast_bg()
                         } else {
                             t.control_border()
                         }
@@ -145,10 +143,8 @@ pub fn Checkbox(props: CheckboxProps, cx: Scope<CheckedEvent>) -> impl IntoEleme
                     .bg(move || {
                         if disabled.get() {
                             AdaptiveColor::TRANSPARENT
-                        } else if indeterminate.get() {
+                        } else if indeterminate.get() || checked() {
                             t.accent()
-                        } else if checked() {
-                            t.contrast_bg()
                         } else {
                             AdaptiveColor::TRANSPARENT
                         }
@@ -164,7 +160,7 @@ pub fn Checkbox(props: CheckboxProps, cx: Scope<CheckedEvent>) -> impl IntoEleme
                         if disabled.get() {
                             t.disabled()
                         } else {
-                            t.contrast_fg()
+                            t.on_accent()
                         }
                     })
                 }))
@@ -363,26 +359,32 @@ pub fn Switch(props: SwitchProps, cx: Scope<CheckedEvent>) -> impl IntoElement {
     let fill_bar = motion::transition_colors(
         view()
             .absolute()
-            .top(move || px(if is_small() { SWITCH_SM_FILL_INSET } else { SWITCH_FILL_INSET }))
-            .left(move || px(if is_small() { SWITCH_SM_FILL_INSET } else { SWITCH_FILL_INSET }))
-            .h(move || px(if is_small() { SWITCH_SM_FILL_H } else { SWITCH_FILL_H }))
+            .top(px(0.0))
+            .left(move || {
+                px(-(if is_small() { SWITCH_SM_TRAVEL } else { SWITCH_TRAVEL }) - 4.0)
+            })
+            .h_full()
             .w(move || {
-                if checked() {
-                    px(if is_small() { SWITCH_SM_FILL_W } else { SWITCH_FILL_W })
-                } else {
-                    px(0.0)
-                }
+                px((if is_small() { SWITCH_SM_FILL_W } else { SWITCH_FILL_W }) + 4.0)
             })
             .bg(move || {
                 if disabled.get() {
                     t.control_border()
-                } else if checked() {
-                    t.accent()
                 } else {
-                    AdaptiveColor::TRANSPARENT
+                    t.accent()
                 }
             }),
-    );
+    )
+    .bind_translate_x(&thumb_x);
+
+    let fill_clip = view()
+        .absolute()
+        .top(move || px(if is_small() { SWITCH_SM_FILL_INSET } else { SWITCH_FILL_INSET }))
+        .left(move || px(if is_small() { SWITCH_SM_FILL_INSET } else { SWITCH_FILL_INSET }))
+        .w(move || px(if is_small() { SWITCH_SM_FILL_W } else { SWITCH_FILL_W }))
+        .h(move || px(if is_small() { SWITCH_SM_FILL_H } else { SWITCH_FILL_H }))
+        .overflow_hidden()
+        .child(fill_bar);
 
     let frame = motion::transition_colors(
         view()
@@ -399,7 +401,7 @@ pub fn Switch(props: SwitchProps, cx: Scope<CheckedEvent>) -> impl IntoElement {
             .relative()
             .w(move || px(if is_small() { SWITCH_SM_CAVITY_W } else { SWITCH_CAVITY_W }))
             .h(move || px(if is_small() { SWITCH_SM_CAVITY_H } else { SWITCH_CAVITY_H }))
-            .child(fill_bar),
+            .child(fill_clip),
     );
 
     let track = view()

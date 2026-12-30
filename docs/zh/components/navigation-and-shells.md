@@ -6,7 +6,10 @@ order: 8
 galleryCategory: "navigation"
 ---
 
-`nsh-wpui` 同时提供可组合的 Windows Phone 系统外观组件（`WpShell`、`StatusBar`、`ApplicationBar`、`SystemNavBar`、`Panorama`、`Pivot`、`StartScreen`、`AppList`）以及自适应桌面/平板导航控件（`MasterDetails`、`Tabs`、`Sidebar`、`Breadcrumb`、`Pagination`、`Stepper`、`TitleBar`、`Menubar`、`NavigationMenu`）。
+`nsh-wpui` 将导航与外壳组件明确划分为两个层级，并统一采用无阴影平直角 WP7/8 Metro 视觉语言：
+
+- **WP7/8 原生 Metro 导航组件**：`WpShell`、`StatusBar`、`ApplicationBar`（`72pt`）、`SystemNavBar`、`Panorama`（`96pt` 主标题）、`Pivot`（`54pt` 标题）、`StartScreen` 与 `AppList`。移动端与纯正 Windows Phone 体验优先使用这一层。
+- **跨端桌面扩展层**：`Sidebar`、`Tabs`、`Hub`、`CommandBar`、`Menubar`、`Breadcrumb`、`MasterDetails`、`Pagination`、`Stepper`、`TitleBar` 与 `NavigationMenu`。为桌面/平板宽屏保留完整公开 API，同时保持 Metro 排版与高对比度交互风格。
 
 本页覆盖全部 18 个导航与外壳组件及 `use_wp_nav()`。如需开箱即用且内置 21 款应用的全系统外壳，请参见[内置应用](./builtin-apps.md)。
 
@@ -90,7 +93,7 @@ export function NavigationExample() {
 }
 ```
 
-## Windows Phone 系统外观
+## WP7/8 原生 Metro 系统外观与导航
 
 ### WpShell（Rust 别名：`PhoneShell`）
 
@@ -114,17 +117,17 @@ export function NavigationExample() {
 
 ### ApplicationBar 与 SystemNavBar
 
-- `ApplicationBar`：`mode`（`AppBarMode`，紧凑 `64pt` / 迷你 `29pt`）、`open`/`default_open`、`children`。事件：`OpenChange(bool)`。子组件：`AppBarButton`（`icon`、`label`、`disabled`、`accessibility_label`；事件 `Press`）、`AppBarMenuItem`（`label`、`disabled`；事件 `Press`）。另导出 `AppBarToggleButton`、`AppBarSeparator` 与 `CommandBar`。
+- `ApplicationBar`：`mode`（`AppBarMode`，标准 `72pt` `APPBAR_H` / 迷你 `29pt` `APPBAR_MINI_H`）、`open`/`default_open`、`children`。事件：`OpenChange(bool)`。子组件：`AppBarButton`（`icon`、`label`、`disabled`、`accessibility_label`；事件 `Press`）、`AppBarMenuItem`（`label`、`disabled`；事件 `Press`）。另导出 `AppBarToggleButton`、`AppBarSeparator` 与 `CommandBar`（跨端/WinRT 扩展）。
 - `SystemNavBar`：`compact`（`false`）、`can_go_back`（`true`）。事件：`Back`、`TaskSwitcher`（长按返回键）、`Start`、`OneHanded`（长按 Start 键）、`Search`。
 
-## Hub 与桌面启动器
+## WP7/8 原生 Hub 与启动器
 
-- `Panorama`：三层视差滚动（背景 `0.18x`、`72pt` 大标题 `0.42x`、分区 `1.0x`）与循环吸附。Props：`title`、`active`/`default_active`、`preserve_case`、`backdrop`（`Option<Slot>`）、`children`。事件：`Change(u32)`（`index`）。子组件 `PanoramaSection`：`header`、`preserve_case`、`width`（`312.0`）、`children`。
+- `Panorama`：三层视差滚动（背景 `0.18x`、`96pt` `TYPE_PANORAMA` 大标题 `0.42x`、分区 `1.0x`）与循环吸附。Props：`title`、`active`/`default_active`、`preserve_case`、`backdrop`（`Option<Slot>`）、`children`。事件：`Change(u32)`（`index`）。子组件 `PanoramaSection`：`header`、`preserve_case`、`width`（`312.0`）、`children`。
 - `Pivot`（别名 `LockablePivot`）：`title`、`active`/`default_active`、`preserve_case`、`is_locked`（`false`）、`children`。事件：`Change(SharedString)`（`active`）。子组件 `PivotItem`：`header`、`value`、`disabled`、`children`。
 - `StartScreen`：4/6 列动态磁贴网格，右滑进入 `AppList`。Props：`view`/`default_view`（`StartScreenView`）、`editing`、`more_tiles`（`true`）、`wallpaper`、`wallpaper_preset`（`Option<WpWallpaperPreset>`）、`transparent_tiles`、`show_header`、`tiles`、`apps`、`app_list`（`Option<Slot>`）、`children`。事件：`ViewChange(StartScreenView)`、`Launch(SharedString)`、`Unpin(SharedString)`、`Resize(SharedString, StartTileSize)`、`Reorder { id, to_index }`、`FolderToggle(SharedString)`、`Pin(SharedString)`、`EditingChange(bool)`。
 - `AppList`：带 `"new"` 分组与 JumpList 的 A–Z 应用列表。Props：`apps`、`query`、`searchable`（`true`）、`collapsible_search`、`show_pin_button`（`true`）、`children`。事件：`Launch`、`PinToStart`、`Rate`、`Uninstall`、`QueryChange`、`Jump`。
 
-## 路由与自适应导航
+## 路由与跨端桌面扩展层
 
 ### NavigationFrame 与 `use_wp_nav()`
 
@@ -140,7 +143,9 @@ export function NavigationExample() {
 
 事件：`Navigate(SharedString)`（`route`）、`StackChange(Vec<SharedString>)`（`stack`）、`Back`、`Forward`。
 
-### MasterDetails、Tabs、Sidebar 与桌面栏
+### 跨端桌面扩展层（`MasterDetails`、`Tabs`、`Sidebar`、`Menubar`、`Breadcrumb`、`Hub`、`CommandBar`）
+
+> 以上控件属于面向桌面与平板场景的跨端扩展层，而非 WP7/8 原生手机导航栏；它们在保留完整公开 API 的前提下统一遵循无阴影 Metro 视觉规范。
 
 - `MasterDetails`：响应式分栏（`breakpoint = 720.0`、`master_width = 300.0`、`master`、`detail`、`detail_title`、`empty_detail`）。事件：`DetailOpenChange(bool)`、`Back`。
 - `Tabs`：`value`/`default_value`、`variant`（`TabsVariant`；简写 `.underline()`、`.segmented()`）、`size`（`wp_sizable!`）、`accessibility_label`、`children`。事件：`Change(SharedString)`。子组件：`TabsList`、`TabsTrigger`、`TabsContent`、`Tab`。

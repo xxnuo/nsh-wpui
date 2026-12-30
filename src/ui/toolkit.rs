@@ -1297,17 +1297,19 @@ pub fn LongListMultiSelector(
                             .label(format!("Jump group {g_lbl}"))
                             .focusable(true)
                             .cursor_pointer()
-                            .size(px(42.0))
-                            .border_2()
-                            .border_color(move || t.accent())
-                            .items_end()
-                            .justify_start()
-                            .pl(px(5.0))
+                            .size(px(44.0))
+                            .bg(move || t.accent())
+                            .flex_col()
+                            .items_start()
+                            .justify_end()
+                            .pl(px(6.0))
                             .pb(px(2.0))
                             .on_press(move || jump_open.update(|v| *v = !*v))
                             .child(
                                 typography::title(text(g_lbl.to_lowercase()))
-                                    .text_color(move || t.foreground()),
+                                    .text_size(px(28.0))
+                                    .line_height(px(30.0))
+                                    .text_color(move || t.on_accent()),
                             ),
                     );
                 }

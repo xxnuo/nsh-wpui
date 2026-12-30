@@ -25,15 +25,17 @@ Every `nsh-wpui` surface resolves its palette from a unified semantic model buil
 | `contrast-fg` | `#000000` | `#FFFFFF` | `PhoneContrastForegroundBrush` |
 | `border` | `#FFFFFF38` | `#00000033` | Subtle `1px` hairline divider |
 | `control-border` | `#FFFFFF` | `#000000` | High-contrast `2px` control outline |
-| `input-bg` | `#FFFFFF` | `#FFFFFF` | Focused text box background |
-| `input-idle` | `#FFFFFFD6` | `#00000014` | Idle text box fill |
+| `input-bg` | `#FFFFFF` | `#FFFFFF` | Focused text box background (`3px` Accent focus border) |
+| `input-idle` | `#FFFFFFD6` | `#00000014` | Idle text box fill (WP7/8 solid light-gray block in dark) |
 | `input-idle-border` | `#00000000` | `#0000009E` | Idle text box stroke |
-| `input-fg` | `#000000` | `#000000` | Text box foreground |
-| `danger` | `#E51400` | `#E51400` | Destructive / validation error brush |
-| `warning` | `#F09609` | `#D97706` | Warning semantic brush |
-| `success` | `#339933` | `#107C10` | Success semantic brush |
-| `info` | `#1BA1E2` | `#0078D7` | Informational semantic brush |
+| `input-fg` | `#000000` | `#000000` | Text box foreground (pure black in both modes) |
+| `danger` | `#E51400` | `#E51400` | Official WP7/8 destructive / validation error brush |
+| `warning` | `#F09609` | `#F09609` | Official WP7/8 warning semantic brush |
+| `success` | `#339933` | `#339933` | Official WP7/8 success semantic brush |
+| `info` | `#1BA1E2` | `#1BA1E2` | Official WP7/8 informational semantic brush |
 | `scrim` | `#000000AD` | `#FFFFFFB8` | `PhoneSemitransparentBrush` modal scrim |
+
+> **WP7/8 Dark-Mode Input & Semantic Palette Spec**: In `ThemeMode::Dark`, text boxes rest as translucent light-gray solid blocks (`#FFFFFFD6`) with `#000000` text and no outer stroke, switching to pure white (`#FFFFFF`) with `#000000` text and a `3px` (`tokens::ACCENT_BAR`) Accent border on focus. Both `Dark` and `Light` modes share the unified official WP7/8 semantic colors: `danger #E51400`, `warning #F09609`, `success #339933`, and `info #1BA1E2`.
 
 ## Official Windows Phone 8 Accents (`WpAccent`)
 
@@ -200,7 +202,7 @@ pub fn ScopedCard() -> impl IntoElement {
 
 The repository ships a complete NSH `cssVars` theme file at `themes/wpui.json` defining:
 
-- `theme`: `"radius": "0rem"`, `"font-sans"` (Open Sans + Segoe + CJK stack), and `"font-mono"`.
+- `theme`: `"radius": "0rem"`, `"font-sans"` (`Segoe WP` prioritized ahead of bundled `Open Sans` + CJK stack), and `"font-mono"`.
 - `light` and `dark`: All standard NSH/shadcn roles (`background`, `foreground`, `card`, `popover`, `primary`, `secondary`, `muted`, `accent`, `destructive`, `border`, `input`, `ring`, `chart-1`..`chart-5`, `sidebar-*`) plus Windows Phone semantic tokens (`surface`, `inset`, `chrome`, `subtle`, `dim`, `disabled`, `contrast-bg`, `contrast-fg`, `wp-accent`, `wp-accent-dark`, `wp-accent-light`, `on-accent`, `control-border`, `input-bg`, `input-idle`, `input-idle-border`, `input-fg`, `danger`, `warning`, `success`, `info`, `scrim`).
 
 Generate a custom JSON file programmatically from any light/dark `Theme` pair with `Theme::theme_json(&light_theme, &dark_theme)`. If `themes/wpui.json` is loaded via `nsh.json` without calling `Theme::apply()`, `nsh-wpui` automatically respects those surface tokens.

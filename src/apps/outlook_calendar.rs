@@ -1382,12 +1382,21 @@ pub fn CalendarApp(props: CalendarAppProps, _cx: Scope<CalendarAppEvent>) -> imp
                                                                 .role(AccessibilityRole::Button)
                                                                 .label(label)
                                                                 .cursor_pointer()
-                                                                .p(px(tokens::SPACE_3))
+                                                                .py(px(tokens::SPACE_2))
+                                                                .px(px(tokens::SPACE_2))
+                                                                .border_l(px(tokens::ACCENT_BAR))
+                                                                .border_color(move || {
+                                                                    if is_sel() {
+                                                                        t.accent()
+                                                                    } else {
+                                                                        AdaptiveColor::TRANSPARENT
+                                                                    }
+                                                                })
                                                                 .bg(move || {
                                                                     if is_sel() {
                                                                         t.accent().opacity(0.22)
                                                                     } else {
-                                                                        t.inset()
+                                                                        AdaptiveColor::TRANSPARENT
                                                                     }
                                                                 })
                                                                 .flex_row()

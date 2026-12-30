@@ -25,15 +25,17 @@ order: 3
 | `contrast-fg` | `#000000` | `#FFFFFF` | `PhoneContrastForegroundBrush` |
 | `border` | `#FFFFFF38` | `#00000033` | `1px` 细分隔线 |
 | `control-border` | `#FFFFFF` | `#000000` | 高对比度 `2px` 控件描边 |
-| `input-bg` | `#FFFFFF` | `#FFFFFF` | 聚焦态输入框背景 |
-| `input-idle` | `#FFFFFFD6` | `#00000014` | 常态输入框填充 |
+| `input-bg` | `#FFFFFF` | `#FFFFFF` | 聚焦态输入框背景（搭配 `3px` Accent 聚焦框） |
+| `input-idle` | `#FFFFFFD6` | `#00000014` | 常态输入框填充（Dark 模式为 WP7/8 浅灰实心块） |
 | `input-idle-border` | `#00000000` | `#0000009E` | 常态输入框边框 |
-| `input-fg` | `#000000` | `#000000` | 输入框文字颜色 |
-| `danger` | `#E51400` | `#E51400` | 危险操作与校验错误色 |
-| `warning` | `#F09609` | `#D97706` | 警告语义色 |
-| `success` | `#339933` | `#107C10` | 成功语义色 |
-| `info` | `#1BA1E2` | `#0078D7` | 提示信息语义色 |
+| `input-fg` | `#000000` | `#000000` | 输入框文字颜色（深浅模式均为纯黑） |
+| `danger` | `#E51400` | `#E51400` | 官方 WP7/8 危险操作与校验错误色 |
+| `warning` | `#F09609` | `#F09609` | 官方 WP7/8 警告语义色 |
+| `success` | `#339933` | `#339933` | 官方 WP7/8 成功语义色 |
+| `info` | `#1BA1E2` | `#1BA1E2` | 官方 WP7/8 提示信息语义色 |
 | `scrim` | `#000000AD` | `#FFFFFFB8` | `PhoneSemitransparentBrush` 模态遮罩 |
+
+> **WP7/8 Dark 模式输入框与语义色板规范**：在 `ThemeMode::Dark` 下，输入框闲置态为半透明浅灰实心块（`#FFFFFFD6`、无外描边、纯黑字 `#000000`），聚焦时切换为纯白底（`#FFFFFF`）+ 纯黑字（`#000000`）+ `3px`（`tokens::ACCENT_BAR`）Accent 聚焦边框。深浅模式统一使用官方 WP7/8 语义色板：`danger #E51400`、`warning #F09609`、`success #339933`、`info #1BA1E2`。
 
 ## 20 个官方 Windows Phone 8 强调色（`WpAccent`）
 
@@ -200,7 +202,7 @@ pub fn ScopedCard() -> impl IntoElement {
 
 仓库根目录提供完整的 NSH `cssVars` 主题文件 `themes/wpui.json`：
 
-- `theme`：`"radius": "0rem"`、`"font-sans"`（Open Sans + Segoe + CJK 字体栈）与 `"font-mono"`。
+- `theme`：`"radius": "0rem"`、`"font-sans"`（`Segoe WP` 优先于内置 `Open Sans` + CJK 字体栈）与 `"font-mono"`。
 - `light` 与 `dark`：涵盖全部标准 NSH/shadcn 角色（`background`、`foreground`、`card`、`popover`、`primary`、`secondary`、`muted`、`accent`、`destructive`、`border`、`input`、`ring`、`chart-1`..`chart-5`、`sidebar-*`），以及 Windows Phone 语义令牌（`surface`、`inset`、`chrome`、`subtle`、`dim`、`disabled`、`contrast-bg`、`contrast-fg`、`wp-accent`、`wp-accent-dark`、`wp-accent-light`、`on-accent`、`control-border`、`input-bg`、`input-idle`、`input-idle-border`、`input-fg`、`danger`、`warning`、`success`、`info`、`scrim`）。
 
 可通过 `Theme::theme_json(&light_theme, &dark_theme)` 从任意浅/深色 `Theme` 对程序化生成主题 JSON。若在 `nsh.json` 中加载了 `themes/wpui.json` 且未调用 `Theme::apply()`，`nsh-wpui` 会自动读取这些表面令牌。

@@ -796,9 +796,6 @@ pub fn MediaPlayer(props: MediaPlayerProps, cx: Scope<MediaPlayerEvent>) -> impl
                     .w_full()
                     .focusable(true)
                     .p(px(tokens::SPACE_4))
-                    .bg(move || t.surface())
-                    .border_2()
-                    .border_color(move || t.border())
                     .flex_col()
                     .gap(px(tokens::SPACE_4))
                     .on_layout(move |b: &Bounds<Points>| {

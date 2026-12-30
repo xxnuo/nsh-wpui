@@ -321,20 +321,21 @@ pub fn VolumeOverlay(
                     .w_full()
                     .flex_row()
                     .items_center()
-                    .gap(px(tokens::SPACE_2))
+                    .gap(px(tokens::SPACE_1))
                     .child(
                         view()
                             .role(AccessibilityRole::Button)
                             .label(format!("Decrease {label_str}"))
                             .focusable(true)
                             .cursor_pointer()
-                            .size(px(32.0))
-                            .hit_slop(touch_hit_slop(32.0, 32.0))
-                            .bg(move || t.inset())
+                            .size(px(24.0))
+                            .hit_slop(touch_hit_slop(24.0, 24.0))
+                            .bg(AdaptiveColor::TRANSPARENT)
+                            .text_color(move || t.subtle())
                             .items_center()
                             .justify_center()
                             .on_press(move || dec(value_sig.get_untracked().saturating_sub(1)))
-                            .child(icon(IconName::Minus).size(px(14.0))),
+                            .child(icon(IconName::Minus).size(px(12.0))),
                     )
                     .child(
                         slider_bar.child(
@@ -356,13 +357,14 @@ pub fn VolumeOverlay(
                             .label(format!("Increase {label_str}"))
                             .focusable(true)
                             .cursor_pointer()
-                            .size(px(32.0))
-                            .hit_slop(touch_hit_slop(32.0, 32.0))
-                            .bg(move || t.inset())
+                            .size(px(24.0))
+                            .hit_slop(touch_hit_slop(24.0, 24.0))
+                            .bg(AdaptiveColor::TRANSPARENT)
+                            .text_color(move || t.subtle())
                             .items_center()
                             .justify_center()
                             .on_press(move || inc((value_sig.get_untracked() + 1).min(30)))
-                            .child(icon(IconName::Plus).size(px(14.0))),
+                            .child(icon(IconName::Plus).size(px(12.0))),
                     ),
             )
     };
@@ -508,14 +510,12 @@ pub fn VolumeOverlay(
                                         .label("Dismiss volume overlay")
                                         .focusable(true)
                                         .cursor_pointer()
-                                        .size(px(36.0))
-                                        .hit_slop(touch_hit_slop(36.0, 36.0))
-                                        .border_1()
-                                        .border_color(move || t.border())
+                                        .size(px(28.0))
+                                        .hit_slop(touch_hit_slop(28.0, 28.0))
+                                        .bg(AdaptiveColor::TRANSPARENT)
                                         .items_center()
                                         .justify_center()
-                                        .on_press(move || close_btn(false))
-                                        .child(icon(IconName::Close).size(px(14.0))),
+                                        .on_press(move || close_btn(false)),
                                 ),
                         ),
                 )
@@ -872,6 +872,7 @@ pub fn OobeWizard(props: OobeWizardProps, cx: Scope<OobeWizardEvent>) -> impl In
                                         .font_family(FONT_DISPLAY)
                                         .font_weight(FontWeight::LIGHT)
                                         .text_size(px(tokens::TYPE_PANORAMA))
+                                        .line_height(px(102.0))
                                         .text_color(move || t.foreground()),
                                 )
                                 .child(
@@ -1172,7 +1173,6 @@ pub fn PowerOffCurtain(
     when(
         move || presence.mounted.get(),
         move || {
-            let cancel_btn = set_open.clone();
             let cancel_esc = set_open.clone();
             let cancel_key = set_open.clone();
             let finish_touch = finish_drag.clone();
@@ -1183,13 +1183,12 @@ pub fn PowerOffCurtain(
             let curtain_card = attach_wheel_step(
                 view()
                     .w_full()
+                    .flex_1()
                     .focusable(true)
                     .bg(move || t.background())
                     .text_color(move || t.foreground())
-                    .border_b(px(tokens::BORDER))
-                    .border_color(move || t.accent())
-                    .py(px(tokens::SPACE_6))
-                    .pt(move || px(tokens::SPACE_6 + safe_area().top.0))
+                    .pt(move || px(96.0 + safe_area().top.0))
+                    .pb(move || px(tokens::SPACE_6 + safe_area().bottom.0))
                     .pl(move || safe_left(tokens::SPACE_6))
                     .pr(move || safe_right(tokens::SPACE_6))
                     .bind_translate_y(&curtain_y)
@@ -1288,57 +1287,36 @@ pub fn PowerOffCurtain(
                             viewport_h.set(b.size.height.0.max(1.0));
                         })
                         .bg(move || t.scrim())
-                        .pb(move || px(safe_area().bottom.0))
                         .flex_col()
-                        .justify_between()
-                .child(
-                    curtain_card
-                        .child(dynamic(move || {
-                            if goodbye.get() {
-                                header(text("Goodbye"))
-                                    .text_color(move || t.accent())
-                                    .into_element()
-                            } else {
-                                view()
-                                    .flex_col()
-                                    .items_center()
-                                    .gap(px(tokens::SPACE_3))
-                                    .child(
-                                        title(text("slide down to power off"))
-                                            .text_color(move || t.foreground()),
-                                    )
-                                    .child(
-                                        icon(IconName::ChevronDown)
-                                            .size(px(28.0))
-                                            .text_color(move || t.accent()),
-                                    )
-                                    .child(
-                                        icon(IconName::ChevronDown)
-                                            .size(px(20.0))
-                                            .text_color(move || t.subtle()),
-                                    )
-                                    .into_element()
-                            }
-                        })),
-                )
-                .child(
-                    view()
-                        .w_full()
-                        .py(px(tokens::SPACE_6))
-                        .pl(move || safe_left(tokens::SPACE_6))
-                        .pr(move || safe_right(tokens::SPACE_6))
-                        .items_center()
-                        .child(wp_action_button(
-                            t,
-                            || "cancel".into(),
-                            || ButtonVariant::Default,
-                            || false,
-                            move || {
-                                cancel_btn(false);
-                                cx.emit(PowerOffCurtainEvent::Cancel);
-                            },
-                        )),
-                ),
+                        .child(
+                            curtain_card.child(dynamic(move || {
+                                if goodbye.get() {
+                                    header(text("Goodbye"))
+                                        .text_color(move || t.accent())
+                                        .into_element()
+                                } else {
+                                    view()
+                                        .flex_col()
+                                        .items_center()
+                                        .gap(px(tokens::SPACE_3))
+                                        .child(
+                                            title(text("slide down to power off"))
+                                                .text_color(move || t.foreground()),
+                                        )
+                                        .child(
+                                            icon(IconName::ChevronDown)
+                                                .size(px(28.0))
+                                                .text_color(move || t.accent()),
+                                        )
+                                        .child(
+                                            icon(IconName::ChevronDown)
+                                                .size(px(20.0))
+                                                .text_color(move || t.subtle()),
+                                        )
+                                        .into_element()
+                                }
+                            })),
+                        ),
                 )
         },
     )
@@ -2684,7 +2662,7 @@ mod tests {
         )
         .unwrap();
         app.run_for(Duration::from_millis(250)).unwrap();
-        app.wait_for("text:Goodbye").unwrap();
+        app.wait_for("text:goodbye").unwrap();
         app.wait_for("text:pwr=1").unwrap();
     }
 

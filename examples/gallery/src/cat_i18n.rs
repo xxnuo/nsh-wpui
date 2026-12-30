@@ -81,10 +81,6 @@ pub fn cat_i18n_localization() -> AnyElement {
                         .child(
                             view()
                                 .w_full()
-                                .p(px(tokens::SPACE_3))
-                                .bg(move || tokens::surface())
-                                .border(px(tokens::HAIRLINE))
-                                .border_color(move || tokens::border())
                                 .flex_col()
                                 .gap(px(tokens::SPACE_1))
                                 .child(wp::body(move || {
@@ -243,10 +239,6 @@ pub fn cat_i18n_localization() -> AnyElement {
                         .child(
                             view()
                                 .w_full()
-                                .p(px(tokens::SPACE_3))
-                                .bg(move || tokens::surface())
-                                .border(px(tokens::HAIRLINE))
-                                .border_color(move || tokens::border())
                                 .flex_col()
                                 .gap(px(tokens::SPACE_2))
                                 .child(wp::caption(move || t!("i18n.rel_sample")))
@@ -300,10 +292,6 @@ pub fn cat_i18n_localization() -> AnyElement {
                         .child(
                             view()
                                 .w_full()
-                                .p(px(tokens::SPACE_3))
-                                .bg(move || tokens::surface())
-                                .border(px(tokens::HAIRLINE))
-                                .border_color(move || tokens::border())
                                 .flex_col()
                                 .gap(px(tokens::SPACE_1))
                                 .child(

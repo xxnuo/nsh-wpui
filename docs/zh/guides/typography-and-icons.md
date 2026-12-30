@@ -1,25 +1,25 @@
 ---
 title: "排版与图标"
-description: "Windows Phone 8 字号阶梯、内置 Open Sans + CJK 回退字体栈，以及包含 1,263 个变体的 WindowsIcons 图标库。"
+description: "Windows Phone 7/8 字号阶梯、Segoe WP + 内置 Open Sans + CJK 回退字体栈，以及包含 1,263 个变体的 WindowsIcons 图标库。"
 section: guides
 order: 4
 ---
 
 在 Windows Phone 中，超大细体排版与锐利单色图标直接承担视觉层级，取代繁琐的装饰边框、渐变与投影。
 
-## Windows Phone 8 字号阶梯（`WpTypeScale`）
+## Windows Phone 7/8 字号阶梯（`WpTypeScale`）
 
-`src/foundation/typography.rs` 完整定义了 Metro 的 8 级字号阶梯：
+`src/foundation/typography.rs` 完整定义了 WP7/8 Metro 的 8 级字号阶梯（配合 `72pt` 高度的 `ApplicationBar` 常量 `APPBAR_H`）：
 
 | `WpTypeScale` | 字号（`pt`） | 行高（`pt`） | 字重 | 字距（`pt`） | 典型用途 |
 | --- | --- | --- | --- | --- | --- |
-| `Panorama` | `72.0`（`TYPE_PANORAMA`） | `78.0` | `Light` (300) | `-1.5` | 左对齐 Panorama 主标题 |
-| `Header` | `46.0`（`TYPE_HEADER`） | `52.0` | `Light` (300) | `-0.8` | 页面标题与 Pivot 标签头 |
+| `Panorama` | `96.0`（`TYPE_PANORAMA`） | `102.0` | `Light` (300) | `-1.5` | 左对齐 Panorama 主标题 |
+| `Header` | `54.0`（`TYPE_HEADER`） | `60.0` | `Light` (300) | `-0.8` | 页面标题与 Pivot 标签头 |
 | `Subheader` | `34.0`（`TYPE_SUBHEADER`） | `40.0` | `Light` (300) | `-0.4` | Panorama 分区标题 |
 | `Title` | `24.0`（`TYPE_TITLE`） | `28.0` | `Light` (300) | `-0.2` | 对话框标题、列表主文案、分组头 |
 | `Subtitle` | `20.0`（`TYPE_SUBTITLE`） | `24.0` | `Normal` (400) | `0.0` | 开关标题、AppBar 菜单项、副标题 |
 | `Body` | `15.0`（`TYPE_BODY`） | `20.0` | `Normal` (400) | `0.0` | 标准正文、输入框、按钮文字 |
-| `Kicker` | `13.0`（`TYPE_KICKER`） | `18.0` | `SemiBold` (600) | `+0.8` | 大写 `APPLICATION TITLE` 顶部导语 |
+| `Kicker` | `16.0`（`TYPE_KICKER`） | `20.0` | `SemiBold` (600) | `+0.8` | 大写 `APPLICATION TITLE` 顶部导语 |
 | `Caption` | `12.0`（`TYPE_CAPTION`） | `16.0` | `Normal` (400) | `+0.1` | 辅助元数据、时间戳、计数器 |
 
 ### 显示组件与样式辅助函数
@@ -71,13 +71,13 @@ export function TypeSample() {
 }
 ```
 
-## 内置 Open Sans + CJK 字体栈
+## `Segoe WP` + 内置 Open Sans + CJK 字体栈
 
-`nsh-wpui` 直接内嵌四个字重的 `Open Sans`（`assets/fonts/OpenSans-{Light,Regular,SemiBold,Bold}.ttf`），确保 Linux、macOS、Windows、Android、iOS 与 Web WASM 上均能呈现一致的 Metro `Light` 标题，无需依赖闭源 `Segoe WP` 字体文件。
+`nsh-wpui` 优先使用 `Segoe WP` 以呈现原汁原味的 Windows Phone 7/8 字体效果，同时在 crate 内直接内嵌四个字重的 `Open Sans`（`assets/fonts/OpenSans-{Light,Regular,SemiBold,Bold}.ttf`），作为 Linux、macOS、Windows、Android、iOS 与 Web WASM 上一致的跨平台回退字体。
 
 `src/foundation/typography.rs`（以及 `tokens::font_body()`、`font_display()`、`font_mono()` 和 `themes/wpui.json`）定义的字体栈为：
 
-- **`FONT_BODY` / `FONT_DISPLAY`**：`Open Sans, Segoe WP, Segoe UI, Noto Sans CJK SC, PingFang SC, Microsoft YaHei UI, Microsoft YaHei, Noto Sans, Liberation Sans, sans-serif`
+- **`FONT_BODY` / `FONT_DISPLAY`**：`Segoe WP, Open Sans, Segoe UI, system-ui, PingFang SC, Microsoft YaHei UI, Microsoft YaHei, sans-serif, Noto Sans CJK SC, Noto Sans, Liberation Sans`
 - **`FONT_MONO`**：`JetBrains Mono, Cascadia Code, Fira Code, Noto Sans Mono, DejaVu Sans Mono, monospace`
 
 `FONT_DISPLAY` 与 `FONT_BODY` 指向同一字体族并搭配 `FontWeight::LIGHT`（`300`），避免跨平台字重错配。在桌面原生 `main.rs` 中调用 `nsh_wpui::with_fonts(root)` 可在首帧前完成注册；未显式调用时，`ensure_runtime_fonts()` 会在首次应用主题时通过运行时异步注册。

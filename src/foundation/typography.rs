@@ -12,10 +12,10 @@ use nsh_core::{
 
 use crate::tokens;
 
-/// Standard Windows Phone sans-serif font stack (bundled cross-platform `Open Sans`
-/// for Latin + platform/system-ui CJK faces ahead of `Noto Sans CJK SC` so Linux
-/// uses the desktop's `sans-serif`/TrueType UI font instead of forcing CFF fallback).
-pub const FONT_BODY: &str = "Open Sans, Segoe WP, Segoe UI, system-ui, PingFang SC, Microsoft YaHei UI, Microsoft YaHei, sans-serif, Noto Sans CJK SC, Noto Sans, Liberation Sans";
+/// Standard Windows Phone sans-serif font stack (`Segoe WP` prioritized first for
+/// authentic WP7/WP8 rendering, with bundled cross-platform `Open Sans` fallback and
+/// platform/system-ui CJK faces ahead of `Noto Sans CJK SC`).
+pub const FONT_BODY: &str = "Segoe WP, Open Sans, Segoe UI, system-ui, PingFang SC, Microsoft YaHei UI, Microsoft YaHei, sans-serif, Noto Sans CJK SC, Noto Sans, Liberation Sans";
 
 /// Light display font stack for Page titles, Pivot tabs, and Panorama headers
 /// (uses unified family with `FontWeight::LIGHT` 300 so Light faces never mismatch).
@@ -67,11 +67,11 @@ pub(crate) fn ensure_runtime_fonts() {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default, PropEnum)]
 #[non_exhaustive]
 pub enum WpTypeScale {
-    /// Panorama hero title (`72pt`, Light 300).
+    /// Panorama hero title (`96pt`, Light 300, line-height `102pt`, lowercase).
     Panorama,
-    /// Page title / Pivot tab header (`46pt`, Light 300, line-height `52pt`).
+    /// Page title / Pivot tab header (`54pt`, Light 300, line-height `60pt`, lowercase).
     Header,
-    /// Panorama section header (`34pt`, Light 300, line-height `40pt`).
+    /// Panorama section header (`34pt`, Light 300, line-height `40pt`, lowercase).
     Subheader,
     /// Dialog / List primary item / Group header (`24pt`, Light 300, line-height `28pt`).
     Title,
@@ -80,7 +80,7 @@ pub enum WpTypeScale {
     /// Standard body / Input / Button text (`15pt`, Regular 400, line-height `20pt`).
     #[default]
     Body,
-    /// `APPLICATION TITLE` uppercase kicker (`13pt`, Semibold 600).
+    /// `APPLICATION TITLE` uppercase kicker (`16pt`, Semibold 600, line-height `20pt`).
     Kicker,
     /// Subtle metadata / timestamp / counter (`12pt`, Regular 400, line-height `16pt`).
     Caption,
@@ -104,13 +104,13 @@ impl WpTypeScale {
     /// Line height in points paired with this Type Ramp level.
     pub const fn line_height(self) -> f32 {
         match self {
-            Self::Panorama => 78.0,
-            Self::Header => 52.0,
+            Self::Panorama => 102.0,
+            Self::Header => 60.0,
             Self::Subheader => 40.0,
             Self::Title => 28.0,
             Self::Subtitle => 24.0,
             Self::Body => 20.0,
-            Self::Kicker => 18.0,
+            Self::Kicker => 20.0,
             Self::Caption => 16.0,
         }
     }
@@ -150,9 +150,9 @@ impl WpTypeScale {
 pub fn line_height(font_size: Points) -> Points {
     let f = f32::from(font_size);
     let lh = if (f - tokens::TYPE_PANORAMA).abs() < 0.5 {
-        78.0
+        102.0
     } else if (f - tokens::TYPE_HEADER).abs() < 0.5 {
-        52.0
+        60.0
     } else if (f - tokens::TYPE_SUBHEADER).abs() < 0.5 {
         40.0
     } else if (f - tokens::TYPE_TITLE).abs() < 0.5 {
@@ -162,7 +162,7 @@ pub fn line_height(font_size: Points) -> Points {
     } else if (f - tokens::TYPE_BODY).abs() < 0.5 {
         20.0
     } else if (f - tokens::TYPE_KICKER).abs() < 0.5 {
-        18.0
+        20.0
     } else if (f - tokens::TYPE_CAPTION).abs() < 0.5 {
         16.0
     } else {
@@ -171,7 +171,9 @@ pub fn line_height(font_size: Points) -> Points {
     px(lh)
 }
 
-/// Applies the font family, size, line height, weight, and optical tracking of `scale` to `el`.
+/// Applies the font family, size, line height, weight, optical tracking, and WP7/WP8
+/// casing rules (`UPPERCASE` on `Kicker`, `lowercase` on `Panorama`/`Header`/`Subheader`)
+/// of `scale` to `el`.
 pub fn apply_type_ramp<E: Styled>(el: E, scale: WpTypeScale) -> E {
     let styled = el
         .font_family(scale.font_family())
@@ -179,24 +181,24 @@ pub fn apply_type_ramp<E: Styled>(el: E, scale: WpTypeScale) -> E {
         .text_size(px(scale.font_size()))
         .line_height(px(scale.line_height()))
         .letter_spacing(px(scale.letter_spacing()));
-    if matches!(scale, WpTypeScale::Kicker) {
-        styled.uppercase()
-    } else {
-        styled
+    match scale {
+        WpTypeScale::Kicker => styled.uppercase(),
+        WpTypeScale::Panorama | WpTypeScale::Header | WpTypeScale::Subheader => styled.lowercase(),
+        _ => styled,
     }
 }
 
-/// Styles `el` as a `72pt` Light Panorama hero title (flush-left, tight line height).
+/// Styles `el` as a `96pt` Light lowercase Panorama hero title (flush-left, tight line height).
 pub fn panorama_title<E: Styled>(el: E) -> E {
     apply_type_ramp(el, WpTypeScale::Panorama)
 }
 
-/// Styles `el` as a `46pt` Light WP page/Pivot header.
+/// Styles `el` as a `54pt` Light lowercase WP7/WP8 page/Pivot header.
 pub fn header<E: Styled>(el: E) -> E {
     apply_type_ramp(el, WpTypeScale::Header)
 }
 
-/// Styles `el` as a `34pt` Light Panorama section header.
+/// Styles `el` as a `34pt` Light lowercase Panorama section header.
 pub fn subheader<E: Styled>(el: E) -> E {
     apply_type_ramp(el, WpTypeScale::Subheader)
 }
@@ -216,7 +218,7 @@ pub fn body<E: Styled>(el: E) -> E {
     apply_type_ramp(el, WpTypeScale::Body)
 }
 
-/// Styles `el` as an uppercase `13pt` Semibold `APPLICATION TITLE` kicker.
+/// Styles `el` as an uppercase `16pt` Semibold `APPLICATION TITLE` kicker.
 pub fn kicker<E: Styled>(el: E) -> E {
     apply_type_ramp(el, WpTypeScale::Kicker)
 }

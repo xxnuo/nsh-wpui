@@ -164,7 +164,9 @@ fn start_wallpaper_from_setting(
         None => (None, None),
         Some("metro-lines") | Some("MetroLines") => (None, Some(WpWallpaperPreset::MetroLines)),
         Some("lumia-prism") | Some("LumiaPrism") => (None, Some(WpWallpaperPreset::LumiaPrism)),
-        Some("acrylic-wave") | Some("AcrylicWave") => (None, Some(WpWallpaperPreset::AcrylicWave)),
+        Some("acrylic-wave") | Some("AcrylicWave") | Some("metro-wave") | Some("MetroWave") => {
+            (None, Some(WpWallpaperPreset::AcrylicWave))
+        }
         Some(path) if !path.trim().is_empty() => (Some(SharedString::from(path.to_owned())), None),
         Some(_) => (None, None),
     }

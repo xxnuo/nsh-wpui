@@ -6,7 +6,10 @@ order: 8
 galleryCategory: "navigation"
 ---
 
-`nsh-wpui` provides both composable Windows Phone phone chrome (`WpShell`, `StatusBar`, `ApplicationBar`, `SystemNavBar`, `Panorama`, `Pivot`, `StartScreen`, `AppList`) and adaptive desktop/tablet navigation primitives (`MasterDetails`, `Tabs`, `Sidebar`, `Breadcrumb`, `Pagination`, `Stepper`, `TitleBar`, `Menubar`, `NavigationMenu`).
+`nsh-wpui` separates navigation into two explicit tiers while keeping all visuals unified under flat WP7/8 Metro styling:
+
+- **WP7/8 Native Metro Navigation**: `WpShell`, `StatusBar`, `ApplicationBar` (`72pt`), `SystemNavBar`, `Panorama` (`96pt` hero), `Pivot` (`54pt` headers), `StartScreen`, and `AppList`. Prefer these controls for authentic Windows Phone mobile flows.
+- **Cross-Platform Desktop Extensions**: `Sidebar`, `Tabs`, `Hub`, `CommandBar`, `Menubar`, `Breadcrumb`, `MasterDetails`, `Pagination`, `Stepper`, `TitleBar`, and `NavigationMenu`. Retained as public cross-platform APIs for desktop/tablet shells with Metro typography and flat contrast states.
 
 This page covers all 18 navigation and shell controls plus `use_wp_nav()`. For the full drop-in OS shell hosting all 21 built-in apps, see [Built-in Apps](./builtin-apps.md).
 
@@ -104,7 +107,7 @@ export function NavigationExample() {
 }
 ```
 
-## Windows Phone System Chrome
+## WP7/8 Native Metro Chrome & Navigation
 
 ### WpShell (Rust alias: `PhoneShell`)
 
@@ -128,17 +131,17 @@ Events: `ActionCenterOpenChange(bool)`, `LockedChange(bool)`, `TaskSwitcherOpenC
 
 ### ApplicationBar & SystemNavBar
 
-- `ApplicationBar`: `mode` (`AppBarMode`, compact `64pt` / mini `29pt`), `open`/`default_open`, `children`. Event: `OpenChange(bool)`. Children: `AppBarButton` (`icon`, `label`, `disabled`, `accessibility_label`; event `Press`), `AppBarMenuItem` (`label`, `disabled`; event `Press`). Also see `AppBarToggleButton`, `AppBarSeparator`, and `CommandBar`.
+- `ApplicationBar`: `mode` (`AppBarMode`, standard `72pt` `APPBAR_H` / mini `29pt` `APPBAR_MINI_H`), `open`/`default_open`, `children`. Event: `OpenChange(bool)`. Children: `AppBarButton` (`icon`, `label`, `disabled`, `accessibility_label`; event `Press`), `AppBarMenuItem` (`label`, `disabled`; event `Press`). Also see `AppBarToggleButton`, `AppBarSeparator`, and `CommandBar` (desktop/WinRT extension).
 - `SystemNavBar`: `compact` (`false`), `can_go_back` (`true`). Events: `Back`, `TaskSwitcher` (long-press Back), `Start`, `OneHanded` (long-press Start), `Search`.
 
-## Hubs & Launchers
+## WP7/8 Native Hubs & Launchers
 
-- `Panorama`: 3-layer parallax (`0.18x` backdrop, `0.42x` `72pt` title, `1.0x` sections) with cyclic snapping. Props: `title`, `active`/`default_active`, `preserve_case`, `backdrop` (`Option<Slot>`), `children`. Event: `Change(u32)` (`index`). Child `PanoramaSection`: `header`, `preserve_case`, `width` (`312.0`), `children`.
+- `Panorama`: 3-layer parallax (`0.18x` backdrop, `0.42x` `96pt` `TYPE_PANORAMA` title, `1.0x` sections) with cyclic snapping. Props: `title`, `active`/`default_active`, `preserve_case`, `backdrop` (`Option<Slot>`), `children`. Event: `Change(u32)` (`index`). Child `PanoramaSection`: `header`, `preserve_case`, `width` (`312.0`), `children`.
 - `Pivot` (alias `LockablePivot`): `title`, `active`/`default_active`, `preserve_case`, `is_locked` (`false`), `children`. Event: `Change(SharedString)` (`active`). Child `PivotItem`: `header`, `value`, `disabled`, `children`.
 - `StartScreen`: 4/6-column Live Tile grid with horizontal swipe into `AppList`. Props: `view`/`default_view` (`StartScreenView`), `editing`, `more_tiles` (`true`), `wallpaper`, `wallpaper_preset` (`Option<WpWallpaperPreset>`), `transparent_tiles`, `show_header`, `tiles`, `apps`, `app_list` (`Option<Slot>`), `children`. Events: `ViewChange(StartScreenView)`, `Launch(SharedString)`, `Unpin(SharedString)`, `Resize(SharedString, StartTileSize)`, `Reorder { id, to_index }`, `FolderToggle(SharedString)`, `Pin(SharedString)`, `EditingChange(bool)`.
 - `AppList`: A–Z grouped launcher with `"new"` group and JumpList overlay. Props: `apps`, `query`, `searchable` (`true`), `collapsible_search`, `show_pin_button` (`true`), `children`. Events: `Launch`, `PinToStart`, `Rate`, `Uninstall`, `QueryChange`, `Jump`.
 
-## Routing & Adaptive Controls
+## Routing & Cross-Platform Desktop Extensions
 
 ### NavigationFrame & `use_wp_nav()`
 
@@ -154,7 +157,9 @@ Events: `ActionCenterOpenChange(bool)`, `LockedChange(bool)`, `TaskSwitcherOpenC
 
 Events: `Navigate(SharedString)` (`route`), `StackChange(Vec<SharedString>)` (`stack`), `Back`, `Forward`.
 
-### MasterDetails, Tabs, Sidebar & Desktop Bars
+### Cross-Platform Desktop Extensions (`MasterDetails`, `Tabs`, `Sidebar`, `Menubar`, `Breadcrumb`, `Hub`, `CommandBar`)
+
+> These controls form the cross-platform desktop/tablet extension layer rather than native WP7/8 phone chrome. They keep full public API compatibility while rendering with flat Metro geometry and typography.
 
 - `MasterDetails`: responsive split pane (`breakpoint = 720.0`, `master_width = 300.0`, `master`, `detail`, `detail_title`, `empty_detail`). Events: `DetailOpenChange(bool)`, `Back`.
 - `Tabs`: `value`/`default_value`, `variant` (`TabsVariant`; shorthands `.underline()`, `.segmented()`), `size` (`wp_sizable!`), `accessibility_label`, `children`. Event: `Change(SharedString)`. Parts: `TabsList`, `TabsTrigger`, `TabsContent`, `Tab`.

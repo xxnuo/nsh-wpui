@@ -18,11 +18,11 @@ use crate::{
     theme::{WpThemeHandle, scoped_theme},
     tokens,
     ui::{
-        actions::{button_ghost, button_primary, button_secondary},
+        actions::{button_ghost, button_secondary},
         choices::{slider, switch},
         fields::input,
         media::{MediaKind, media_player},
-        shells::{panorama, panorama_section},
+        shells::{app_bar_button, application_bar, panorama, panorama_section},
     },
 };
 
@@ -802,66 +802,14 @@ pub fn FmRadioApp(props: FmRadioAppProps, cx: Scope<FmRadioAppEvent>) -> impl In
                     .gap(px(tokens::SPACE_4))
                     .child(
                         view()
-                            .flex_row()
-                            .items_center()
-                            .justify_between()
+                            .flex_col()
                             .child(
-                                view()
-                                    .flex_col()
-                                    .child(
-                                        typography::kicker(text("FM RADIO"))
-                                            .text_color(move || t.foreground()),
-                                    )
-                                    .child(
-                                        typography::header(text("radio"))
-                                            .text_color(move || t.foreground()),
-                                    ),
+                                typography::kicker(text("FM RADIO"))
+                                    .text_color(move || t.foreground()),
                             )
                             .child(
-                                view()
-                                    .role(AccessibilityRole::Button)
-                                    .label(move || {
-                                        if powered.get() {
-                                            "Turn radio off"
-                                        } else {
-                                            "Turn radio on"
-                                        }
-                                    })
-                                    .cursor_pointer()
-                                    .size(px(44.0))
-                                    .rounded_full()
-                                    .border_2()
-                                    .border_color(move || {
-                                        if powered.get() {
-                                            t.accent()
-                                        } else {
-                                            t.control_border()
-                                        }
-                                    })
-                                    .bg(move || {
-                                        if powered.get() {
-                                            t.accent()
-                                        } else {
-                                            AdaptiveColor::TRANSPARENT
-                                        }
-                                    })
-                                    .items_center()
-                                    .justify_center()
-                                    .on_press(move || {
-                                        let next = !powered.get_untracked();
-                                        powered.set(next);
-                                        play_sound(WpSound::Tap);
-                                        cx.emit(FmRadioAppEvent::PowerChange(next));
-                                    })
-                                    .child(icon(IconName::Power).size(px(20.0)).text_color(
-                                        move || {
-                                            if powered.get() {
-                                                t.on_accent()
-                                            } else {
-                                                t.foreground()
-                                            }
-                                        },
-                                    )),
+                                typography::header(text("radio"))
+                                    .text_color(move || t.foreground()),
                             ),
                     )
                     // Frequency hero readout + RDS
@@ -1145,19 +1093,50 @@ pub fn FmRadioApp(props: FmRadioAppProps, cx: Scope<FmRadioAppEvent>) -> impl In
                                     }}))
                                     .into_element()
                             })),
-                    )
-                    .child(button_primary("pin radio to start").on_press(move || {
-                        let cur = frequency.get_untracked();
-                        let (call, rds) = rds_for_frequency(cur);
-                        kernel.tiles().pin(
-                            crate::StartTileItem::new("radio", "FM Radio")
-                                .size(crate::StartTileSize::Medium)
-                                .icon(IconName::Volume)
-                                .subtitle(format!("{cur:.1} MHz · {call}"))
-                                .back(call, rds),
-                        );
-                    })),
+                    ),
             ),
+        )
+        .child(
+            application_bar()
+                .child(
+                    app_bar_button()
+                        .icon(IconName::Power)
+                        .label(move || {
+                            SharedString::from(if powered.get() {
+                                "turn off"
+                            } else {
+                                "turn on"
+                            })
+                        })
+                        .on_press(move || {
+                            let next = !powered.get_untracked();
+                            powered.set(next);
+                            play_sound(WpSound::Tap);
+                            cx.emit(FmRadioAppEvent::PowerChange(next));
+                        }),
+                )
+                .child(
+                    app_bar_button()
+                        .icon(IconName::Heart)
+                        .label("favorite")
+                        .on_press(toggle_favorite),
+                )
+                .child(
+                    app_bar_button()
+                        .icon(IconName::Pin)
+                        .label("pin to start")
+                        .on_press(move || {
+                            let cur = frequency.get_untracked();
+                            let (call, rds) = rds_for_frequency(cur);
+                            kernel.tiles().pin(
+                                crate::StartTileItem::new("radio", "FM Radio")
+                                    .size(crate::StartTileSize::Medium)
+                                    .icon(IconName::Volume)
+                                    .subtitle(format!("{cur:.1} MHz · {call}"))
+                                    .back(call, rds),
+                            );
+                        }),
+                ),
         )
 }
 

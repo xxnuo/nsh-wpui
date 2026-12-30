@@ -20,6 +20,11 @@ export interface UiStrings {
   heroKicker: string;
   heroTitle: string;
   heroLead: string;
+  peekTitle: string;
+  peekControlFamilies: string;
+  peekBuiltinApps: string;
+  peekIcons: string;
+  peekAccents: string;
   ctaGallery: string;
   ctaDocs: string;
   ctaThemes: string;
@@ -111,6 +116,11 @@ const EN: UiStrings = {
   heroTitle: "nsh-wpui",
   heroLead:
     "Authentic Windows Phone 7/8 Metro UI design language and a complete 21-app OS shell for NSH. Rust-first with generated TSX bindings, OLED dark & light themes, 1,263 WindowsIcons, and native motion.",
+  peekTitle: "metro ui",
+  peekControlFamilies: "control families",
+  peekBuiltinApps: "built-in WP apps",
+  peekIcons: "WindowsIcons glyphs",
+  peekAccents: "official WP8 accents",
   ctaGallery: "Open Live Gallery",
   ctaDocs: "Read Docs",
   ctaThemes: "Theme Studio",
@@ -168,7 +178,7 @@ const EN: UiStrings = {
   searchRoutes: "PAGES",
   searchDocs: "DOCUMENTATION",
   searchEscHint: "ESC to close",
-  footerMeta: "0px corners · 2px borders · 3px accent bars · Open Sans",
+  footerMeta: "0px corners · 2px borders · 3px accent bars · Segoe WP / Open Sans",
   llmsIndex: "llms.txt",
   tileDocs: "docs",
   tileDocsDesc: "Bilingual guides & API reference with Rust/TSX dual code tabs",
@@ -205,6 +215,11 @@ const ZH: UiStrings = {
   heroTitle: "nsh-wpui",
   heroLead:
     "原汁原味的 Windows Phone 7/8 Metro UI 设计语言与包含 21 个内置应用的完整系统壳。以 Rust 为核心并提供 TSX 绑定，支持真 OLED 深色/浅色主题、1,263 个 WindowsIcons 与原生动效。",
+  peekTitle: "metro ui",
+  peekControlFamilies: "组控件家族",
+  peekBuiltinApps: "个内置 WP 应用",
+  peekIcons: "个 WindowsIcons 图标",
+  peekAccents: "款官方 WP8 主题色",
   ctaGallery: "打开在线演示",
   ctaDocs: "阅读文档",
   ctaThemes: "主题工坊",
@@ -262,7 +277,7 @@ const ZH: UiStrings = {
   searchRoutes: "页面",
   searchDocs: "文档",
   searchEscHint: "按 ESC 关闭",
-  footerMeta: "0px 直角 · 2px 边框 · 3px 强调条 · Open Sans",
+  footerMeta: "0px 直角 · 2px 边框 · 3px 强调条 · Segoe WP / Open Sans",
   llmsIndex: "llms.txt",
   tileDocs: "文档",
   tileDocsDesc: "中英双语指南与 API 参考，Rust/TSX 代码双标签自动切换",

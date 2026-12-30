@@ -1963,7 +1963,7 @@ pub fn TileNotification(
                         .min_w(px(36.0))
                         .min_h(px(36.0))
                         .px(px(8.0))
-                        .rounded_full()
+                        .rounded(px(tokens::RADIUS))
                         .bg(move || t.chrome())
                         .items_center()
                         .justify_center()
@@ -5007,8 +5007,8 @@ mod tests {
 
         // 3. MessagePrompt & PasswordInputPrompt fill 420x820 scrim
         for (btn, marker) in [
-            ("OpenMsg", "text:MsgOverlayTitle"),
-            ("OpenPwd", "text:PwdOverlayTitle"),
+            ("OpenMsg", "text:msgoverlaytitle"),
+            ("OpenPwd", "text:pwdoverlaytitle"),
         ] {
             app.press(&format!("role:button[{btn}]")).unwrap();
             app.wait_for(marker).unwrap();

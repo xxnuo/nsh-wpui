@@ -251,8 +251,8 @@ pub(crate) fn clear_field_context() {
 }
 
 /// Shared WP text box frame styling: `input_idle` -> `input_bg` on focus,
-/// `2px` `control_border` (`accent` on focus), and a `3px` `danger` error bar
-/// when `invalid` is `true`.
+/// `2px` `input_idle_border` at rest, `3px` `accent` border on focus, and a
+/// `3px` `danger` error bar when `invalid` is `true`.
 pub(crate) fn wp_textbox_frame<E: Styled>(
     el: E,
     t: WpThemeHandle,
@@ -262,9 +262,15 @@ pub(crate) fn wp_textbox_frame<E: Styled>(
 ) -> E {
     let el = el
         .rounded(px(tokens::RADIUS))
-        .border(px(tokens::BORDER))
+        .border(move || {
+            if focused() {
+                px(tokens::ACCENT_BAR)
+            } else {
+                px(tokens::BORDER)
+            }
+        })
         .border_l(move || {
-            if invalid() {
+            if invalid() || focused() {
                 px(tokens::ACCENT_BAR)
             } else {
                 px(tokens::BORDER)
@@ -1779,7 +1785,7 @@ pub fn Input(props: InputProps, cx: Scope<InputEvent>) -> impl IntoElement {
         .text_size(move || px(input_font_size(size())))
         .caret_color(move || resolve_color(t, t.accent()))
         .selection_color(move || resolve_color(t, t.accent().opacity(0.32)))
-        .placeholder_color(move || resolve_color(t, t.input_fg().opacity(0.45)));
+        .placeholder_color(move || resolve_color(t, t.input_fg().opacity(0.55)));
 
     if let Some(g) = group {
         return el
@@ -1844,7 +1850,13 @@ pub fn Input(props: InputProps, cx: Scope<InputEvent>) -> impl IntoElement {
                     .h_full()
                     .ps(move || px(input_padding_x(size())))
                     .bg(AdaptiveColor::TRANSPARENT)
-                    .text_color(move || t.input_fg()),
+                    .text_color(move || {
+                        if disabled.get() {
+                            t.disabled()
+                        } else {
+                            t.input_fg()
+                        }
+                    }),
             )
             .child(
                 view()
@@ -2071,7 +2083,7 @@ pub fn Textarea(props: TextareaProps, cx: Scope<TextareaEvent>) -> impl IntoElem
         .line_height(px(20.0))
         .caret_color(move || resolve_color(t, t.accent()))
         .selection_color(move || resolve_color(t, t.accent().opacity(0.32)))
-        .placeholder_color(move || resolve_color(t, t.input_fg().opacity(0.45)));
+        .placeholder_color(move || resolve_color(t, t.input_fg().opacity(0.55)));
 
     let variant = props.variant.get_untracked();
     if group.is_some() || matches!(variant, InputVariant::Unstyled | InputVariant::Embedded) {
@@ -2296,7 +2308,7 @@ pub fn PasswordBox(props: PasswordBoxProps, cx: Scope<InputEvent>) -> impl IntoE
                 t.input_fg()
             }
         })
-        .placeholder_color(move || resolve_color(t, t.input_fg().opacity(0.45)));
+        .placeholder_color(move || resolve_color(t, t.input_fg().opacity(0.55)));
 
     let eye_btn = view()
         .role(AccessibilityRole::Button)
@@ -2569,7 +2581,7 @@ pub fn InputGroupText(props: InputGroupTextProps, _cx: Scope<NoEvent>) -> impl I
         .items_center()
         .font_family(tokens::font_body())
         .text_size(px(tokens::TYPE_BODY))
-        .text_color(move || t.input_fg().opacity(0.68))
+        .text_color(move || t.input_fg().opacity(0.55))
         .child(props.children)
 }
 
@@ -2957,13 +2969,13 @@ pub fn NumberInput(props: NumberInputProps, cx: Scope<NumberInputEvent>) -> impl
             text(move || props.prefix.get().unwrap_or_default())
                 .px(px(tokens::SPACE_2))
                 .text_size(px(tokens::TYPE_BODY))
-                .text_color(move || t.input_fg().opacity(0.68))
+                .text_color(move || t.input_fg().opacity(0.55))
         }))
         .suffix(when(has_suffix, move || {
             text(move || props.suffix.get().unwrap_or_default())
                 .px(px(tokens::SPACE_2))
                 .text_size(px(tokens::TYPE_BODY))
-                .text_color(move || t.input_fg().opacity(0.68))
+                .text_color(move || t.input_fg().opacity(0.55))
         }))
         .decrement_button(
             icon(IconName::Minus)
@@ -3005,7 +3017,7 @@ pub fn NumberInput(props: NumberInputProps, cx: Scope<NumberInputEvent>) -> impl
                 })
                 .caret_color(t.accent())
                 .selection_color(t.accent().opacity(0.32))
-                .placeholder_color(t.input_fg().opacity(0.45)),
+                .placeholder_color(t.input_fg().opacity(0.55)),
         )
     };
     let stepper_style = move |is_inc: bool| {
@@ -3120,24 +3132,32 @@ pub fn OtpInput(props: OtpInputProps, cx: Scope<OtpInputEvent>) -> impl IntoElem
             .items_center()
             .justify_center()
             .rounded(px(tokens::RADIUS))
-            .border(px(tokens::BORDER))
+            .border(px(if focused.get() {
+                tokens::ACCENT_BAR
+            } else {
+                tokens::BORDER
+            }))
             .border_color(if invalid.get() {
                 t.danger()
+            } else if disabled.get() {
+                t.border()
             } else if focused.get() {
                 t.accent()
             } else {
-                t.control_border()
+                t.input_idle_border()
             })
             .bg(if disabled.get() {
                 t.inset()
+            } else if focused.get() {
+                t.input_bg()
             } else {
-                t.surface()
+                t.input_idle()
             })
             .text_size(px(tokens::TYPE_TITLE))
             .text_color(if disabled.get() {
                 t.disabled()
             } else {
-                t.foreground()
+                t.input_fg()
             })
             .opacity(if disabled.get() { 0.4_f32 } else { 1.0_f32 });
         TextPartStyle::from(Style::from(s))
@@ -3519,7 +3539,7 @@ pub fn Combobox(props: ComboboxProps, cx: Scope<ComboboxEvent>) -> impl IntoElem
                 })
                 .caret_color(t.accent())
                 .selection_color(t.accent().opacity(0.32))
-                .placeholder_color(t.input_fg().opacity(0.45)),
+                .placeholder_color(t.input_fg().opacity(0.55)),
         )
     };
     let popup_style = move || {
@@ -3572,22 +3592,23 @@ pub fn Combobox(props: ComboboxProps, cx: Scope<ComboboxEvent>) -> impl IntoElem
         move || disabled.get(),
     )
     .focus_within(move |s| {
-        s.border_color(move || {
-            if invalid.get() {
-                t.danger()
-            } else if disabled.get() {
-                t.border()
-            } else {
-                t.accent()
-            }
-        })
-        .bg(move || {
-            if disabled.get() {
-                t.inset()
-            } else {
-                t.input_bg()
-            }
-        })
+        s.border(px(tokens::ACCENT_BAR))
+            .border_color(move || {
+                if invalid.get() {
+                    t.danger()
+                } else if disabled.get() {
+                    t.border()
+                } else {
+                    t.accent()
+                }
+            })
+            .bg(move || {
+                if disabled.get() {
+                    t.inset()
+                } else {
+                    t.input_bg()
+                }
+            })
     })
     .child(root)
 }

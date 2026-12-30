@@ -15,9 +15,9 @@ use crate::{
     theme::{Theme, WpAccent, scoped_theme},
     tokens,
     ui::{
-        actions::{button_ghost, button_primary, button_secondary},
+        actions::{button_ghost, button_secondary},
         contract_pickers::{SharePayload, share_picker},
-        shells::{panorama, panorama_section},
+        shells::{app_bar_button, app_bar_menu_item, application_bar, panorama, panorama_section},
         wp_controls::{
             CameraCaptureResult, CameraLensFilter, CameraLensItem, CameraMode, camera_viewfinder,
             lens,
@@ -318,7 +318,7 @@ pub fn PhotosApp(props: PhotosAppProps, cx: Scope<PhotosAppEvent>) -> impl IntoE
                         .items_center()
                         .justify_between()
                         .child(
-                            typography::title(text(album_name.clone()))
+                            typography::header(text(album_name.clone()))
                                 .text_color(move || t.accent()),
                         )
                         .child(
@@ -481,14 +481,14 @@ pub fn PhotosApp(props: PhotosAppProps, cx: Scope<PhotosAppEvent>) -> impl IntoE
                     .inset_0()
                     .z_index(20)
                     .bg(move || t.background())
-                    .p(px(tokens::SPACE_6))
                     .flex_col()
-                    .gap(px(tokens::SPACE_3))
                     .child(
                         view()
-                            .flex_row()
-                            .items_center()
-                            .justify_between()
+                            .flex_1()
+                            .min_h(px(0.0))
+                            .p(px(tokens::SPACE_6))
+                            .flex_col()
+                            .gap(px(tokens::SPACE_3))
                             .child(
                                 view()
                                     .flex_col()
@@ -497,123 +497,125 @@ pub fn PhotosApp(props: PhotosAppProps, cx: Scope<PhotosAppEvent>) -> impl IntoE
                                             .text_color(move || t.foreground()),
                                     )
                                     .child(
-                                        typography::title(text(photo.scene.clone()))
+                                        typography::header(text(photo.scene.clone()))
                                             .text_color(move || t.foreground()),
                                     ),
                             )
                             .child(
                                 view()
-                                    .flex_row()
-                                    .items_center()
-                                    .gap(px(tokens::SPACE_2))
-                                    .child(
-                                        button_ghost(if is_fav {
-                                            "unfavorite"
-                                        } else {
-                                            "favorite"
-                                        })
-                                        .on_press(
-                                            move || {
-                                                favorites.update(|set| {
-                                                    if !set.remove(&p_fav) {
-                                                        set.insert(p_fav.clone());
-                                                    }
-                                                });
-                                            },
-                                        ),
-                                    )
-                                    .child(
-                                        button_ghost("close")
-                                            .on_press(move || selected_photo.set(None)),
-                                    ),
-                            ),
-                    )
-                    .child(
-                        view()
-                            .w_full()
-                            .flex_1()
-                            .min_h(px(160.0))
-                            .bg(accent_bg)
-                            .p(px(tokens::SPACE_4))
-                            .flex_col()
-                            .justify_between()
-                            .child(icon(IconName::Camera).size(px(48.0)).text_color(accent_fg))
-                            .child(
-                                view()
+                                    .w_full()
+                                    .flex_1()
+                                    .min_h(px(160.0))
+                                    .bg(accent_bg)
+                                    .p(px(tokens::SPACE_4))
                                     .flex_col()
-                                    .gap(px(tokens::SPACE_1))
+                                    .justify_between()
                                     .child(
-                                        typography::title(text(photo.scene.clone()))
-                                            .text_color(accent_fg),
+                                        icon(IconName::Camera).size(px(48.0)).text_color(accent_fg),
                                     )
                                     .child(
-                                        typography::caption(text(format!(
-                                            "{} · ISO {} · {}",
-                                            photo.camera, photo.iso, photo.shutter
-                                        )))
-                                        .tabular_nums()
-                                        .text_color(accent_fg),
-                                    )
-                                    .child(
-                                        typography::caption(text(photo.path.clone()))
-                                            .text_color(accent_fg),
+                                        view()
+                                            .flex_col()
+                                            .gap(px(tokens::SPACE_1))
+                                            .child(
+                                                typography::title(text(photo.scene.clone()))
+                                                    .text_color(accent_fg),
+                                            )
+                                            .child(
+                                                typography::caption(text(format!(
+                                                    "{} · ISO {} · {}",
+                                                    photo.camera, photo.iso, photo.shutter
+                                                )))
+                                                .tabular_nums()
+                                                .text_color(accent_fg),
+                                            )
+                                            .child(
+                                                typography::caption(text(photo.path.clone()))
+                                                    .text_color(accent_fg),
+                                            ),
                                     ),
                             ),
                     )
                     .child(
-                        view()
-                            .flex_row()
-                            .flex_wrap()
-                            .gap(px(tokens::SPACE_2))
-                            .child(button_primary("share").on_press(move || {
-                                play_sound(WpSound::Tap);
-                                share_open.set(true);
-                            }))
-                            .child(button_secondary("set as lock screen").on_press(move || {
-                                let p = p_lock.clone();
-                                k_lock.settings().update(|s| s.lock_wallpaper = p.clone());
-                                let _ = k_lock.notify(
-                                    NotificationItem::new(
-                                        "photos",
-                                        "Lock screen updated",
-                                        format!("Wallpaper set to {s_lock}"),
-                                    )
-                                    .icon(IconName::Lock),
-                                );
-                                trigger_haptic(WpHaptic::Success);
-                                cx.emit(PhotosAppEvent::SetWallpaper {
-                                    target: "lock".into(),
-                                    path: p,
-                                });
-                            }))
-                            .child(button_secondary("set as start wallpaper").on_press(
-                                move || {
-                                    let p = p_start.clone();
-                                    k_start
-                                        .settings()
-                                        .update(|s| s.start_background = Some(p.clone()));
-                                    k_start.push_tile_update(
-                                        "photos",
-                                        LiveTileUpdate::new()
-                                            .subtitle(format!("Start: {s_start}"))
-                                            .back("Start wallpaper", s_start.clone())
-                                            .mode("flip"),
-                                    );
-                                    let _ = k_start.notify(
-                                        NotificationItem::new(
+                        application_bar()
+                            .child(
+                                app_bar_button()
+                                    .icon(IconName::Share)
+                                    .label("share")
+                                    .on_press(move || {
+                                        play_sound(WpSound::Tap);
+                                        share_open.set(true);
+                                    }),
+                            )
+                            .child(
+                                app_bar_button()
+                                    .icon(IconName::Heart)
+                                    .label(if is_fav { "unfavorite" } else { "favorite" })
+                                    .on_press(move || {
+                                        favorites.update(|set| {
+                                            if !set.remove(&p_fav) {
+                                                set.insert(p_fav.clone());
+                                            }
+                                        });
+                                    }),
+                            )
+                            .child(
+                                app_bar_button()
+                                    .icon(IconName::Close)
+                                    .label("close")
+                                    .on_press(move || selected_photo.set(None)),
+                            )
+                            .child(
+                                app_bar_menu_item()
+                                    .label("set as lock screen")
+                                    .on_press(move || {
+                                        let p = p_lock.clone();
+                                        k_lock.settings().update(|s| s.lock_wallpaper = p.clone());
+                                        let _ = k_lock.notify(
+                                            NotificationItem::new(
+                                                "photos",
+                                                "Lock screen updated",
+                                                format!("Wallpaper set to {s_lock}"),
+                                            )
+                                            .icon(IconName::Lock),
+                                        );
+                                        trigger_haptic(WpHaptic::Success);
+                                        cx.emit(PhotosAppEvent::SetWallpaper {
+                                            target: "lock".into(),
+                                            path: p,
+                                        });
+                                    }),
+                            )
+                            .child(
+                                app_bar_menu_item()
+                                    .label("set as start wallpaper")
+                                    .on_press(move || {
+                                        let p = p_start.clone();
+                                        k_start
+                                            .settings()
+                                            .update(|s| s.start_background = Some(p.clone()));
+                                        k_start.push_tile_update(
                                             "photos",
-                                            "Start background updated",
-                                            format!("Wallpaper set to {s_start}"),
-                                        )
-                                        .icon(IconName::Image),
-                                    );
-                                    trigger_haptic(WpHaptic::Success);
-                                    cx.emit(PhotosAppEvent::SetWallpaper {
-                                        target: "start".into(),
-                                        path: p,
-                                    });
-                                },
-                            )),
+                                            LiveTileUpdate::new()
+                                                .subtitle(format!("Start: {s_start}"))
+                                                .back("Start wallpaper", s_start.clone())
+                                                .mode("flip"),
+                                        );
+                                        let _ = k_start.notify(
+                                            NotificationItem::new(
+                                                "photos",
+                                                "Start background updated",
+                                                format!("Wallpaper set to {s_start}"),
+                                            )
+                                            .icon(IconName::Image),
+                                        );
+                                        trigger_haptic(WpHaptic::Success);
+                                        cx.emit(PhotosAppEvent::SetWallpaper {
+                                            target: "start".into(),
+                                            path: p,
+                                        });
+                                    }),
+                            ),
                     )
                     .into_element(),
             )
@@ -776,7 +778,7 @@ pub fn CameraApp(props: CameraAppProps, cx: Scope<CameraAppEvent>) -> impl IntoE
                                                 .text_color(move || t.foreground()),
                                         )
                                         .child(
-                                            typography::title(text("pureview pro"))
+                                            typography::header(text("pureview pro"))
                                                 .text_color(move || t.foreground()),
                                         ),
                                 )

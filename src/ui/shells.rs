@@ -2319,10 +2319,10 @@ pub fn ApplicationBar(props: ApplicationBarProps, cx: Scope<ApplicationBarEvent>
                         if props.mode.get() == AppBarMode::Mini {
                             s.h(px(tokens::APPBAR_MINI_H))
                         } else {
-                            s.h(px(64.0))
+                            s.h(px(tokens::APPBAR_H))
                         }
                     } else {
-                        s.min_h(px(74.0)).py(px(tokens::SPACE_2))
+                        s.min_h(px(tokens::APPBAR_H + 8.0)).py(px(tokens::SPACE_2))
                     }
                 })
                 .flex_row()
@@ -3699,7 +3699,7 @@ pub enum WpWallpaperPreset {
     MetroLines,
     /// Layered Lumia angular prism facets.
     LumiaPrism,
-    /// Subtle vertical Metro wave ribbons.
+    /// Subtle vertical `"metro wave"` ribbons (variant name preserved as `AcrylicWave` for API compatibility).
     AcrylicWave,
 }
 
@@ -6037,6 +6037,7 @@ pub fn WpShell(props: WpShellProps, cx: Scope<WpShellEvent>) -> impl IntoElement
                                                 .font_family(FONT_DISPLAY)
                                                 .font_weight(FontWeight::LIGHT)
                                                 .text_size(px(tokens::TYPE_PANORAMA))
+                                                .line_height(px(102.0))
                                                 .tabular_nums()
                                                 .text_color(move || t.foreground()),
                                         )

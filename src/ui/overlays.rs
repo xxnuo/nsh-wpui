@@ -216,16 +216,7 @@ pub(crate) fn wp_action_button(
         .px(px(tokens::SPACE_4))
         .py(px(tokens::SPACE_2))
         .rounded(px(tokens::RADIUS))
-        .border(move || {
-            if matches!(
-                variant(),
-                ButtonVariant::Default | ButtonVariant::Secondary | ButtonVariant::Danger
-            ) {
-                px(tokens::HAIRLINE)
-            } else {
-                px(tokens::BORDER)
-            }
-        })
+        .border(px(tokens::BORDER))
         .flex_row()
         .items_center()
         .justify_center()
@@ -239,10 +230,10 @@ pub(crate) fn wp_action_button(
         })
         .border_color(move || match variant() {
             ButtonVariant::Primary => t.accent(),
-            ButtonVariant::Secondary => t.border(),
+            ButtonVariant::Secondary => t.control_border(),
             ButtonVariant::Danger => t.danger(),
             ButtonVariant::Ghost | ButtonVariant::Link => AdaptiveColor::TRANSPARENT,
-            ButtonVariant::Default => t.foreground().opacity(0.45),
+            ButtonVariant::Default => t.control_border(),
         })
         .text_color(move || match variant() {
             ButtonVariant::Primary => t.on_accent(),
@@ -268,10 +259,17 @@ pub(crate) fn wp_action_button(
                 .bg(move || match variant() {
                     ButtonVariant::Primary => t.accent_dark(),
                     ButtonVariant::Danger => t.contrast_bg(),
+                    ButtonVariant::Default => t.accent(),
+                    _ => t.contrast_bg(),
+                })
+                .border_color(move || match variant() {
+                    ButtonVariant::Default => t.accent(),
+                    ButtonVariant::Primary => t.accent_dark(),
+                    ButtonVariant::Danger => t.contrast_bg(),
                     _ => t.contrast_bg(),
                 })
                 .text_color(move || match variant() {
-                    ButtonVariant::Primary => t.on_accent(),
+                    ButtonVariant::Primary | ButtonVariant::Default => t.on_accent(),
                     _ => t.contrast_fg(),
                 })
         })
@@ -566,7 +564,7 @@ pub fn AlertDialogAction(
     wp_action_button(
         t,
         move || props.label.get(),
-        move || props.variant.get().unwrap_or(ButtonVariant::Primary),
+        move || props.variant.get().unwrap_or(ButtonVariant::Default),
         move || props.disabled.get(),
         move || {
             cx.emit(AlertDialogActionEvent::Press);
@@ -704,11 +702,17 @@ pub fn DialogTrigger(props: DialogTriggerProps) -> impl IntoElement {
     .child(props.children)
 }
 
+#[derive(Clone, Copy)]
+struct DialogLayoutContext {
+    placement: Prop<DialogPlacement>,
+    show_close_button: Prop<bool>,
+}
+
 /// Props of [`DialogContent`].
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct DialogContentProps {
-    /// Shows the top-right close `×` button (default `true`).
-    #[prop(default = true)]
+    /// Shows the top-right close `×` button (default `false`, authentic WP7/8 Metro style).
+    #[prop(default)]
     pub show_close_button: Prop<bool>,
     /// Whether clicking the dimmed backdrop closes the dialog (default `true`).
     #[prop(default = true)]
@@ -731,6 +735,10 @@ pub struct DialogContentProps {
 pub fn DialogContent(props: DialogContentProps) -> impl IntoElement {
     let t = crate::theme::scoped_theme();
     let state = OpenContext::of("DialogContent");
+    provide_context(DialogLayoutContext {
+        placement: props.placement,
+        show_close_button: props.show_close_button,
+    });
     let shown = state.clone();
     let presence = WpPresence::with_default(move || shown.get());
     let rotate_x = presence.progress.interpolate(&[0.0, 1.0], &[-45.0, 0.0]);
@@ -889,10 +897,14 @@ pub struct DialogHeaderProps {
 /// Header container of a [`Dialog`].
 #[component]
 pub fn DialogHeader(props: DialogHeaderProps) -> impl IntoElement {
+    let layout = use_context::<DialogLayoutContext>();
     view()
         .flex_col()
         .gap(px(tokens::SPACE_2))
-        .pr(px(40.0))
+        .style_when(
+            move || layout.is_some_and(|l| l.show_close_button.get()),
+            |s| s.pr(px(40.0)),
+        )
         .child(props.children)
 }
 
@@ -911,11 +923,14 @@ pub struct DialogFooterProps {
 pub fn DialogFooter(props: DialogFooterProps) -> impl IntoElement {
     let t = crate::theme::scoped_theme();
     let state = OpenContext::of("DialogFooter");
+    let layout = use_context::<DialogLayoutContext>();
+    let is_center = move || layout.is_some_and(|l| l.placement.get() == DialogPlacement::Center);
     view()
         .flex_row()
         .flex_wrap()
         .items_center()
-        .justify_end()
+        .style_when(is_center, |s| s.justify_end())
+        .style_when(move || !is_center(), |s| s.justify_start())
         .gap(px(tokens::SPACE_3))
         .pt(px(tokens::SPACE_2))
         .child(props.children)
@@ -1527,20 +1542,6 @@ pub fn DrawerContent(props: DrawerContentProps) -> impl IntoElement {
                 state.set(*open);
             }
         })
-        .child(dynamic(move || {
-            (props.direction.get() == DrawerDirection::Bottom).then(|| {
-                view()
-                    .w_full()
-                    .items_center()
-                    .child(
-                        view()
-                            .w(px(48.0))
-                            .h(px(tokens::ACCENT_BAR))
-                            .bg(move || t.dim()),
-                    )
-                    .into_element()
-            })
-        }))
         .child(
             view()
                 .w_full()
@@ -4381,13 +4382,13 @@ pub fn ActionCenter(props: ActionCenterProps, cx: Scope<ActionCenterEvent>) -> i
                                             let row_swiped = stored(false);
                                             transition_colors(view())
                                                 .w_full()
-                                                .px(px(10.0))
-                                                .py(px(8.0))
-                                                .bg(move || t.inset())
+                                                .px(px(0.0))
+                                                .py(px(tokens::SPACE_2))
+                                                .bg(AdaptiveColor::TRANSPARENT)
                                                 .flex_row()
                                                 .items_start()
                                                 .gap(px(tokens::SPACE_2))
-                                                .hover(move |s| s.bg(move || t.surface()))
+                                                .hover(move |s| s.bg(move || t.foreground().opacity(0.08)))
                                                 .on_touch(move |ev: &TouchEvent| {
                                                     let Some(pt) = ev.points.first() else {
                                                         return;
@@ -5172,7 +5173,7 @@ pub fn LockScreen(props: LockScreenProps, cx: Scope<LockScreenEvent>) -> impl In
                         .font_family(FONT_DISPLAY)
                         .font_weight(FontWeight::LIGHT)
                         .text_size(px(tokens::TYPE_PANORAMA))
-                        .line_height(px(78.0))
+                        .line_height(px(102.0))
                         .tabular_nums(),
                 )
                 .child(title(text(move || {
@@ -5231,7 +5232,7 @@ pub fn LockScreen(props: LockScreenProps, cx: Scope<LockScreenEvent>) -> impl In
                 }))
                 .child(props.children),
         )
-        // Bottom swipe-up / tap unlock bar
+        // Bottom swipe-up / tap unlock hit target (pure WP7/8 curtain without modern divider or hint text)
         .child(
             view()
                 .relative()
@@ -5239,16 +5240,8 @@ pub fn LockScreen(props: LockScreenProps, cx: Scope<LockScreenEvent>) -> impl In
                 .label("Unlock")
                 .cursor_pointer()
                 .w_full()
-                .py(px(tokens::SPACE_3))
-                .border_t(px(tokens::HAIRLINE))
-                .border_color(move || fg().opacity(0.25))
-                .flex_row()
-                .items_center()
-                .justify_center()
-                .gap(px(tokens::SPACE_2))
-                .on_press(move || req_unlock_btn())
-                .child(icon(IconName::ChevronUp).size(px(16.0)))
-                .child(caption(text("slide up or tap to unlock"))),
+                .h(px(tokens::TOUCH_TARGET))
+                .on_press(move || req_unlock_btn()),
         );
 
         let pin_overlay = when(
@@ -6015,7 +6008,7 @@ mod tests {
         )
         .unwrap();
         app.run_for(Duration::from_millis(250)).unwrap();
-        assert!(app.shows("slide up or tap to unlock"));
+        assert!(app.screen().matches("label:Unlock").unwrap());
         assert!(app.shows("unlocked=0"));
 
         // Full swipe up flies curtain off-screen and unlocks after spring

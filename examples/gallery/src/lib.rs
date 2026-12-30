@@ -10,13 +10,11 @@ use std::{collections::HashMap, rc::Rc};
 
 use nsh_core::{
     Size as WindowSize,
-    canvas::CanvasGradient,
     desktop::MenuRole,
     element::{
-        LayoutDirection, Painter, canvas,
+        LayoutDirection,
         desktop::{MenuItem as DesktopMenuItem, set_application_menu, window as app_window},
     },
-    geometry::{Percentage, point},
     i18n::{Translations, add_translations, available_locales},
     prelude::*,
 };
@@ -1062,27 +1060,6 @@ fn catalog_detail(
                 .on_back(move || on_back()),
         );
 
-    let scroll_edge_fade = canvas(move || {
-        let is_dark = active_theme().mode() == ThemeMode::Dark;
-        let bg = if is_dark {
-            tokens::background().dark
-        } else {
-            tokens::background().light
-        };
-        let grad = CanvasGradient::linear(point(px(0.0), px(0.0)), point(px(0.0), px(12.0)))
-            .add_color_stop(Percentage(0.0), bg)
-            .add_color_stop(Percentage(1.0), bg.opacity(0.0));
-        Painter::new()
-            .fill_style(grad)
-            .fill_rect(px(0.0), px(0.0), px(960.0), px(12.0))
-    })
-    .absolute()
-    .top_0()
-    .left_0()
-    .right_0()
-    .h(px(12.0))
-    .pointer_events(PointerEvents::None);
-
     let body: AnyElement = match cat {
         Category::MediaMapsCharts => view()
             .flex_1()
@@ -1107,7 +1084,6 @@ fn catalog_detail(
                 Category::MediaMapsCharts => unreachable!(),
             };
             view()
-                .relative()
                 .flex_1()
                 .min_h_0()
                 .w_full()
@@ -1122,7 +1098,6 @@ fn catalog_detail(
                                 .child(content),
                         ),
                 )
-                .child(scroll_edge_fade)
                 .into_element()
         }
     };

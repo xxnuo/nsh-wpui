@@ -169,13 +169,23 @@ fn nested_wp_scope_resolution_inherits_and_overrides() {
 }
 
 #[test]
-fn dark_danger_and_input_contrast_and_cjk_font_order() {
+fn wp78_semantic_colors_and_input_contrast_and_cjk_font_order() {
     let dark = Theme::dark(WpAccent::Cyan);
-    let danger_on_surface = contrast_ratio(dark.danger(), dark.surface());
-    assert!(
-        danger_on_surface >= 4.5,
-        "dark danger on surface contrast {danger_on_surface:.2} < 4.5"
-    );
+    let light = Theme::light(WpAccent::Cyan);
+
+    // Authentic WP7/WP8 semantic colors in both dark and light modes.
+    assert_eq!(dark.danger().to_hex(), "#E51400");
+    assert_eq!(dark.warning().to_hex(), "#F09609");
+    assert_eq!(dark.success().to_hex(), "#339933");
+    assert_eq!(dark.info().to_hex(), "#1BA1E2");
+    assert_eq!(light.danger().to_hex(), "#E51400");
+    assert_eq!(light.warning().to_hex(), "#F09609");
+    assert_eq!(light.success().to_hex(), "#339933");
+    assert_eq!(light.info().to_hex(), "#1BA1E2");
+
+    // Authentic WP7/WP8 dark TextBox: light idle block / pure white focus + pure black text.
+    assert_eq!(dark.input_bg().to_hex(), "#FFFFFF");
+    assert_eq!(dark.input_fg().to_hex(), "#000000");
     let fg_on_idle = contrast_ratio(dark.input_fg(), dark.input_idle());
     assert!(
         fg_on_idle >= 4.5,
@@ -188,6 +198,12 @@ fn dark_danger_and_input_contrast_and_cjk_font_order() {
     );
 
     let body = nsh_wpui::foundation::typography::FONT_BODY;
+    let wp_idx = body.find("Segoe WP").expect("FONT_BODY must contain Segoe WP");
+    let open_idx = body.find("Open Sans").expect("FONT_BODY must contain Open Sans");
+    assert!(
+        wp_idx < open_idx,
+        "Segoe WP ({wp_idx}) must precede Open Sans ({open_idx}) in FONT_BODY"
+    );
     let sys_idx = body.find("system-ui").expect("FONT_BODY must contain system-ui");
     let noto_idx = body
         .find("Noto Sans CJK SC")

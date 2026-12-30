@@ -13,8 +13,8 @@ order: 1
 
 - **锐利 `0px` 几何**：`tokens::RADIUS` 为 `0.0`，`themes/wpui.json` 将 `"radius"` 设为 `"0rem"`。卡片、磁贴、按钮、输入框、对话框与进度条均为无阴影平直角矩形。（仅 `ApplicationBar` 的圆形 `IconButton` 和 `Radio` 等原汁原味环形控件使用圆形轮廓。）
 - **明确边框层级**：标准交互描边为 `tokens::BORDER`（`2.0pt`）；焦点、强调色与校验错误竖条为 `tokens::ACCENT_BAR`（`3.0pt`）；弱分隔线为 `tokens::HAIRLINE`（`1.0pt`）。
-- **真 OLED 深色与纯白浅色极性**：`ThemeMode::Dark` 使用 `#000000` 背景与 `#FFFFFF` 前景；`ThemeMode::Light` 反转为 `#FFFFFF` 背景与 `#000000` 前景。高对比度强调色（`PhoneAccentBrush`）贯穿选中态、动态磁贴、焦点框与激活标题。
-- **排版主导层级**：超大 `Light`（`300`）显示标题（`72pt` Panorama 主标题、`46pt` 页面/Pivot 标题、`34pt` 分区标题）取代厚重边框，搭配 `Regular`（`400`）正文（`15pt`）、大写 `Semibold`（`600`）导语（`13pt`），以及用于计数器、时钟与表格的 `tabular-nums`。
+- **真 OLED 深色与纯白浅色极性**：`ThemeMode::Dark` 使用 `#000000` 背景与 `#FFFFFF` 前景；`ThemeMode::Light` 反转为 `#FFFFFF` 背景与 `#000000` 前景。高对比度强调色（`PhoneAccentBrush`）贯穿选中态、动态磁贴、焦点框与激活标题。Dark 模式输入框遵循 WP7/8 原生浅灰实心闲置块（`#FFFFFFD6`）/ 聚焦纯白底（`#FFFFFF`）+ 纯黑字（`#000000`）+ `3px` Accent 聚焦框，并统一采用官方 WP7/8 语义色板（`danger #E51400`、`warning #F09609`、`success #339933`、`info #1BA1E2`）。
+- **排版主导层级**：超大 `Light`（`300`）显示标题（`96pt` Panorama 主标题、`54pt` 页面/Pivot 标题、`34pt` 分区标题）取代厚重边框，搭配 `Regular`（`400`）正文（`15pt`）、大写 `Semibold`（`600`）导语（`16pt`）、`Segoe WP` 优先于内置 `Open Sans` 的字体栈，以及用于计数器、时钟与表格的 `tabular-nums`。
 - **原生动效与反馈**：反色按压反馈、2.5D 按压倾角 `Tilt`（磁贴 `±6°`，控件 `±3.5°`）、`Turnstile` / `Continuum` / `Swivel` / `Slide` / `Roll` / `Rotate` 转场，以及内置 PCM WAV 合成音效与触觉反馈。
 - **单色 `currentColor` 图标**：`IconName` 暴露 **1,263** 个枚举变体，完整覆盖全部 **1,260** 个官方 `WindowsIcons`（`appbar.*.svg`）字形，并统一采用光学居中的正方形 `viewBox` 与 `fill="currentColor"`。
 
@@ -116,12 +116,12 @@ mount(() => <App />);
 你可以按需在任意层级接入 `nsh-wpui`：
 
 1. **仅用控件**：在现有 NSH 应用中按需使用 Metro 控件（`Button`、`Input`、`Select`、`DataTable`、`Tile`、`LineChart` 等），并可配合 `<ThemeScope>` 做局部主题覆盖。
-2. **应用框架**：使用 `WpShell` 组合 `StatusBar`、`ApplicationBar`、`SystemNavBar`、`Panorama`、`Pivot` 与 `NavigationFrame`。
+2. **应用框架**：使用 `WpShell` 组合原生 WP7/8 Metro 导航（`StatusBar`、`72pt` `ApplicationBar`、`SystemNavBar`、`Panorama`、`Pivot`、`StartScreen`、`AppList` 与 `NavigationFrame`），并可按需搭配遵循 Metro 视觉规范的跨端桌面扩展层（`Sidebar`、`Tabs`、`Hub`、`CommandBar`、`Menubar`、`Breadcrumb`、`MasterDetails`）。
 3. **整机系统壳**：直接挂载 `wp::wp_os_shell()`（`<WpOsShell />`），获得基于 `AppKernel` 连通的开始屏幕、A–Z 应用列表、锁屏、操作中心、任务切换器、系统 HUD、9 个系统契约选择器与 21 个内置 Windows Phone 应用。
 
 ## 下一步
 
 - [安装与打包](/docs/guides/installation)：在 Rust 或 TSX 项目中接入 `nsh-wpui`，并打包桌面、移动端与 Web WASM 产物。
 - [主题与强调色](/docs/guides/theming)：配置 OLED 深浅模式、20 个 WP8 强调色、10 个 WP7 强调色、自定义十六进制色值与 `ThemeScope`。
-- [排版与图标](/docs/guides/typography-and-icons)：查看 WP8 字号阶梯、内置 Open Sans + CJK 字体栈与 `WindowsIcons` 图标库。
+- [排版与图标](/docs/guides/typography-and-icons)：查看 WP7/8 字号阶梯、`Segoe WP` + 内置 `Open Sans` + CJK 字体栈与 `WindowsIcons` 图标库。
 - [系统壳与内核](/docs/guides/os-shell-and-kernel)：了解 `WpShell` 与 `WpOsShell` 的边界以及 `AppKernel` 的状态协同机制。

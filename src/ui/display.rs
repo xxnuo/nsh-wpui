@@ -244,7 +244,7 @@ pub enum EmptyMediaVariant {
     /// Unframed media or icon (default).
     #[default]
     Default,
-    /// `48pt` flat `0px` Metro surface tile enclosing the icon.
+    /// `48pt` unframed icon slot for typographic Metro empty states.
     Icon,
 }
 
@@ -335,12 +335,12 @@ fn wp_prose_parts(t: WpThemeHandle) -> TextViewParts {
                 .line_height(px(22.0))
                 .text_color(move || t.foreground())
         })
-        .part(Part::Heading1, heading_style(tokens::TYPE_HEADER, 52.0))
+        .part(Part::Heading1, heading_style(tokens::TYPE_HEADER, 60.0))
         .part(Part::Heading2, heading_style(tokens::TYPE_SUBHEADER, 40.0))
         .part(Part::Heading3, heading_style(tokens::TYPE_TITLE, 28.0))
         .part(Part::Heading4, heading_style(tokens::TYPE_SUBTITLE, 24.0))
         .part(Part::Heading5, heading_style(tokens::TYPE_BODY, 20.0))
-        .part(Part::Heading6, heading_style(tokens::TYPE_KICKER, 18.0))
+        .part(Part::Heading6, heading_style(tokens::TYPE_KICKER, 20.0))
         .part(Part::Link, move |s| s.text_color(move || t.accent()))
         .part(Part::Strong, move |s| s.text_color(move || t.foreground()))
         .part(Part::Code, move |s| {
@@ -465,7 +465,7 @@ mod components {
         el
     }
 
-    /// Windows Phone Page / Pivot Header (`46pt` Light `300`, `52pt` line height).
+    /// Windows Phone Page / Pivot Header (`54pt` Light `300`, `60pt` line height).
     #[component]
     pub fn Heading(props: TypeProps, _cx: Scope<NoEvent>) -> impl IntoElement {
         let t = crate::theme::scoped_theme();
@@ -1284,7 +1284,7 @@ mod components {
             .gap(px(tokens::SPACE_3))
             .py(px(tokens::SPACE_4))
             .rounded(px(tokens::RADIUS))
-            .bg(move || t.surface())
+            .bg(AdaptiveColor::TRANSPARENT)
             .text_color(move || t.foreground())
             .style_when(
                 move || bordered.get() && !accent_bar.get(),
@@ -1455,14 +1455,14 @@ mod components {
             .p(px(tokens::SPACE_4))
             .rounded(px(tokens::RADIUS))
             .bg(move || match variant.get() {
-                PanelVariant::Fill => t.surface(),
+                PanelVariant::Fill => t.surface().opacity(0.55),
                 PanelVariant::Outline => AdaptiveColor::TRANSPARENT,
             })
             .style_when(
                 move || variant.get() == PanelVariant::Outline && !accent_bar.get(),
                 move |s| {
-                    s.border(px(tokens::BORDER))
-                        .border_color(move || t.control_border())
+                    s.border(px(tokens::HAIRLINE))
+                        .border_color(move || t.border())
                 },
             )
             .style_when(
@@ -1848,9 +1848,6 @@ mod components {
             .gap(px(tokens::SPACE_3))
             .p(px(tokens::SPACE_6))
             .rounded(px(tokens::RADIUS))
-            .border(px(tokens::HAIRLINE))
-            .border_dashed()
-            .border_color(move || t.border())
             .child(dynamic(move || {
                 glyph.get().map(|name| {
                     wp_icon_svg(name)
@@ -1935,12 +1932,7 @@ mod components {
             .rounded(px(tokens::RADIUS))
             .style_when(
                 move || variant.get() == EmptyMediaVariant::Icon,
-                move |s| {
-                    s.size(px(48.0))
-                        .bg(move || t.surface())
-                        .border(px(tokens::HAIRLINE))
-                        .border_color(move || t.border())
-                },
+                |s| s.size(px(48.0)),
             )
             .text_color(move || t.subtle())
             .child(dynamic(move || {
@@ -2293,7 +2285,7 @@ pub use components::{
 // Rust Ergonomic Constructors & Aliases
 // ---------------------------------------------------------------------------
 
-/// Creates a Windows Phone [`Heading`] (`46pt` Light).
+/// Creates a Windows Phone [`Heading`] (`54pt` Light).
 pub fn heading(content: impl IntoReactive<SharedString>) -> HeadingElement {
     let content: Prop<SharedString> = content.into_reactive().into();
     components::heading().text(move || Some(content.get()))

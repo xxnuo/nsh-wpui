@@ -100,7 +100,7 @@ pub fn cat_navigation_bars(bars: RootBarsState) -> AnyElement {
         )
         .child(
             wp::metro_section()
-                .title("Panorama (full-bleed layout)")
+                .title("panorama (full-bleed layout)")
                 .description(
                     "Launch the full-bleed horizontal parallax Panorama hub showcase without simulator chrome.",
                 )
@@ -114,7 +114,7 @@ pub fn cat_navigation_bars(bars: RootBarsState) -> AnyElement {
         )
         .child(
             wp::metro_section()
-                .title("theme & Windows Phone accent")
+                .title("theme & windows phone accent")
                 .description("Live global Dark/Light theme and official Windows Phone accent palette.")
                 .child(
                     view()
@@ -147,7 +147,7 @@ pub fn cat_navigation_bars(bars: RootBarsState) -> AnyElement {
         )
         .child(
             wp::metro_section()
-                .title("ThemeScope (local override)")
+                .title("themescope (local override)")
                 .description(
                     "Scoped subtree using Light + Emerald without altering the global Dark shell.",
                 )
@@ -176,7 +176,7 @@ pub fn cat_navigation_bars(bars: RootBarsState) -> AnyElement {
         )
         .child(
             wp::metro_section()
-                .title("Pivot")
+                .title("pivot")
                 .description(
                     "Standalone Windows Phone Pivot with light typography headers and swipeable content.",
                 )
@@ -207,9 +207,76 @@ pub fn cat_navigation_bars(bars: RootBarsState) -> AnyElement {
         )
         .child(
             wp::metro_section()
-                .title("StatusBar (component preview)")
+                .title(move || {
+                    if wp::is_chinese() {
+                        SharedString::from("导航分层：wp7/8 原生与桌面扩展")
+                    } else {
+                        SharedString::from("navigation tiers: wp7/8 native vs desktop extensions")
+                    }
+                })
+                .description(move || {
+                    Some(SharedString::from(if wp::is_chinese() {
+                        "区分移动原生 Metro 导航体系与跨端桌面扩展组件，均采用无阴影平直角 Metro 视觉。"
+                    } else {
+                        "Clear separation between native Windows Phone 7/8 navigation chrome and cross-platform desktop extensions."
+                    }))
+                })
+                .child(
+                    view()
+                        .w_full()
+                        .flex_col()
+                        .gap(px(tokens::SPACE_2))
+                        .child(
+                            wp::caption(move || {
+                                if wp::is_chinese() {
+                                    SharedString::from("WP7/8 原生导航（PIVOT / PANORAMA / APPLICATIONBAR）")
+                                } else {
+                                    SharedString::from("WP7/8 NATIVE NAVIGATION (PIVOT / PANORAMA / APPLICATIONBAR)")
+                                }
+                            })
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(move || tokens::accent()),
+                        )
+                        .child(wp::body(move || {
+                            if wp::is_chinese() {
+                                SharedString::from(
+                                    "移动端默认优先使用 Pivot 横向分页、Panorama 全幅视差枢纽与底部 ApplicationBar（72pt）。",
+                                )
+                            } else {
+                                SharedString::from(
+                                    "Primary mobile navigation uses Pivot tabs, full-bleed Panorama hubs, and the bottom 72pt ApplicationBar.",
+                                )
+                            }
+                        }))
+                        .child(
+                            wp::caption(move || {
+                                if wp::is_chinese() {
+                                    SharedString::from("跨端桌面扩展（SIDEBAR / TABS / MENUBAR / MASTERDETAILS）")
+                                } else {
+                                    SharedString::from("DESKTOP EXTENSIONS (SIDEBAR / TABS / MENUBAR / MASTERDETAILS)")
+                                }
+                            })
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(move || tokens::subtle()),
+                        )
+                        .child(wp::body(move || {
+                            if wp::is_chinese() {
+                                SharedString::from(
+                                    "面向桌面与平板宽屏提供 Sidebar、Tabs、Menubar 与 MasterDetails，保留公开 API 并统一 Metro 排版风格。",
+                                )
+                            } else {
+                                SharedString::from(
+                                    "Desktop and tablet layouts add Sidebar, Tabs, Menubar, and MasterDetails while preserving Metro visual discipline.",
+                                )
+                            }
+                        })),
+                ),
+        )
+        .child(
+            wp::metro_section()
+                .title("statusbar (component preview)")
                 .description(
-                    "Interactive StatusBar component preview card (keeps real app chrome clean).",
+                    "Interactive StatusBar component preview (keeps real app chrome clean).",
                 )
                 .child(
                     view()
@@ -217,23 +284,16 @@ pub fn cat_navigation_bars(bars: RootBarsState) -> AnyElement {
                         .flex_col()
                         .gap(px(tokens::SPACE_3))
                         .child(
-                            view()
-                                .w_full()
-                                .border_1()
-                                .border_color(move || tokens::border())
-                                .bg(move || tokens::surface())
-                                .child(
-                                    wp::status_bar()
-                                        .time("10:24")
-                                        .network_type(move || preview_network.get())
-                                        .signal(move || preview_signal.get())
-                                        .airplane(move || preview_airplane.get())
-                                        .roaming(move || preview_roaming.get())
-                                        .vibrate(move || preview_vibrate.get())
-                                        .quiet_hours(move || preview_quiet.get())
-                                        .battery(move || preview_battery.get())
-                                        .charging(move || preview_charging.get()),
-                                ),
+                            wp::status_bar()
+                                .time("10:24")
+                                .network_type(move || preview_network.get())
+                                .signal(move || preview_signal.get())
+                                .airplane(move || preview_airplane.get())
+                                .roaming(move || preview_roaming.get())
+                                .vibrate(move || preview_vibrate.get())
+                                .quiet_hours(move || preview_quiet.get())
+                                .battery(move || preview_battery.get())
+                                .charging(move || preview_charging.get()),
                         )
                         .child(
                             wp::wrap_panel()
@@ -317,7 +377,7 @@ pub fn cat_navigation_bars(bars: RootBarsState) -> AnyElement {
         )
         .child(
             wp::metro_section()
-                .title("SystemNavBar (component preview)")
+                .title("systemnavbar (component preview)")
                 .description("Sandboxed Windows Phone Back / Start / Search navigation bar preview.")
                 .child(
                     view()
@@ -325,21 +385,14 @@ pub fn cat_navigation_bars(bars: RootBarsState) -> AnyElement {
                         .flex_col()
                         .gap(px(tokens::SPACE_3))
                         .child(
-                            view()
-                                .w_full()
-                                .border_1()
-                                .border_color(move || tokens::border())
-                                .bg(move || tokens::surface())
-                                .child(
-                                    wp::system_nav_bar()
-                                        .can_go_back(move || preview_can_back.get())
-                                        .on_back(move || nav_event.set("Back".into()))
-                                        .on_task_switcher(move || {
-                                            nav_event.set("TaskSwitcher".into())
-                                        })
-                                        .on_start(move || nav_event.set("Start".into()))
-                                        .on_search(move || nav_event.set("Search".into())),
-                                ),
+                            wp::system_nav_bar()
+                                .can_go_back(move || preview_can_back.get())
+                                .on_back(move || nav_event.set("Back".into()))
+                                .on_task_switcher(move || {
+                                    nav_event.set("TaskSwitcher".into())
+                                })
+                                .on_start(move || nav_event.set("Start".into()))
+                                .on_search(move || nav_event.set("Search".into())),
                         )
                         .child(
                             wp::wrap_panel()
@@ -501,7 +554,7 @@ pub fn cat_dialogs_progress() -> AnyElement {
         )
         .child(
             wp::metro_section()
-                .title("alerts & ErrorBar")
+                .title("alerts & errorbar")
                 .description("Inline Metro alert banners and dismissible ErrorBar.")
                 .child(
                     view()
@@ -794,7 +847,7 @@ pub fn cat_media_maps_charts() -> AnyElement {
                             .pb(px(tokens::SPACE_6))
                             .child(
                                 wp::metro_section()
-                                    .title("MediaPlayer (Zune)")
+                                    .title("mediaplayer (zune)")
                                     .description(
                                         "Zune audio/video transport with timeline scrubber, visualizer, and compact bar.",
                                     )
@@ -839,7 +892,7 @@ pub fn cat_media_maps_charts() -> AnyElement {
                             )
                             .child(
                                 wp::metro_section()
-                                    .title("InkPresenter")
+                                    .title("inkpresenter")
                                     .description(
                                         "Freehand Metro ink canvas with color roles, stroke width, undo, and clear.",
                                     )
@@ -869,7 +922,7 @@ pub fn cat_media_maps_charts() -> AnyElement {
                                         if wp::is_chinese() {
                                             SharedString::from("ImageViewer 全屏图片查看器")
                                         } else {
-                                            SharedString::from("ImageViewer Lightbox")
+                                            SharedString::from("imageviewer lightbox")
                                         }
                                     })
                                     .description(move || {
@@ -933,7 +986,7 @@ pub fn cat_media_maps_charts() -> AnyElement {
                             .pb(px(tokens::SPACE_6))
                             .child(
                                 wp::metro_section()
-                                    .title("HERE Maps control")
+                                    .title("here maps control")
                                     .description(
                                         "Interactive map canvas with Road/Transit/Aerial/Dark layers, pushpins, and route.",
                                     )
@@ -1001,7 +1054,7 @@ pub fn cat_media_maps_charts() -> AnyElement {
                             )
                             .child(
                                 wp::metro_section()
-                                    .title("CameraViewfinder & Lens")
+                                    .title("cameraviewfinder & lens")
                                     .description(
                                         "Lumia Pro viewfinder with grid overlays, lens selector, and shutter capture.",
                                     )
@@ -1078,7 +1131,7 @@ pub fn cat_media_maps_charts() -> AnyElement {
                             .pb(px(tokens::SPACE_6))
                             .child(
                                 wp::metro_section()
-                                    .title("BarChart")
+                                    .title("barchart")
                                     .description(
                                         "Sharp 0px Metro bar chart using the active 5-color series palette.",
                                     )
@@ -1095,7 +1148,7 @@ pub fn cat_media_maps_charts() -> AnyElement {
                             )
                             .child(
                                 wp::metro_section()
-                                    .title("AreaChart")
+                                    .title("areachart")
                                     .description(
                                         "Battery discharge curve with Metro accent area fill.",
                                     )
@@ -1109,7 +1162,7 @@ pub fn cat_media_maps_charts() -> AnyElement {
                             )
                             .child(
                                 wp::metro_section()
-                                    .title("PieChart (Storage Sense)")
+                                    .title("piechart (storage sense)")
                                     .description("Storage breakdown donut chart.")
                                     .child(
                                         wp::pie_chart()
@@ -1163,7 +1216,7 @@ pub fn cat_system_overlays_hud(hud: RootOverlayLaunchers) -> AnyElement {
         )
         .child(
             wp::metro_section()
-                .title("system HUD overlays")
+                .title("system hud overlays")
                 .description("Global Windows Phone hardware & assistant HUDs.")
                 .child(
                     wp::wrap_panel()
@@ -1177,7 +1230,7 @@ pub fn cat_system_overlays_hud(hud: RootOverlayLaunchers) -> AnyElement {
         )
         .child(
             wp::metro_section()
-                .title("MetroGridHelper (25×25+12)")
+                .title("metrogridhelper (25×25+12)")
                 .description(
                     "Toggle the official Windows Phone 25px alignment grid overlay across the viewport.",
                 )
@@ -1205,7 +1258,7 @@ pub fn cat_system_overlays_hud(hud: RootOverlayLaunchers) -> AnyElement {
         )
         .child(
             wp::metro_section()
-                .title("WpOsShell (optional full shell demo)")
+                .title("wposshell (optional full shell demo)")
                 .description("Preview the library's full 21-app WpOsShell container on demand.")
                 .child(
                     wp::wrap_panel().child(

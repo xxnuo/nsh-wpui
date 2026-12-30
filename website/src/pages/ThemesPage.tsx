@@ -42,6 +42,7 @@ export function ThemesPage({
   const [pivotTab, setPivotTab] = useState<"controls" | "tiles" | "appbar">("controls");
   const [wifiOn, setWifiOn] = useState(true);
   const [btOn, setBtOn] = useState(false);
+  const [deviceName, setDeviceName] = useState("Lumia 930");
   const [exportTab, setExportTab] = useState("json");
 
   const bgHex = mode === "dark" ? "#000000" : "#FFFFFF";
@@ -269,6 +270,27 @@ export function ThemesPage({
                 <span>{accentLightHex.toUpperCase()}</span>
               </div>
             </div>
+            <div className="wp-semantic-grid">
+              <div className="wp-semantic-chip" style={{ backgroundColor: "#E51400" }}>
+                <span>danger</span>
+                <span>#E51400</span>
+              </div>
+              <div
+                className="wp-semantic-chip"
+                style={{ backgroundColor: "#F09609", color: "#000000" }}
+              >
+                <span>warning</span>
+                <span>#F09609</span>
+              </div>
+              <div className="wp-semantic-chip" style={{ backgroundColor: "#339933" }}>
+                <span>success</span>
+                <span>#339933</span>
+              </div>
+              <div className="wp-semantic-chip" style={{ backgroundColor: "#1BA1E2" }}>
+                <span>info</span>
+                <span>#1BA1E2</span>
+              </div>
+            </div>
           </div>
         </section>
 
@@ -327,6 +349,20 @@ export function ThemesPage({
                       <span className="wp-toggle-thumb" />
                     </div>
                   </button>
+
+                  <div className="wp-mock-field">
+                    <label className="wp-mock-field-label" htmlFor="wp-mock-device-name">
+                      device name
+                    </label>
+                    <input
+                      id="wp-mock-device-name"
+                      type="text"
+                      className="wp-mock-input"
+                      value={deviceName}
+                      onChange={(e) => setDeviceName(e.target.value)}
+                      placeholder="enter device name"
+                    />
+                  </div>
 
                   <div className="wp-mock-buttons">
                     <button type="button" className="metro-btn is-primary">

@@ -15,13 +15,14 @@ use crate::{
         feedback::{WpHaptic, WpSound, play_sound, trigger_haptic},
         icons::{IconName, icon},
         motion::{press_tilt, transition_colors},
+        theme_scope::theme_scope,
         typography,
     },
     kernel::{
         AppKernel, LiveTileUpdate, NotificationItem, VfsEntry, VfsKind, active_kernel,
         use_app_kernel, vfs::dirname_path,
     },
-    theme::{Theme, WpAccent, scoped_theme},
+    theme::{Theme, ThemeMode, WpAccent, scoped_theme},
     tokens,
     ui::{
         actions::{button_danger, button_ghost, button_primary, button_secondary},
@@ -33,7 +34,7 @@ use crate::{
         feedback::progress,
         fields::{input, textarea},
         media::{InkStroke, ink_presenter},
-        shells::{app_bar_button, application_bar, page_header, pivot, pivot_item},
+        shells::{app_bar_button, app_bar_menu_item, application_bar, page_header, pivot, pivot_item},
         wp_controls::{MapCoord, MapLayer, MapPushpin, MapRoute, wp_map},
     },
 };
@@ -1241,7 +1242,7 @@ pub fn CalculatorApp(props: CalculatorAppProps, cx: Scope<CalculatorAppEvent>) -
                             typography::kicker(text("CALCULATOR")).text_color(move || t.foreground()),
                         )
                         .child(
-                            typography::title(text(move || {
+                            typography::header(text(move || {
                                 if scientific.get() {
                                     "scientific"
                                 } else {
@@ -1600,7 +1601,6 @@ pub enum WeatherAppEvent {
 pub fn WeatherApp(props: WeatherAppProps, cx: Scope<WeatherAppEvent>) -> impl IntoElement {
     let kernel = use_app_kernel().unwrap_or_else(active_kernel);
     let ver = kernel.use_version();
-    let t = scoped_theme();
 
     let init_idx = props
         .initial_tab
@@ -1648,211 +1648,121 @@ pub fn WeatherApp(props: WeatherAppProps, cx: Scope<WeatherAppEvent>) -> impl In
     let sky_theme = Theme::dark(WpAccent::Cobalt);
     let sky_bg = AdaptiveColor::new(sky_theme.accent_dark, sky_theme.accent_dark);
     let sky_fg = AdaptiveColor::new(sky_theme.on_accent, sky_theme.on_accent);
-    let sky_card = move || sky_fg.opacity(0.14);
 
-    view()
-        .w_full()
-        .flex_1()
-        .min_h(px(0.0))
-        .flex_col()
-        .bg(sky_bg)
-        .text_color(sky_fg)
-        .child(
-            view()
-                .w_full()
-                .px(px(tokens::SPACE_6))
-                .pt(px(tokens::SPACE_4))
-                .pb(px(tokens::SPACE_2))
-                .flex_col()
-                .gap(px(2.0))
-                .child(typography::kicker(text("MSN WEATHER")).text_color(sky_fg))
-                .child(
-                    typography::header(text(move || {
-                        SharedString::from(WEATHER_CITIES[city_idx.get()].name)
-                    }))
-                    .text_color(sky_fg),
-                ),
-        )
-        .child(
-            crate::foundation::drag_scroll::wp_scroll()
-                .flex_1()
-                .min_h(px(0.0))
-                .scrollbar(false)
-                .px(px(tokens::SPACE_6))
-                .child(
-                    view()
-                        .w_full()
-                        .flex_col()
-                        .gap(px(tokens::SPACE_4))
-                        .pb(px(tokens::SPACE_6))
-                        .child(
-                            view()
-                                .flex_row()
-                                .flex_wrap()
-                                .gap(px(tokens::SPACE_1))
-                                .children(WEATHER_CITIES.iter().enumerate().map(|(i, c)| {
-                                    let sel_fn = select_city.clone();
-                                    let is_cur = move || city_idx.get() == i;
-                                    transition_colors(
-                                        view()
-                                            .role(AccessibilityRole::Button)
-                                            .label(c.name)
-                                            .cursor_pointer()
-                                            .px(px(tokens::SPACE_3))
-                                            .py(px(tokens::SPACE_1))
-                                            .bg(move || {
-                                                if is_cur() {
-                                                    sky_fg.opacity(0.28)
-                                                } else {
-                                                    sky_fg.opacity(0.10)
-                                                }
-                                            })
-                                            .on_press(move || sel_fn(i)),
-                                    )
-                                    .child(typography::caption(text(c.name)).text_color(sky_fg))
-                                })),
-                        )
-                        // Current Conditions Hero
-                        .child(dynamic(move || {
-                            let c = &WEATHER_CITIES[city_idx.get()];
-                            let metric = is_metric.get();
-                            view()
-                                .w_full()
-                                .py(px(tokens::SPACE_3))
-                                .flex_row()
-                                .items_center()
-                                .justify_between()
-                                .child(
+    let mut city_pivot = pivot()
+        .title("MSN WEATHER")
+        .active(move || Some(SharedString::from(WEATHER_CITIES[city_idx.get()].name)))
+        .on_change(move |name: &SharedString| {
+            if let Some(idx) = WEATHER_CITIES
+                .iter()
+                .position(|c| c.name.eq_ignore_ascii_case(name.as_ref()))
+            {
+                select_city(idx);
+            }
+        });
+
+    for c in WEATHER_CITIES.iter() {
+        let city = c;
+        let hourly_block: AnyElement = {
+            #[cfg(feature = "chart")]
+            {
+                view()
+                    .w_full()
+                    .py(px(tokens::SPACE_2))
+                    .flex_col()
+                    .gap(px(tokens::SPACE_2))
+                    .child(
+                        typography::kicker(text("HOURLY TEMPERATURE"))
+                            .text_color(sky_fg)
+                            .opacity(0.85),
+                    )
+                    .child(
+                        line_chart()
+                            .height(170.0)
+                            .curve(ChartCurve::Natural)
+                            .dots(true)
+                            .unit(move || {
+                                if is_metric.get() {
+                                    Some("°C".into())
+                                } else {
+                                    Some("°F".into())
+                                }
+                            })
+                            .data(move || {
+                                let metric = is_metric.get();
+                                let labels = ["9a", "12p", "3p", "6p", "9p", "12a"];
+                                labels
+                                    .into_iter()
+                                    .zip(city.hourly_f)
+                                    .map(|(lbl, tf)| {
+                                        ChartPoint::new(lbl, conv_temp_num(tf, metric))
+                                    })
+                                    .collect::<Vec<_>>()
+                            }),
+                    )
+                    .into_element()
+            }
+            #[cfg(not(feature = "chart"))]
+            {
+                view()
+                    .w_full()
+                    .py(px(tokens::SPACE_2))
+                    .flex_col()
+                    .gap(px(tokens::SPACE_2))
+                    .child(
+                        typography::kicker(text("HOURLY TEMPERATURE"))
+                            .text_color(sky_fg)
+                            .opacity(0.85),
+                    )
+                    .child(dynamic(move || {
+                        let metric = is_metric.get();
+                        let labels = ["9a", "12p", "3p", "6p", "9p", "12a"];
+                        view()
+                            .w_full()
+                            .flex_row()
+                            .justify_between()
+                            .py(px(tokens::SPACE_2))
+                            .children(labels.into_iter().zip(city.hourly_f).map(
+                                move |(lbl, tf)| {
                                     view()
                                         .flex_col()
+                                        .items_center()
                                         .child(
-                                            typography::panorama_title(text(fmt_temp(
-                                                c.temp_f, metric,
-                                            )))
-                                            .text_size(px(88.0))
-                                            .line_height(px(92.0))
-                                            .tabular_nums()
-                                            .text_color(sky_fg),
+                                            typography::caption(text(lbl))
+                                                .text_color(sky_fg)
+                                                .opacity(0.8),
                                         )
                                         .child(
-                                            typography::subtitle(text(c.condition))
+                                            typography::body(text(fmt_temp(tf as i32, metric)))
+                                                .tabular_nums()
                                                 .text_color(sky_fg),
                                         )
-                                        .child(
-                                            typography::caption(text(format!(
-                                                "H {} · L {} · Humidity {}% · Wind {} mph",
-                                                fmt_temp(c.high_f, metric),
-                                                fmt_temp(c.low_f, metric),
-                                                c.humidity,
-                                                c.wind_mph
-                                            )))
-                                            .tabular_nums()
-                                            .text_color(sky_fg)
-                                            .opacity(0.85),
-                                        ),
-                                )
-                                .child(
-                                    icon(IconName::Sun)
-                                        .size(px(52.0))
-                                        .text_color(sky_fg),
-                                )
-                                .into_element()
-                        }))
-                        // Hourly Trend LineChart (feature = "chart") with fallback
-                        .child({
-                            #[cfg(feature = "chart")]
-                            {
-                                view()
-                                    .w_full()
-                                    .p(px(tokens::SPACE_3))
-                                    .bg(sky_card)
-                                    .flex_col()
-                                    .gap(px(tokens::SPACE_2))
-                                    .child(
-                                        typography::kicker(text("HOURLY TEMPERATURE"))
-                                            .text_color(sky_fg)
-                                            .opacity(0.85),
-                                    )
-                                    .child(
-                                        line_chart()
-                                            .height(170.0)
-                                            .curve(ChartCurve::Natural)
-                                            .dots(true)
-                                            .unit(move || {
-                                                if is_metric.get() {
-                                                    Some("°C".into())
-                                                } else {
-                                                    Some("°F".into())
-                                                }
-                                            })
-                                            .data(move || {
-                                                let c = &WEATHER_CITIES[city_idx.get()];
-                                                let metric = is_metric.get();
-                                                let labels = ["9a", "12p", "3p", "6p", "9p", "12a"];
-                                                labels
-                                                    .into_iter()
-                                                    .zip(c.hourly_f)
-                                                    .map(|(lbl, tf)| {
-                                                        ChartPoint::new(
-                                                            lbl,
-                                                            conv_temp_num(tf, metric),
-                                                        )
-                                                    })
-                                                    .collect::<Vec<_>>()
-                                            }),
-                                    )
-                                    .into_element()
-                            }
-                            #[cfg(not(feature = "chart"))]
-                            {
-                                dynamic(move || {
-                                    let c = &WEATHER_CITIES[city_idx.get()];
-                                    let metric = is_metric.get();
-                                    let labels = ["9a", "12p", "3p", "6p", "9p", "12a"];
-                                    view()
-                                        .w_full()
-                                        .flex_row()
-                                        .justify_between()
-                                        .p(px(tokens::SPACE_3))
-                                        .bg(sky_card)
-                                        .children(labels.into_iter().zip(c.hourly_f).map(
-                                            move |(lbl, tf)| {
-                                                view()
-                                                    .flex_col()
-                                                    .items_center()
-                                                    .child(
-                                                        typography::caption(text(lbl))
-                                                            .text_color(sky_fg)
-                                                            .opacity(0.8),
-                                                    )
-                                                    .child(
-                                                        typography::body(text(fmt_temp(
-                                                            tf as i32, metric,
-                                                        )))
-                                                        .tabular_nums()
-                                                        .text_color(sky_fg),
-                                                    )
-                                            },
-                                        ))
-                                        .into_element()
-                                })
-                                .into_element()
-                            }
-                        })
-                        // 7-day forecast
+                                },
+                            ))
+                            .into_element()
+                    }))
+                    .into_element()
+            }
+        };
+
+        city_pivot = city_pivot.child(
+            pivot_item()
+                .header(city.name)
+                .value(city.name)
+                .child(
+                    crate::foundation::drag_scroll::wp_scroll()
+                        .flex_1()
+                        .min_h(px(0.0))
+                        .scrollbar(false)
                         .child(
-                            typography::kicker(text("7-DAY FORECAST"))
-                                .text_color(sky_fg)
-                                .opacity(0.85),
-                        )
-                        .child(dynamic(move || {
-                            let c = &WEATHER_CITIES[city_idx.get()];
-                            let metric = is_metric.get();
                             view()
                                 .w_full()
                                 .flex_col()
-                                .gap(px(tokens::SPACE_1))
-                                .children(c.weekly.iter().map(move |(day, cond, hi, lo)| {
+                                .gap(px(tokens::SPACE_4))
+                                .pb(px(tokens::SPACE_6))
+                                // Current Conditions Hero
+                                .child(dynamic(move || {
+                                    let metric = is_metric.get();
                                     view()
                                         .w_full()
                                         .py(px(tokens::SPACE_2))
@@ -1860,31 +1770,103 @@ pub fn WeatherApp(props: WeatherAppProps, cx: Scope<WeatherAppEvent>) -> impl In
                                         .items_center()
                                         .justify_between()
                                         .child(
-                                            typography::body(text(*day))
-                                                .font_weight(FontWeight::SEMIBOLD)
-                                                .text_color(sky_fg)
-                                                .w(px(56.0)),
+                                            view()
+                                                .flex_col()
+                                                .child(
+                                                    typography::panorama_title(text(fmt_temp(
+                                                        city.temp_f,
+                                                        metric,
+                                                    )))
+                                                    .text_size(px(88.0))
+                                                    .line_height(px(92.0))
+                                                    .tabular_nums()
+                                                    .text_color(sky_fg),
+                                                )
+                                                .child(
+                                                    typography::subtitle(text(city.condition))
+                                                        .text_color(sky_fg),
+                                                )
+                                                .child(
+                                                    typography::caption(text(format!(
+                                                        "H {} · L {} · Humidity {}% · Wind {} mph",
+                                                        fmt_temp(city.high_f, metric),
+                                                        fmt_temp(city.low_f, metric),
+                                                        city.humidity,
+                                                        city.wind_mph
+                                                    )))
+                                                    .tabular_nums()
+                                                    .text_color(sky_fg)
+                                                    .opacity(0.85),
+                                                ),
                                         )
                                         .child(
-                                            typography::caption(text(*cond))
-                                                .flex_1()
-                                                .text_color(sky_fg)
-                                                .opacity(0.85),
+                                            icon(IconName::Sun)
+                                                .size(px(52.0))
+                                                .text_color(sky_fg),
                                         )
-                                        .child(
-                                            typography::body(text(format!(
-                                                "{} / {}",
-                                                fmt_temp(*hi, metric),
-                                                fmt_temp(*lo, metric)
-                                            )))
-                                            .tabular_nums()
-                                            .text_color(sky_fg),
-                                        )
+                                        .into_element()
                                 }))
-                                .into_element()
-                        })),
+                                .child(hourly_block)
+                                // 7-day forecast
+                                .child(
+                                    typography::kicker(text("7-DAY FORECAST"))
+                                        .text_color(sky_fg)
+                                        .opacity(0.85),
+                                )
+                                .child(dynamic(move || {
+                                    let metric = is_metric.get();
+                                    view()
+                                        .w_full()
+                                        .flex_col()
+                                        .gap(px(tokens::SPACE_1))
+                                        .children(city.weekly.iter().map(
+                                            move |(day, cond, hi, lo)| {
+                                                view()
+                                                    .w_full()
+                                                    .py(px(tokens::SPACE_2))
+                                                    .flex_row()
+                                                    .items_center()
+                                                    .justify_between()
+                                                    .child(
+                                                        typography::body(text(*day))
+                                                            .font_weight(FontWeight::SEMIBOLD)
+                                                            .text_color(sky_fg)
+                                                            .w(px(56.0)),
+                                                    )
+                                                    .child(
+                                                        typography::caption(text(*cond))
+                                                            .flex_1()
+                                                            .text_color(sky_fg)
+                                                            .opacity(0.85),
+                                                    )
+                                                    .child(
+                                                        typography::body(text(format!(
+                                                            "{} / {}",
+                                                            fmt_temp(*hi, metric),
+                                                            fmt_temp(*lo, metric)
+                                                        )))
+                                                        .tabular_nums()
+                                                        .text_color(sky_fg),
+                                                    )
+                                            },
+                                        ))
+                                        .into_element()
+                                })),
+                        ),
                 ),
-        )
+        );
+    }
+
+    theme_scope().mode(Some(ThemeMode::Dark)).child(
+        view()
+            .w_full()
+            .flex_1()
+            .min_h(px(0.0))
+            .flex_col()
+            .bg(sky_bg)
+            .text_color(sky_fg)
+            .child(city_pivot),
+    )
 }
 
 // ============================================================================
@@ -2002,78 +1984,24 @@ pub fn MapsApp(props: MapsAppProps, cx: Scope<MapsAppEvent>) -> impl IntoElement
                 .flex_col()
                 .gap(px(tokens::SPACE_2))
                 .child(typography::kicker(text("MAPS")).text_color(move || t.foreground()))
+                .child(typography::header(text("maps")).text_color(move || t.foreground()))
                 .child(
-                    view()
-                        .flex_row()
-                        .gap(px(tokens::SPACE_2))
-                        .child(
-                            view().flex_1().min_w(px(0.0)).child(
-                                input()
-                                    .accessibility_label("Search places")
-                                    .placeholder("Search Seattle / Redmond places...")
-                                    .value(move || Some(query.get()))
-                                    .on_change(move |v: &SharedString| query.set(v.clone()))
-                                    .on_submit(move |v: &SharedString| {
-                                        let q = v.trim().to_lowercase();
-                                        if let Some(found) = SEATTLE_PLACES
-                                            .iter()
-                                            .find(|p| p.name.to_lowercase().contains(&q))
-                                        {
-                                            center.set(found.coord);
-                                            selected_id.set(Some(found.id.into()));
-                                            cx.emit(MapsAppEvent::PlaceSelected(found.id.into()));
-                                        }
-                                    }),
-                            ),
-                        )
-                        .child(
-                            button_secondary(move || {
-                                if route_active.get() {
-                                    "hide route"
-                                } else {
-                                    "route"
-                                }
-                            })
-                            .on_press(move || route_active.update(|r| *r = !*r)),
-                        ),
-                )
-                // Layer switcher
-                .child(
-                    view()
-                        .flex_row()
-                        .flex_wrap()
-                        .gap(px(tokens::SPACE_1))
-                        .children(
-                            [
-                                (MapLayer::Road, "road"),
-                                (MapLayer::Aerial, "aerial"),
-                                (MapLayer::Dark, "dark"),
-                                (MapLayer::Transit, "transit"),
-                            ]
-                            .into_iter()
-                            .map(|(l, lbl)| {
-                                let is_sel = move || layer.get() == l;
-                                transition_colors(
-                                    view()
-                                        .role(AccessibilityRole::Button)
-                                        .label(format!("{lbl} layer"))
-                                        .cursor_pointer()
-                                        .px(px(tokens::SPACE_3))
-                                        .py(px(tokens::SPACE_1))
-                                        .bg(move || if is_sel() { t.accent() } else { t.inset() })
-                                        .on_press(move || layer.set(l)),
-                                )
-                                .child(
-                                    typography::caption(text(lbl)).text_color(move || {
-                                        if is_sel() {
-                                            t.on_accent()
-                                        } else {
-                                            t.foreground()
-                                        }
-                                    }),
-                                )
-                            }),
-                        ),
+                    input()
+                        .accessibility_label("Search places")
+                        .placeholder("Search Seattle / Redmond places...")
+                        .value(move || Some(query.get()))
+                        .on_change(move |v: &SharedString| query.set(v.clone()))
+                        .on_submit(move |v: &SharedString| {
+                            let q = v.trim().to_lowercase();
+                            if let Some(found) = SEATTLE_PLACES
+                                .iter()
+                                .find(|p| p.name.to_lowercase().contains(&q))
+                            {
+                                center.set(found.coord);
+                                selected_id.set(Some(found.id.into()));
+                                cx.emit(MapsAppEvent::PlaceSelected(found.id.into()));
+                            }
+                        }),
                 ),
         )
         .child(
@@ -2106,8 +2034,7 @@ pub fn MapsApp(props: MapsAppProps, cx: Scope<MapsAppEvent>) -> impl IntoElement
             view()
                 .w_full()
                 .px(px(tokens::SPACE_6))
-                .py(px(tokens::SPACE_3))
-                .bg(move || t.chrome())
+                .py(px(tokens::SPACE_2))
                 .flex_row()
                 .items_center()
                 .justify_between()
@@ -2132,6 +2059,55 @@ pub fn MapsApp(props: MapsAppProps, cx: Scope<MapsAppEvent>) -> impl IntoElement
                         )
                         .into_element()
                 })),
+        )
+        .child(
+            application_bar()
+                .child(
+                    app_bar_button()
+                        .icon(IconName::Location)
+                        .label("me")
+                        .on_press(move || {
+                            center.set(SEATTLE_PLACES[1].coord);
+                            zoom.set(13.0);
+                            selected_id.set(Some(SEATTLE_PLACES[1].id.into()));
+                            play_sound(WpSound::Tap);
+                        }),
+                )
+                .child(
+                    app_bar_button()
+                        .icon(IconName::Layers)
+                        .label(move || {
+                            SharedString::from(if route_active.get() {
+                                "hide route"
+                            } else {
+                                "route"
+                            })
+                        })
+                        .on_press(move || {
+                            route_active.update(|r| *r = !*r);
+                            play_sound(WpSound::Tap);
+                        }),
+                )
+                .child(
+                    app_bar_menu_item()
+                        .label("road layer")
+                        .on_press(move || layer.set(MapLayer::Road)),
+                )
+                .child(
+                    app_bar_menu_item()
+                        .label("aerial layer")
+                        .on_press(move || layer.set(MapLayer::Aerial)),
+                )
+                .child(
+                    app_bar_menu_item()
+                        .label("dark layer")
+                        .on_press(move || layer.set(MapLayer::Dark)),
+                )
+                .child(
+                    app_bar_menu_item()
+                        .label("transit layer")
+                        .on_press(move || layer.set(MapLayer::Transit)),
+                ),
         )
 }
 

@@ -117,7 +117,7 @@ export function deriveAccentLight(hex: string): string {
 }
 
 const FONT_BODY =
-  "Open Sans, Segoe WP, Segoe UI, Noto Sans CJK SC, PingFang SC, Microsoft YaHei UI, Microsoft YaHei, Noto Sans, Liberation Sans, sans-serif";
+  "Segoe WP, Open Sans, Segoe UI, system-ui, PingFang SC, Microsoft YaHei UI, Microsoft YaHei, sans-serif, Noto Sans CJK SC, Noto Sans, Liberation Sans";
 const FONT_MONO =
   "JetBrains Mono, Cascadia Code, Fira Code, Noto Sans Mono, DejaVu Sans Mono, monospace";
 
@@ -178,9 +178,9 @@ function buildPalette(mode: ThemeMode, accentHex: string): Record<string, string
       "input-idle-border": "#0000009e",
       "input-fg": "#000000",
       danger: "#e51400",
-      warning: "#d97706",
-      success: "#107c10",
-      info: "#0078d7",
+      warning: "#f09609",
+      success: "#339933",
+      info: "#1ba1e2",
       scrim: "#ffffffb8",
     };
   }

@@ -78,7 +78,7 @@ const SYSTEM_CATEGORIES: &[SettingsCategoryMeta] = &[
     },
     SettingsCategoryMeta {
         id: "cellular+SIM",
-        title: "cellular+SIM",
+        title: "cellular+sim",
     },
     SettingsCategoryMeta {
         id: "notifications+actions",
@@ -588,6 +588,7 @@ pub fn SettingsApp(props: SettingsAppProps, _cx: Scope<SettingsAppEvent>) -> imp
             "display" => "brightness+display".into(),
             "region+units" => "language+region".into(),
             "kids corner" => "kid's corner".into(),
+            "cellular+SIM" => "cellular+sim".into(),
             _ => page_id.clone(),
         };
 
@@ -625,8 +626,6 @@ pub fn SettingsApp(props: SettingsAppProps, _cx: Scope<SettingsAppEvent>) -> imp
                         };
                         view()
                             .w(px(164.0))
-                            .p(px(8.0))
-                            .bg(move || t.chrome())
                             .grid()
                             .grid_cols(preview_cols)
                             .gap(px(4.0))
@@ -684,10 +683,8 @@ pub fn SettingsApp(props: SettingsAppProps, _cx: Scope<SettingsAppEvent>) -> imp
                             .child(
                                 view()
                                     .w_full()
-                                    .min_h(px(42.0))
-                                    .px(px(tokens::SPACE_3))
-                                    .border_2()
-                                    .border_color(move || t.control_border())
+                                    .min_h(px(40.0))
+                                    .py(px(tokens::SPACE_1))
                                     .flex_row()
                                     .items_center()
                                     .justify_between()
@@ -740,7 +737,7 @@ pub fn SettingsApp(props: SettingsAppProps, _cx: Scope<SettingsAppEvent>) -> imp
                                     SelectItem::new("none", "none (solid accent tiles)"),
                                     SelectItem::new("metro-lines", "metro lines"),
                                     SelectItem::new("lumia-prism", "lumia prism"),
-                                    SelectItem::new("acrylic-wave", "acrylic wave"),
+                                    SelectItem::new("acrylic-wave", "metro wave"),
                                 ])
                                 .value(move || {
                                     let _ = ver.get();
@@ -937,8 +934,6 @@ pub fn SettingsApp(props: SettingsAppProps, _cx: Scope<SettingsAppEvent>) -> imp
                                     let s_save = s_save.clone();
                                     view()
                                         .mt(px(tokens::SPACE_2))
-                                        .p(px(tokens::SPACE_3))
-                                        .bg(move || t.chrome())
                                         .child(
                                             pin_pad()
                                                 .title("choose a 4-8 digit PIN")

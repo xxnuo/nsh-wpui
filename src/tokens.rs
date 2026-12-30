@@ -88,7 +88,7 @@ pub fn on_accent() -> AdaptiveColor {
     scoped_theme().on_accent()
 }
 
-/// Validation error / destructive action brush (`#F04438` dark / `#E51400` light).
+/// Validation error / destructive action brush (WP8 Red `#E51400`).
 pub fn danger() -> AdaptiveColor {
     scoped_theme().danger()
 }
@@ -135,7 +135,7 @@ pub fn input_idle() -> AdaptiveColor {
     scoped_theme().input_idle()
 }
 
-/// Idle text box border (30% white in dark, subtle dark stroke in light).
+/// Idle text box border (transparent on solid light-gray block in dark, subtle dark stroke in light).
 pub fn input_idle_border() -> AdaptiveColor {
     scoped_theme().input_idle_border()
 }
@@ -208,17 +208,17 @@ pub const SPACE_6: f32 = 24.0;
 pub const TOUCH_TARGET: f32 = 44.0;
 /// Top `StatusBar` / `SystemTray` height (`32pt`).
 pub const STATUSBAR_H: f32 = 32.0;
-/// Bottom `ApplicationBar` standard height (`64pt`).
-pub const APPBAR_H: f32 = 64.0;
+/// Bottom `ApplicationBar` standard height (`72pt`, authentic WP7/WP8 spec).
+pub const APPBAR_H: f32 = 72.0;
 /// Bottom `ApplicationBar` compact/mini height (`29pt`).
 pub const APPBAR_MINI_H: f32 = 29.0;
 
 // ---- Typography Scale (points) --------------------------------------------
 
-/// Panorama hero title size (`72pt`, Light 300).
-pub const TYPE_PANORAMA: f32 = 72.0;
-/// Page title / Pivot tab header size (`46pt`, Light 300).
-pub const TYPE_HEADER: f32 = 46.0;
+/// Panorama hero title size (`96pt`, Light 300, authentic WP7/WP8 overscaled header).
+pub const TYPE_PANORAMA: f32 = 96.0;
+/// Page title / Pivot tab header size (`54pt`, Light 300, authentic WP7/WP8 scale).
+pub const TYPE_HEADER: f32 = 54.0;
 /// Panorama section header size (`34pt`, Light 300).
 pub const TYPE_SUBHEADER: f32 = 34.0;
 /// Dialog / List primary item / Group header size (`24pt`, Light 300).
@@ -227,8 +227,8 @@ pub const TYPE_TITLE: f32 = 24.0;
 pub const TYPE_SUBTITLE: f32 = 20.0;
 /// Standard body / Input / Button text size (`15pt`, Regular 400).
 pub const TYPE_BODY: f32 = 15.0;
-/// `APPLICATION TITLE` uppercase kicker size (`13pt`, Semibold 600).
-pub const TYPE_KICKER: f32 = 13.0;
+/// `APPLICATION TITLE` uppercase kicker size (`16pt`, Semibold 600, authentic WP7/WP8 app title).
+pub const TYPE_KICKER: f32 = 16.0;
 /// Subtle metadata / timestamp / counter size (`12pt`, Regular 400).
 pub const TYPE_CAPTION: f32 = 12.0;
 

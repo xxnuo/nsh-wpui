@@ -73,9 +73,9 @@ html[data-theme="light"] {
   --wp-border: #00000033;
   --wp-control-border: #000000;
   --wp-danger: #e51400;
-  --wp-warning: #d97706;
-  --wp-success: #107c10;
-  --wp-info: #0078d7;
+  --wp-warning: #f09609;
+  --wp-success: #339933;
+  --wp-info: #1ba1e2;
   --wp-scrim: #ffffffb8;
 
   --tok-keyword: #0050ef;
@@ -88,7 +88,7 @@ html[data-theme="light"] {
 }
 
 :root {
-  --font-sans: "Open Sans", "Segoe WP", "Segoe UI", "Noto Sans CJK SC", "PingFang SC",
+  --font-sans: "Segoe WP", "Open Sans", "Segoe UI", "Noto Sans CJK SC", "PingFang SC",
     "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans", "Liberation Sans", sans-serif;
   --font-mono: "JetBrains Mono", "Cascadia Code", "Fira Code", "Noto Sans Mono",
     "DejaVu Sans Mono", monospace;
@@ -200,30 +200,22 @@ button {
   position: relative;
   font-size: 18px;
   font-weight: 300;
-  color: var(--wp-dim);
+  color: var(--wp-fg);
+  opacity: 0.48;
   padding: 6px 2px;
-  transition: color 120ms ease;
+  transition: opacity 120ms ease, color 120ms ease;
   text-transform: lowercase;
   white-space: nowrap;
 }
 
 .nav-link:hover {
-  color: var(--wp-fg);
+  opacity: 0.85;
 }
 
 .nav-link.is-active {
   color: var(--wp-fg);
+  opacity: 1;
   font-weight: 400;
-}
-
-.nav-link.is-active::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: -11px;
-  height: 3px;
-  background: var(--wp-accent);
 }
 
 .top-bar-right {
@@ -605,7 +597,7 @@ button {
 }
 
 .live-tile:active {
-  transform: scale(0.985);
+  transform: perspective(600px) rotateX(2deg) rotateY(-2deg) scale(0.98);
 }
 
 .live-tile.is-wide {
@@ -620,7 +612,7 @@ button {
 .live-tile.is-surface {
   background: var(--wp-surface);
   color: var(--wp-fg);
-  border-color: var(--wp-border);
+  border-color: transparent;
 }
 
 .live-tile.is-surface:hover {
@@ -672,7 +664,6 @@ button {
   justify-content: center;
   padding: 28px 16px;
   background: var(--wp-surface);
-  border: 2px solid var(--wp-border);
 }
 
 /* ---------- Lumia Phone Bezel & Gallery Frame ---------- */
@@ -835,7 +826,6 @@ button {
   margin-top: 24px;
   padding: 28px 16px;
   background: var(--wp-surface);
-  border: 2px solid var(--wp-border);
   display: flex;
   justify-content: center;
   overflow-x: auto;
@@ -847,9 +837,9 @@ button {
 
 .shortcuts-strip {
   margin-top: 24px;
-  padding: 18px 20px;
-  border: 2px solid var(--wp-border);
-  background: var(--wp-bg);
+  padding: 20px 0 0;
+  border-top: 1px solid var(--wp-border);
+  background: transparent;
 }
 
 .shortcuts-grid {
@@ -912,31 +902,24 @@ button {
   border: none;
   border-right: 1px solid var(--wp-border);
   background: transparent;
-  color: var(--wp-dim);
+  color: var(--wp-fg);
+  opacity: 0.48;
   font-family: var(--font-mono);
   font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.06em;
   position: relative;
+  transition: opacity 120ms ease, color 120ms ease;
 }
 
 .code-tab:hover {
-  color: var(--wp-fg);
+  opacity: 0.85;
 }
 
 .code-tab.is-active {
-  color: var(--wp-fg);
+  color: var(--wp-accent);
+  opacity: 1;
   background: var(--wp-surface);
-}
-
-.code-tab.is-active::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: -2px;
-  height: 3px;
-  background: var(--wp-accent);
 }
 
 .code-copy-btn {
@@ -1042,9 +1025,8 @@ button {
   display: block;
   width: 100%;
   text-align: left;
-  padding: 7px 10px;
+  padding: 7px 8px;
   border: none;
-  border-left: 3px solid transparent;
   background: transparent;
   color: var(--wp-subtle);
   font-size: 14px;
@@ -1053,13 +1035,11 @@ button {
 
 .docs-nav-link:hover {
   color: var(--wp-fg);
-  background: var(--wp-surface);
 }
 
 .docs-nav-link.is-active {
-  color: var(--wp-fg);
-  background: var(--wp-surface);
-  border-left-color: var(--wp-accent);
+  color: var(--wp-accent);
+  background: transparent;
   font-weight: 600;
 }
 
@@ -1474,9 +1454,9 @@ button {
 }
 
 .contrast-card {
-  padding: 12px;
-  border: 2px solid var(--wp-border);
-  background: var(--wp-surface);
+  padding: 8px 0;
+  border: none;
+  background: transparent;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -1625,6 +1605,69 @@ button {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+.wp-mock-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.wp-mock-field-label {
+  font-size: 13px;
+  color: var(--wp-subtle);
+  text-transform: lowercase;
+}
+
+.wp-mock-input {
+  width: 100%;
+  height: 40px;
+  padding: 0 10px;
+  background: #ffffffd6;
+  color: #000000;
+  border: 3px solid transparent;
+  font-size: 15px;
+  outline: none;
+  transition: background 100ms ease, border-color 100ms ease;
+}
+
+.wp-mock-input::placeholder {
+  color: #00000080;
+}
+
+.wp-mock-input:focus {
+  background: #ffffff;
+  color: #000000;
+  border-color: var(--wp-accent);
+}
+
+html[data-theme="light"] .wp-mock-input {
+  background: #00000014;
+  color: #000000;
+  border: 2px solid #0000009e;
+}
+
+html[data-theme="light"] .wp-mock-input:focus {
+  background: #ffffff;
+  color: #000000;
+  border: 3px solid var(--wp-accent);
+}
+
+.wp-semantic-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.wp-semantic-chip {
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: #ffffff;
 }
 
 .wp-mock-tiles {
@@ -1778,7 +1821,6 @@ button {
 .search-hit {
   width: 100%;
   border: none;
-  border-left: 3px solid transparent;
   background: transparent;
   color: var(--wp-fg);
   padding: 10px 16px;
@@ -1789,8 +1831,15 @@ button {
 }
 
 .search-hit.is-selected {
-  background: var(--wp-surface);
-  border-left-color: var(--wp-accent);
+  background: var(--wp-accent);
+  color: var(--wp-on-accent);
+}
+
+.search-hit.is-selected .search-hit-desc,
+.search-hit.is-selected .search-hit-badge {
+  color: var(--wp-on-accent);
+  border-color: currentColor;
+  opacity: 0.88;
 }
 
 .search-hit-row {

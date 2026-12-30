@@ -755,7 +755,7 @@ pub struct ContextMenuContentProps {
     pub children: Prop<Children>,
 }
 
-/// High-contrast `contrast_bg` card surface of a [`ContextMenu`] rendered over `scrim`.
+/// High-contrast full-width `contrast_bg` band surface of a [`ContextMenu`] rendered over `scrim`.
 #[component]
 pub fn ContextMenuContent(props: ContextMenuContentProps) -> impl IntoElement {
     let t = crate::theme::scoped_theme();
@@ -807,11 +807,9 @@ pub fn ContextMenuContent(props: ContextMenuContentProps) -> impl IntoElement {
                         view()
                             .absolute()
                             .inset_0()
-                            .items_center()
+                            .items_stretch()
                             .justify_center()
                             .py(px(tokens::SPACE_6))
-                            .pl(move || safe_left(tokens::SPACE_6))
-                            .pr(move || safe_right(tokens::SPACE_6))
                             .pointer_events(PointerEvents::BoxNone)
                             .child(
                                 reset_inherited(view())
@@ -819,13 +817,12 @@ pub fn ContextMenuContent(props: ContextMenuContentProps) -> impl IntoElement {
                                     .on_key_down(move |ev: &KeyEvent| focus_ctx.handle_key(ev))
                                     .bind_motion(&anim)
                                     .w_full()
-                                    .max_w(relative(1.0))
                                     .bg(move || t.contrast_bg())
                                     .text_color(move || t.contrast_fg())
                                     .rounded(px(tokens::RADIUS))
-                                    .border(px(tokens::BORDER))
-                                    .border_color(move || t.control_border())
                                     .py(px(tokens::SPACE_3))
+                                    .pl(move || safe_left(0.0))
+                                    .pr(move || safe_right(0.0))
                                     .flex_col()
                                     .app_class(props.class)
                                     .child(props.children),

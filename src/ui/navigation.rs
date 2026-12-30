@@ -426,10 +426,10 @@ pub fn NavigationFrame(
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PropEnum)]
 #[non_exhaustive]
 pub enum TabsVariant {
-    /// Sharp `0px` underline tab bar with `2px` accent active bar.
+    /// WP7/8 Metro Pivot-inspired typographic tab bar (full foreground active, dimmed inactive).
     #[default]
     Underline,
-    /// Sharp `0px` `2px`-bordered segmented strip with accent active fill.
+    /// Sharp `0px` `2px`-bordered segmented strip with solid accent active fill.
     Segmented,
 }
 
@@ -598,24 +598,22 @@ pub fn TabsList(props: TabsListProps, _cx: Scope<NoEvent>) -> impl IntoElement {
                 s.self_start()
                     .max_w(relative(1.0))
                     .min_w(px(0.0))
-                    .p(px(2.0))
-                    .gap(px(2.0))
-                    .bg(move || t.surface())
+                    .p(px(0.0))
+                    .gap(px(0.0))
+                    .bg(AdaptiveColor::TRANSPARENT)
                     .border_2()
                     .border_color(move || t.control_border())
             } else {
                 s.w_full()
                     .min_w(px(0.0))
-                    .gap(px(tokens::SPACE_1))
-                    .border_b_1()
-                    .border_color(move || t.border())
+                    .gap(px(tokens::SPACE_4))
             }
         })
         .indicator_style(move |s: StyleRefinement| {
             if segmented() {
-                s.top(px(2.0)).bottom(px(2.0)).bg(move || t.accent())
+                s.top(px(0.0)).bottom(px(0.0)).bg(move || t.accent())
             } else {
-                s.bottom(px(0.0)).h(px(2.0)).bg(move || t.accent())
+                s.h(px(0.0)).bg(AdaptiveColor::TRANSPARENT)
             }
         })
         .child(props.children)
@@ -678,12 +676,15 @@ fn render_tab_item(
         .gap(px(tokens::SPACE_2))
         .min_w(px(0.0))
         .h(move || px(h()))
-        .px(px(tokens::SPACE_3))
-        .text_color(move || t.subtle())
-        .hover(|s| {
-            s.bg(move || t.foreground().opacity(0.08))
-                .text_color(move || t.foreground())
+        .style_with(move |s| {
+            if segmented() {
+                s.px(px(tokens::SPACE_3))
+            } else {
+                s.px(px(tokens::SPACE_1))
+            }
         })
+        .text_color(move || t.dim())
+        .hover(|s| s.text_color(move || t.foreground()))
         .active(|s| press_tilt(s, move || disabled.get()))
         .focus_visible(|s| {
             s.outline(px(tokens::BORDER))
@@ -706,7 +707,8 @@ fn render_tab_item(
             label().map(|lbl| {
                 text(lbl)
                     .text_size(move || px(text_sz()))
-                    .font_weight(FontWeight::SEMIBOLD)
+                    .font_weight(FontWeight::NORMAL)
+                    .style_when(is_selected, |s| s.font_weight(FontWeight::SEMIBOLD))
                     .into_element()
             })
         }))
@@ -912,8 +914,8 @@ pub enum SidebarEvent {
     OpenChange(bool),
 }
 
-/// Metro collapsible `SplitView` navigation pane with `3px` accent active bar,
-/// compact `48pt` icon rail mode, and `PhoneChromeBrush` surface.
+/// Metro collapsible `SplitView` navigation pane with accent-highlighted
+/// active typography, compact `48pt` icon rail mode, and `PhoneChromeBrush` surface.
 #[component]
 pub fn Sidebar(props: SidebarProps, cx: Scope<SidebarEvent>) -> impl IntoElement {
     let t = scoped_theme();
@@ -949,8 +951,8 @@ pub fn Sidebar(props: SidebarProps, cx: Scope<SidebarEvent>) -> impl IntoElement
             .overflow_hidden()
             .bg(move || t.chrome())
             .text_color(move || t.foreground())
-            .border_r_1()
-            .border_color(move || t.border())
+            .border_r(px(tokens::BORDER))
+            .border_color(move || t.control_border())
             .transition_all(),
     );
 
@@ -1010,7 +1012,7 @@ pub struct SidebarItemProps {
     pub suffix: Prop<Option<Slot>>,
 }
 
-/// Navigation row inside [`Sidebar`] with `3px` accent active bar and compact rail support.
+/// Navigation row inside [`Sidebar`] with pure Metro accent foreground highlight and compact rail support.
 #[component]
 pub fn SidebarItem(props: SidebarItemProps, _cx: Scope<NoEvent>) -> impl IntoElement {
     let t = scoped_theme();
@@ -1048,24 +1050,16 @@ pub fn SidebarItem(props: SidebarItemProps, _cx: Scope<NoEvent>) -> impl IntoEle
             }
         })
         .cursor_pointer()
+        .bg(AdaptiveColor::TRANSPARENT)
         .text_color(move || t.foreground())
-        .hover(|s| s.bg(move || t.foreground().opacity(0.08)))
+        .hover(|s| s.text_color(move || t.accent()))
         .active(|s| press_tilt(s, move || props.disabled.get()))
         .focus_visible(|s| {
             s.outline(px(tokens::BORDER))
                 .outline_color(move || t.accent())
         })
-        .selected_style(|s| s.bg(move || t.accent().opacity(0.22)))
+        .selected_style(|s| s.bg(AdaptiveColor::TRANSPARENT).text_color(move || t.accent()))
         .disabled_style(|s| s.text_color(move || t.disabled()))
-        .child(when(selected, move || {
-            view()
-                .absolute()
-                .left_0()
-                .top(px(6.0))
-                .bottom(px(6.0))
-                .w(px(tokens::ACCENT_BAR))
-                .bg(move || t.accent())
-        }))
         .child(dynamic(move || {
             props.icon.get().map(|name| {
                 icon(name)
@@ -1087,6 +1081,17 @@ pub fn SidebarItem(props: SidebarItemProps, _cx: Scope<NoEvent>) -> impl IntoEle
                 .flex_1()
                 .min_w(px(0.0))
                 .number_of_lines(1)
+                .font_weight(FontWeight::NORMAL)
+                .style_when(selected, |s| s.font_weight(FontWeight::BOLD))
+                .text_color(move || {
+                    if props.disabled.get() {
+                        t.disabled()
+                    } else if selected() {
+                        t.accent()
+                    } else {
+                        t.foreground()
+                    }
+                })
         }))
         .child(dynamic(move || {
             if open() {
@@ -1117,8 +1122,8 @@ pub fn SidebarHeader(props: SidebarPartProps, _cx: Scope<NoEvent>) -> impl IntoE
     view()
         .w_full()
         .p(px(tokens::SPACE_3))
-        .border_b_1()
-        .border_color(move || t.border())
+        .border_b(px(tokens::BORDER))
+        .border_color(move || t.control_border())
         .flex_row()
         .items_center()
         .gap(px(tokens::SPACE_2))
@@ -1132,8 +1137,8 @@ pub fn SidebarFooter(props: SidebarPartProps, _cx: Scope<NoEvent>) -> impl IntoE
     view()
         .w_full()
         .p(px(tokens::SPACE_3))
-        .border_t_1()
-        .border_color(move || t.border())
+        .border_t(px(tokens::BORDER))
+        .border_color(move || t.control_border())
         .flex_row()
         .items_center()
         .gap(px(tokens::SPACE_2))
@@ -1299,8 +1304,8 @@ pub fn MasterDetails(
                             .min_w(px(0.0))
                             .flex_shrink_0()
                             .h_full()
-                            .border_r_1()
-                            .border_color(move || t.border())
+                            .border_r(px(tokens::BORDER))
+                            .border_color(move || t.control_border())
                             .flex_col()
                             .slot(props.master.get(), |s| s),
                     )
@@ -1344,8 +1349,8 @@ pub fn MasterDetails(
                             .h(px(tokens::TOUCH_TARGET))
                             .px(px(tokens::SPACE_3))
                             .bg(move || t.chrome())
-                            .border_b_1()
-                            .border_color(move || t.border())
+                            .border_b(px(tokens::BORDER))
+                            .border_color(move || t.control_border())
                             .flex_row()
                             .items_center()
                             .gap(px(tokens::SPACE_2))
@@ -1614,7 +1619,7 @@ pub fn BreadcrumbPage(props: BreadcrumbPageProps, _cx: Scope<NoEvent>) -> impl I
             ..AccessibilityState::default()
         })
         .font_weight(FontWeight::SEMIBOLD)
-        .text_color(move || t.foreground())
+        .text_color(move || t.accent())
         .child(props.children)
 }
 
@@ -2531,8 +2536,8 @@ pub fn Menubar(props: MenubarProps, _cx: Scope<NoEvent>) -> impl IntoElement {
         .flex_wrap()
         .items_center()
         .bg(move || t.chrome())
-        .border_b_1()
-        .border_color(move || t.border())
+        .border_b(px(tokens::BORDER))
+        .border_color(move || t.control_border())
         .child(props.children)
 }
 
@@ -3210,25 +3215,31 @@ pub fn NavigationMenuItem(
                     .items_center()
                     .gap(px(tokens::SPACE_1))
                     .cursor_pointer()
-                    .bg(move || {
-                        if is_open.get() {
-                            t.surface()
-                        } else {
-                            AdaptiveColor::TRANSPARENT
-                        }
-                    })
-                    .hover(|s| s.bg(move || t.foreground().opacity(0.08))),
+                    .bg(AdaptiveColor::TRANSPARENT)
+                    .hover(|s| s.text_color(move || t.accent())),
             )
             .child(
                 typography::body(text(lbl))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(move || t.foreground()),
+                    .text_color(move || {
+                        if is_open.get() {
+                            t.accent()
+                        } else {
+                            t.foreground()
+                        }
+                    }),
             )
             .child(
                 icon(IconName::ChevronDown)
                     .size(px(14.0))
                     .rotate(move || if is_open.get() { deg(180.0) } else { deg(0.0) })
-                    .text_color(move || t.subtle()),
+                    .text_color(move || {
+                        if is_open.get() {
+                            t.accent()
+                        } else {
+                            t.subtle()
+                        }
+                    }),
             )
             .into_element();
             return make_popover(lbl_trigger);
@@ -3264,21 +3275,28 @@ pub fn NavigationMenuTrigger(
                         .items_center()
                         .gap(px(tokens::SPACE_1))
                         .cursor_pointer()
-                        .bg(move || {
+                        .bg(AdaptiveColor::TRANSPARENT)
+                        .text_color(move || {
                             if is_open() {
-                                t.surface()
+                                t.accent()
                             } else {
-                                AdaptiveColor::TRANSPARENT
+                                t.foreground()
                             }
                         })
-                        .hover(|s| s.bg(move || t.foreground().opacity(0.08))),
+                        .hover(|s| s.text_color(move || t.accent())),
                 )
                 .child(props.children)
                 .child(
                     icon(IconName::ChevronDown)
                         .size(px(14.0))
                         .rotate(move || if is_open() { deg(180.0) } else { deg(0.0) })
-                        .text_color(move || t.subtle()),
+                        .text_color(move || {
+                            if is_open() {
+                                t.accent()
+                            } else {
+                                t.subtle()
+                            }
+                        }),
                 )
                 .into_element(),
             )
@@ -3345,14 +3363,15 @@ pub fn NavigationMenuLink(
             .focusable(true)
             .cursor_pointer()
             .p(px(tokens::SPACE_2))
-            .bg(move || {
+            .bg(AdaptiveColor::TRANSPARENT)
+            .text_color(move || {
                 if props.active.get() {
-                    t.accent().opacity(0.22)
+                    t.accent()
                 } else {
-                    AdaptiveColor::TRANSPARENT
+                    t.foreground()
                 }
             })
-            .hover(|s| s.bg(move || t.foreground().opacity(0.08)))
+            .hover(|s| s.text_color(move || t.accent()))
             .active(|s| press_tilt(s, || false))
             .on_press(move || cx.emit(NavigationMenuLinkEvent::Select)),
     )

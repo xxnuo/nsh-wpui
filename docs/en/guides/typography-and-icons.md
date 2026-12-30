@@ -1,25 +1,25 @@
 ---
 title: "Typography & Icons"
-description: "The Windows Phone 8 Type Ramp, bundled Open Sans + CJK fallback font stacks, and the 1,263-variant WindowsIcons catalog."
+description: "The Windows Phone 7/8 Type Ramp, Segoe WP + bundled Open Sans + CJK fallback font stacks, and the 1,263-variant WindowsIcons catalog."
 section: guides
 order: 4
 ---
 
 Typography and sharp monochrome icons carry the visual hierarchy of Windows Phone in place of heavy chrome, gradients, or drop-shadows.
 
-## Windows Phone 8 Type Ramp (`WpTypeScale`)
+## Windows Phone 7/8 Type Ramp (`WpTypeScale`)
 
-`src/foundation/typography.rs` encodes the canonical Metro Type Ramp across eight `WpTypeScale` tiers:
+`src/foundation/typography.rs` encodes the canonical WP7/8 Metro Type Ramp across eight `WpTypeScale` tiers (paired with the `72pt` `ApplicationBar` height `APPBAR_H`):
 
 | `WpTypeScale` | Size (`pt`) | Line Height (`pt`) | Weight | Tracking (`pt`) | Casing / Typical Use |
 | --- | --- | --- | --- | --- | --- |
-| `Panorama` | `72.0` (`TYPE_PANORAMA`) | `78.0` | `Light` (300) | `-1.5` | Flush-left Panorama hero title |
-| `Header` | `46.0` (`TYPE_HEADER`) | `52.0` | `Light` (300) | `-0.8` | Page title and Pivot tab headers |
+| `Panorama` | `96.0` (`TYPE_PANORAMA`) | `102.0` | `Light` (300) | `-1.5` | Flush-left Panorama hero title |
+| `Header` | `54.0` (`TYPE_HEADER`) | `60.0` | `Light` (300) | `-0.8` | Page title and Pivot tab headers |
 | `Subheader` | `34.0` (`TYPE_SUBHEADER`) | `40.0` | `Light` (300) | `-0.4` | Panorama section headers |
 | `Title` | `24.0` (`TYPE_TITLE`) | `28.0` | `Light` (300) | `-0.2` | Dialog titles, list primary text, group headers |
 | `Subtitle` | `20.0` (`TYPE_SUBTITLE`) | `24.0` | `Normal` (400) | `0.0` | Toggle labels, AppBar menu items, subheads |
 | `Body` | `15.0` (`TYPE_BODY`) | `20.0` | `Normal` (400) | `0.0` | Standard body copy, inputs, buttons |
-| `Kicker` | `13.0` (`TYPE_KICKER`) | `18.0` | `SemiBold` (600) | `+0.8` | Uppercase `APPLICATION TITLE` kicker |
+| `Kicker` | `16.0` (`TYPE_KICKER`) | `20.0` | `SemiBold` (600) | `+0.8` | Uppercase `APPLICATION TITLE` kicker |
 | `Caption` | `12.0` (`TYPE_CAPTION`) | `16.0` | `Normal` (400) | `+0.1` | Subtle metadata, timestamps, counters |
 
 ### Display Components vs Style Helpers
@@ -71,13 +71,13 @@ export function TypeSample() {
 }
 ```
 
-## Bundled Open Sans + CJK Font Stack
+## `Segoe WP` + Bundled Open Sans + CJK Font Stack
 
-`nsh-wpui` bundles four `Open Sans` weights directly inside the crate (`assets/fonts/OpenSans-{Light,Regular,SemiBold,Bold}.ttf`) so Windows Phone `Light` headers render identically on Linux, macOS, Windows, Android, iOS, and Web WASM without requiring proprietary `Segoe WP` files.
+`nsh-wpui` prioritizes `Segoe WP` first for authentic Windows Phone 7/8 rendering when installed on the host OS, and bundles four `Open Sans` weights directly inside the crate (`assets/fonts/OpenSans-{Light,Regular,SemiBold,Bold}.ttf`) as a consistent cross-platform fallback on Linux, macOS, Windows, Android, iOS, and Web WASM.
 
 The font stacks in `src/foundation/typography.rs` (and `tokens::font_body()`, `font_display()`, `font_mono()`, and `themes/wpui.json`) are:
 
-- **`FONT_BODY` / `FONT_DISPLAY`**: `Open Sans, Segoe WP, Segoe UI, Noto Sans CJK SC, PingFang SC, Microsoft YaHei UI, Microsoft YaHei, Noto Sans, Liberation Sans, sans-serif`
+- **`FONT_BODY` / `FONT_DISPLAY`**: `Segoe WP, Open Sans, Segoe UI, system-ui, PingFang SC, Microsoft YaHei UI, Microsoft YaHei, sans-serif, Noto Sans CJK SC, Noto Sans, Liberation Sans`
 - **`FONT_MONO`**: `JetBrains Mono, Cascadia Code, Fira Code, Noto Sans Mono, DejaVu Sans Mono, monospace`
 
 `FONT_DISPLAY` intentionally aliases `FONT_BODY` and pairs with `FontWeight::LIGHT` (`300`) so display and body faces never mismatch weights across platforms. Attach the bundled fonts before the first frame using `nsh_wpui::with_fonts(root)` in native desktop `main.rs`; otherwise `ensure_runtime_fonts()` registers them asynchronously on the active runtime when a theme is first applied.

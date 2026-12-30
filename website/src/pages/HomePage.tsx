@@ -11,7 +11,7 @@ interface HomePageProps {
 
 const CARGO_SNIPPET = `[dependencies]
 nsh-wpui = { git = "https://github.com/xxnuo/nsh-wpui" }
-nsh-core = "0.10.1"`;
+nsh-core = "0.11.1"`;
 
 const NSH_SNIPPET = `nsh add github:xxnuo/nsh-wpui`;
 
@@ -61,22 +61,22 @@ export function HomePage({ strings }: HomePageProps) {
           </div>
         </div>
         <div className="panorama-peek" aria-hidden="true">
-          <div className="panorama-peek-title">metro ui</div>
+          <div className="panorama-peek-title">{strings.peekTitle}</div>
           <div className="panorama-peek-stat">
             <span className="stat-num">53</span>
-            <span className="stat-label">control families</span>
+            <span className="stat-label">{strings.peekControlFamilies}</span>
           </div>
           <div className="panorama-peek-stat">
             <span className="stat-num">21</span>
-            <span className="stat-label">built-in WP apps</span>
+            <span className="stat-label">{strings.peekBuiltinApps}</span>
           </div>
           <div className="panorama-peek-stat">
             <span className="stat-num">1,263</span>
-            <span className="stat-label">WindowsIcons glyphs</span>
+            <span className="stat-label">{strings.peekIcons}</span>
           </div>
           <div className="panorama-peek-stat">
             <span className="stat-num">20</span>
-            <span className="stat-label">official WP8 accents</span>
+            <span className="stat-label">{strings.peekAccents}</span>
           </div>
         </div>
       </section>

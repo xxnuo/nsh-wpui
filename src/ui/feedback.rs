@@ -59,7 +59,7 @@ pub enum SkeletonVariant {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PropEnum)]
 #[non_exhaustive]
 pub enum AlertVariant {
-    /// `PhoneAccentBrush` `3px` stripe on `surface`.
+    /// `PhoneAccentBrush` `3px` leading stripe.
     #[default]
     Default,
     /// Informational `info` `3px` stripe.
@@ -614,7 +614,7 @@ mod components {
     }
 
     /// Inline Windows Phone Metro callout with a `3px` (`ACCENT_BAR`) leading semantic
-    /// stripe on a flat `0px` `surface` block.
+    /// stripe and borderless Content-over-Chrome typography.
     #[component]
     pub fn Alert(props: AlertProps, _cx: Scope<NoEvent>) -> impl IntoElement {
         let t = crate::theme::scoped_theme();
@@ -639,11 +639,11 @@ mod components {
             .w_full()
             .gap(px(tokens::SPACE_3))
             .px(px(tokens::SPACE_4))
-            .py(px(tokens::SPACE_3))
+            .py(px(tokens::SPACE_2))
             .rounded(px(tokens::RADIUS))
             .border_s(px(tokens::ACCENT_BAR))
             .border_color(move || variant.get().stripe(t))
-            .bg(move || t.surface())
+            .bg(AdaptiveColor::TRANSPARENT)
             .text_color(move || t.foreground())
             .child(dynamic(move || {
                 let resolved = icon_prop

@@ -33,8 +33,6 @@ pub use nsh_base::{
     PickedDate, SelectValue, TimeOfDay, TimePrecision, YearRange,
 };
 
-const LIST_PICKER_BORDER: f32 = 2.5;
-
 fn picker_height(size: ControlSize) -> f32 {
     match size {
         ControlSize::Small => 32.0,
@@ -273,40 +271,32 @@ pub fn Select(props: SelectProps, cx: Scope<SelectEvent>) -> impl IntoElement {
                 .h(move || px(picker_height(size.get())))
                 .px(px(tokens::SPACE_3))
                 .rounded(px(tokens::RADIUS))
-                .border(move || {
-                    if is_open() || invalid.get() {
-                        px(LIST_PICKER_BORDER)
-                    } else {
-                        px(tokens::HAIRLINE)
-                    }
-                })
+                .border(px(tokens::BORDER))
                 .border_l(move || {
                     if invalid.get() {
                         px(tokens::ACCENT_BAR)
-                    } else if is_open() {
-                        px(LIST_PICKER_BORDER)
                     } else {
-                        px(tokens::HAIRLINE)
+                        px(tokens::BORDER)
                     }
                 })
                 .border_color(move || {
                     if invalid.get() {
                         t.danger()
                     } else if disabled.get() {
-                        t.disabled()
+                        t.border()
                     } else if is_open() {
                         t.accent()
                     } else {
-                        t.input_idle_border()
+                        t.control_border()
                     }
                 })
                 .bg(move || {
                     if disabled.get() {
                         t.inset()
                     } else if is_open() {
-                        t.input_bg()
+                        t.surface()
                     } else {
-                        t.input_idle()
+                        t.background()
                     }
                 })
                 .focus_visible(move |s| {
@@ -335,21 +325,6 @@ pub fn Select(props: SelectProps, cx: Scope<SelectEvent>) -> impl IntoElement {
                 }
             }),
         )
-        .child(dynamic(move || {
-            icon(if is_open() {
-                IconName::ChevronUp
-            } else {
-                IconName::ChevronDown
-            })
-            .size(px(16.0))
-            .text_color(move || {
-                if disabled.get() {
-                    t.disabled()
-                } else {
-                    t.foreground()
-                }
-            })
-        }))
     };
 
     let search_query = signal(SharedString::default());
@@ -406,11 +381,11 @@ pub fn Select(props: SelectProps, cx: Scope<SelectEvent>) -> impl IntoElement {
                 };
                 view()
                     .w_full()
-                    .mt(px(-tokens::HAIRLINE))
+                    .mt(px(-tokens::BORDER))
                     .focusable(true)
                     .flex_col()
                     .rounded(px(tokens::RADIUS))
-                    .border(px(tokens::HAIRLINE))
+                    .border(px(tokens::BORDER))
                     .border_color(move || if invalid.get() { t.danger() } else { t.accent() })
                     .bg(move || t.chrome())
                     .overflow_hidden()
@@ -1621,12 +1596,12 @@ pub fn DatePicker(props: DatePickerProps, cx: Scope<DatePickerEvent>) -> impl In
                     .h(move || px(picker_height(size.get())))
                     .px(px(tokens::SPACE_3))
                     .rounded(px(tokens::RADIUS))
-                    .border(px(LIST_PICKER_BORDER))
+                    .border(px(tokens::BORDER))
                     .border_l(move || {
                         if invalid.get() {
                             px(tokens::ACCENT_BAR)
                         } else {
-                            px(LIST_PICKER_BORDER)
+                            px(tokens::BORDER)
                         }
                     })
                     .border_color(move || {
@@ -1676,17 +1651,6 @@ pub fn DatePicker(props: DatePickerProps, cx: Scope<DatePickerEvent>) -> impl In
                         t.subtle()
                     }
                 }),
-            )
-            .child(
-                icon(IconName::Calendar)
-                    .size(px(18.0))
-                    .text_color(move || {
-                        if disabled.get() {
-                            t.disabled()
-                        } else {
-                            t.foreground()
-                        }
-                    }),
             ),
         )
         .child(when(is_open, move || {
@@ -1704,7 +1668,7 @@ pub fn DatePicker(props: DatePickerProps, cx: Scope<DatePickerEvent>) -> impl In
                         .pl(move || safe_left(0.0))
                         .pr(move || safe_right(0.0))
                         .flex_col()
-                        .bg(move || t.chrome())
+                        .bg(move || t.background())
                         .child(
                             view()
                                 .flex_1()
@@ -2056,12 +2020,12 @@ pub fn TimePicker(props: TimePickerProps, cx: Scope<TimePickerEvent>) -> impl In
                     .h(move || px(picker_height(size.get())))
                     .px(px(tokens::SPACE_3))
                     .rounded(px(tokens::RADIUS))
-                    .border(px(LIST_PICKER_BORDER))
+                    .border(px(tokens::BORDER))
                     .border_l(move || {
                         if invalid.get() {
                             px(tokens::ACCENT_BAR)
                         } else {
-                            px(LIST_PICKER_BORDER)
+                            px(tokens::BORDER)
                         }
                     })
                     .border_color(move || {
@@ -2102,17 +2066,6 @@ pub fn TimePicker(props: TimePickerProps, cx: Scope<TimePickerEvent>) -> impl In
                             t.foreground()
                         }
                     }),
-            )
-            .child(
-                icon(IconName::Clock)
-                    .size(px(18.0))
-                    .text_color(move || {
-                        if disabled.get() {
-                            t.disabled()
-                        } else {
-                            t.foreground()
-                        }
-                    }),
             ),
         )
         .child(when(is_open, move || {
@@ -2130,7 +2083,7 @@ pub fn TimePicker(props: TimePickerProps, cx: Scope<TimePickerEvent>) -> impl In
                         .pl(move || safe_left(0.0))
                         .pr(move || safe_right(0.0))
                         .flex_col()
-                        .bg(move || t.chrome())
+                        .bg(move || t.background())
                         .child(
                             view()
                                 .flex_1()
