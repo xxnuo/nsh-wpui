@@ -2621,8 +2621,9 @@ mod tests {
     fn hud_presence_oobe_turnstile_power_drag_and_call_grid() {
         let mut app = start_hud_app();
 
-        // VolumeOverlay plays smooth exit before unmounting
+        // VolumeOverlay plays smooth enter & exit before unmounting
         app.press("role:button[OpenVol]").unwrap();
+        app.run_for(Duration::from_millis(260)).unwrap();
         app.wait_for("text:RINGER + NOTIFICATIONS").unwrap();
         app.press("label:Dismiss volume overlay").unwrap();
         assert!(app.shows("RINGER + NOTIFICATIONS"));

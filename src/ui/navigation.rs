@@ -3528,36 +3528,36 @@ mod tests {
 
         // Forward push (Turnstile -> turnstile_forward_in, origin_left)
         app.press("role:button[PushDetails]").unwrap();
-        app.wait_for("text:route=details depth=2").unwrap();
         app.run_for(Duration::from_millis(350)).unwrap();
+        app.wait_for("text:route=details depth=2").unwrap();
 
         // Push with explicit Swivel transition (origin_top)
         app.press("role:button[PushSwivel]").unwrap();
+        app.run_for(Duration::from_millis(350)).unwrap();
         app.wait_for("text:route=modal depth=3").unwrap();
-        app.run_for(Duration::from_millis(280)).unwrap();
 
         // Forward replace
         app.press("role:button[ReplaceFinal]").unwrap();
-        app.wait_for("text:route=final depth=3").unwrap();
         app.run_for(Duration::from_millis(350)).unwrap();
+        app.wait_for("text:route=final depth=3").unwrap();
 
         // Back pop (Turnstile -> turnstile_back_in)
         app.press("role:button[PopBack]").unwrap();
+        app.run_for(Duration::from_millis(350)).unwrap();
         app.wait_for("text:route=details depth=2").unwrap();
-        app.run_for(Duration::from_millis(320)).unwrap();
 
         // Go home (Turnstile -> turnstile_back_in)
         app.press("role:button[GoHome]").unwrap();
+        app.run_for(Duration::from_millis(350)).unwrap();
         app.wait_for("text:route=home depth=1").unwrap();
-        app.run_for(Duration::from_millis(320)).unwrap();
 
         // Controlled route push -> back
         app.press("role:button[CtrlPush]").unwrap();
-        app.wait_for("text:cview=c_next").unwrap();
         app.run_for(Duration::from_millis(350)).unwrap();
+        app.wait_for("text:cview=c_next").unwrap();
         app.press("role:button[CtrlBack]").unwrap();
+        app.run_for(Duration::from_millis(350)).unwrap();
         app.wait_for("text:cview=c_home").unwrap();
-        app.run_for(Duration::from_millis(320)).unwrap();
     }
 
     #[component]

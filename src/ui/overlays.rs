@@ -13,7 +13,7 @@ use std::{
 };
 
 use nsh_base::{
-    CommandEntry, ToastManager, ToastMotion, ToastOptions,
+    CommandEntry, ToastManager, ToastMotion, ToastOptions, ToastTransitionStatus,
     command as base_command, dialog as base_modal, hover_card as base_hover_card,
     input as base_input, popover as base_popover, sheet as base_sheet, toast as base_toast,
     toast_stack as base_toast_stack, toolbar as base_toolbar,
@@ -3608,6 +3608,7 @@ fn render_toast_outlet_view(t: WpThemeHandle, pause_on_hover: Prop<bool>) -> imp
     base_toast_stack()
         .placement(nsh_base::Anchor::TopCenter)
         .motion(wp_toast_motion())
+        .pointer_events(PointerEvents::BoxNone)
         .on_cancel(move || {
             let newest = TOAST_MANAGER.with_borrow(|m| m.visible(1).next().map(|(id, _, _)| id.clone()));
             if let Some(id) = newest {
@@ -3663,6 +3664,13 @@ fn render_toast_outlet_view(t: WpThemeHandle, pause_on_hover: Prop<bool>) -> imp
                 };
                 base_toast()
                     .transition_status(move || row.get().2)
+                    .pointer_events(move || {
+                        if row.get().2 == ToastTransitionStatus::Ending {
+                            PointerEvents::None
+                        } else {
+                            PointerEvents::Auto
+                        }
+                    })
                     .swipe_direction(Some(nsh_base::SwipeDirection::Right))
                     .accessibility_label(move || {
                         let d = &row.get().1;

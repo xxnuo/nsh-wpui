@@ -11,7 +11,7 @@ interface HomePageProps {
 
 const CARGO_SNIPPET = `[dependencies]
 nsh-wpui = { git = "https://github.com/xxnuo/nsh-wpui" }
-nsh-core = "0.11.1"`;
+nsh-core = "0.12.0"`;
 
 const NSH_SNIPPET = `nsh add github:xxnuo/nsh-wpui`;
 

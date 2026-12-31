@@ -5,7 +5,7 @@ edition = "2024"
 license = "MIT"
 description = "Windows Phone 7/8 (Metro UI) component library and whole-system shell for NSH (Rust + TSX)"
 repository = "https://github.com/xxnuo/nsh-wpui"
-homepage = "https://github.com/xxnuo/nsh-wpui"
+homepage = "https://xxnuo.github.io/nsh-wpui/"
 readme = "README.md"
 keywords = ["nsh", "wp", "metro", "metro-ui", "windows-phone", "ui", "components", "nshm"]
 categories = ["gui"]
@@ -17,8 +17,8 @@ exclude = ["/examples", "/tests", "/target", "/thirdparty", "/.tmp", "/website",
 name = "nsh_wpui"
 
 [dependencies]
-nsh-core = "0.11.1"
-nsh-base = { version = "0.11.1", default-features = false }
+nsh-core = "0.12.0"
+nsh-base = { version = "0.12.0", default-features = false }
 chrono = { version = "0.4.45", default-features = false, features = ["std"] }
 log = "0.4"
 serde_json = "1"
@@ -32,9 +32,9 @@ chart = ["nsh-base/plot"]
 chrono = { version = "0.4.45", default-features = false, features = ["std", "clock"] }
 
 [dev-dependencies]
-nsh-core = { version = "0.11.1", features = ["declarations"] }
-nsh-engine = { version = "0.11.1", default-features = false }
-nsh-testing = { version = "0.11.1", default-features = false }
+nsh-core = { version = "0.12.0", features = ["declarations"] }
+nsh-engine = { version = "0.12.0", default-features = false }
+nsh-testing = { version = "0.12.0", default-features = false }
 
 [lints.rust]
 missing_docs = "warn"
