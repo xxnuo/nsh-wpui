@@ -1,6 +1,6 @@
 ---
 title: "选择与选择器"
-description: "Switch（ToggleSwitch）、Checkbox、RadioGroup、Slider、SuperSlider、ColorSlider、ColorPicker、ColorSpectrumPicker、Rating、Select（ListPicker）、DatePicker、TimePicker、TimeSpanPicker、RecurringDaysPicker、Calendar 与 LoopingSelector。"
+description: "Switch（ToggleSwitch）、Checkbox、RadioGroup、Slider、RangeSlider、SuperSlider、ColorSlider、ColorPicker、ColorSpectrumPicker、Rating、Select（ListPicker）、DatePicker、TimePicker、DatePickerFlyout、TimePickerFlyout、CalendarDatePicker、TimeZonePicker、TimeSpanPicker、RecurringDaysPicker、Calendar 与 LoopingSelector。"
 section: components
 order: 5
 galleryCategory: "toggles"
@@ -8,7 +8,7 @@ galleryCategory: "toggles"
 
 选择与选择器控件严格对齐 Windows Phone Toolkit `Generic.xaml` 指标：`Switch`（`ToggleSwitch`）使用 `86x38` 外框轨道配合滑动滑块与 `"On"`/`"Off"` 状态标签，`Select`（`ListPicker`）在选项 `<= 5` 项时内联展开、超过 `5` 项时自动切换为全屏选择页，`DatePicker` / `TimePicker` / `TimeSpanPicker` 均打开带底部 AppBar 确认/取消圆钮的循环滚轮。
 
-本页覆盖 `Switch`（`ToggleSwitch`）、`Checkbox`、`RadioGroup`（`Radio` / `RadioGroupItem`）、`Slider`、`SuperSlider`、`ColorSlider`、`ColorPicker`、`ColorSpectrumPicker`（含 `ColorHexagonPicker`）、`Rating`、`Select`（`ListPicker`，含 `NativeSelect`）、`DatePicker`、`TimePicker`（`TimeField`）、`TimeSpanPicker`、`RecurringDaysPicker`、`Calendar` 和 `LoopingSelector`。
+本页覆盖 `Switch`（`ToggleSwitch`）、`Checkbox`、`RadioGroup`（`Radio` / `RadioGroupItem`）、`Slider`、`RangeSlider`、`SuperSlider`、`ColorSlider`、`ColorPicker`、`ColorSpectrumPicker`（含 `ColorHexagonPicker`）、`Rating`、`Select`（`ListPicker`，含 `NativeSelect`）、`DatePicker`、`TimePicker`（`TimeField`）、`DatePickerFlyout`、`TimePickerFlyout`、`CalendarDatePicker`、`TimeZonePicker`（`TimeZoneOption`）、`TimeSpanPicker`、`RecurringDaysPicker`、`Calendar` 和 `LoopingSelector`。
 
 ## 用法
 
@@ -183,6 +183,12 @@ Rust 别名：`ToggleSwitch`（`wp::toggle_switch()`）。外轨 `86x38`，弹�
 - Props：`value`（`Option<SliderValue>`）、`default_value`（`SliderValue`）、`min`（`0.0`）、`max`（`100.0`）、`step`（`1.0`）、`scale`（`SliderScale`）、`disabled`、`show_value`、`label`、`accessibility_label`。
 - 事件：`Change(SliderValue)`（`onChange`）、`ChangeEnd(SliderValue)`（`onChangeEnd`）。
 
+### RangeSlider
+
+双滑块 Metro 区间滑块（`src/ui/metro_controls.rs`，`wp::range_slider()`），自动保持 `start <= end`，带强调色区间填充、`tabular_nums` 读数、拖拽滑动与微调/键盘步进。
+- Props：`min`（`0.0`）、`max`（`100.0`）、`step`（`1.0`）、`start` / `end`（`Option<f64>`）、`default_start`（`20.0`）、`default_end`（`80.0`）、`label`（`Option<SharedString>`）、`show_values`（`true`）、`disabled`（`false`）。
+- 事件：`RangeSliderEvent::Change { start, end }`（`onChange`）。
+
 ### SuperSlider
 
 Coding4Fun 增强条形滑块（`src/ui/toolkit_ext.rs`）。
@@ -226,6 +232,10 @@ Rust 别名：`ListPicker`。`SelectMode`：`"auto"`（默认）| `"inline"` | `
 
 - `DatePicker`：`value`（`DatePickerValue`）、`default_value`（`DateTime`）、`min`/`max`（`Option<Date>`）、`open`/`default_open`、`header`、`label`、`placeholder`、`date_format`、`size`、`disabled`、`invalid`、`accessibility_label`。事件：`Change(PickedDate)`、`OpenChange(bool)`。
 - `TimePicker`（别名 `TimeField`）：`value`/`default_value`（`TimeOfDay`）、`precision`（`TimePrecision`）、`hour_cycle`（`Option<HourCycle>`）、`min`/`max`、`open`/`default_open`、`header`、`label`、`size`、`disabled`、`invalid`、`accessibility_label`。事件：`Change(TimeOfDay)`、`OpenChange(bool)`。
+- `DatePickerFlyout`（`src/ui/flyouts.rs`）：独立 WP8.1/WinRT 三列循环滚轮日期浮层，配底部圆形 AppBar 确认/取消按钮 —— `open`（`false`）、`title`（`Option<SharedString>`，默认 `"CHOOSE DATE"`）、`year`（`2025`）、`month`（`1`）、`day`（`1`）、`min_year`（`1900`）、`max_year`（`2100`）。事件：`Confirm(SharedString)`（`"YYYY-MM-DD"`）、`Cancel`、`OpenChange(bool)`。
+- `TimePickerFlyout`（`src/ui/flyouts.rs`）：独立 WP8.1/WinRT 循环滚轮时间浮层 —— `open`（`false`）、`title`（`Option<SharedString>`，默认 `"CHOOSE TIME"`）、`hour`（`9`）、`minute`（`0`）、`use_24_hour`（`false`）、`minute_increment`（`1`）。事件：`Confirm(SharedString)`（24 小时制 `"HH:MM"`）、`Cancel`、`OpenChange(bool)`。
+- `CalendarDatePicker`（`src/ui/metro_controls.rs`）：紧凑 WP8.1/WinRT 日期输入栏，点击弹出锚定 `Calendar` 浮层 —— `value` / `default_value`（`Option<SharedString>`，`"YYYY-MM-DD"`）、`label`、`placeholder`（`"select a date"`）、`disabled`（`false`）。事件：`Change(SharedString)`、`OpenChange(bool)`。
+- `TimeZonePicker`（`src/ui/metro_controls.rs`）：经典 WP8 `date+time` 可搜索全屏时区选择器，内置 UTC/IANA 时区预设（`TimeZoneOption { id, offset_label, name, offset_minutes }`）—— `value`（`Option<SharedString>`）、`default_value`（`"Asia/Shanghai"`）、`options`（`Vec<TimeZoneOption>`）、`label`、`searchable`（`true`）、`disabled`（`false`）。事件：`Change(SharedString)`（`id`）。
 - `TimeSpanPicker`：`label`、`value`/`default_value`（`TimeSpanValue { hours, minutes, seconds }`）、`disabled`。事件：`Change(TimeSpanValue)`。
 - `RecurringDaysPicker`：`label`、`selected_days`/`default_selected_days`（`Vec<SharedString>`）、`disabled`。自动汇总为 `"only once"`、`"weekdays"`、`"weekends"`、`"every day"` 或 `"Mon, Wed, Fri"`。事件：`Change(Vec<SharedString>)`。
 - `Calendar`：`value`（`CalendarValue`）、`default_value`（`Date`）、`range`（`false`）、`min`/`max`、`disabled`、`first_day_of_week`、`number_of_months`（`1`）、`year_range`。事件：`Change(Date)`。

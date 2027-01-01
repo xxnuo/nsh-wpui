@@ -1,6 +1,6 @@
 ---
 title: "Inputs & Keyboards"
-description: "Input, PhoneTextBox, PasswordBox, Textarea, NumberInput, OtpInput (InputOtp), Combobox (AutoCompleteBox), Field, InputGroup, SpeechTextBox, ChatBubbleTextBox, WordFlowKeyboard, PhoneDialerPad, and PinPad."
+description: "Input, SearchBox, PhoneTextBox, PasswordBox, Textarea, NumberInput, OtpInput (InputOtp), Combobox (AutoCompleteBox), Field, InputGroup, SpeechTextBox, ChatBubbleTextBox, WordFlowKeyboard, PhoneDialerPad, and PinPad."
 section: components
 order: 4
 galleryCategory: "inputs"
@@ -8,7 +8,7 @@ galleryCategory: "inputs"
 
 Metro text fields contrast sharply with the screen background (`input_idle` transitioning to `input_bg` on focus), use `2px` borders and `3px` error bars when invalid, and pair directly with authentic Windows Phone soft-input panels: `WordFlowKeyboard`, `PhoneDialerPad`, and `PinPad`.
 
-This page covers `Input`, `PhoneTextBox`, `PasswordBox`, `Textarea`, `NumberInput`, `OtpInput` (Rust alias: `InputOtp`), `Combobox` (Rust aliases: `AutoSuggestBox`, `AutoCompleteBox`), `Field` (`FieldGroup`, `FieldSet`, `FieldLegend`, `FieldLabel`, `FieldTitle`, `FieldDescription`, `FieldError`, `FieldSeparator`, `FieldContent`), `InputGroup` (`InputGroupAddon`, `InputGroupButton`, `InputGroupText`, `InputGroupInput`, `InputGroupTextarea`, `InputGroupPasswordToggle`), `SpeechTextBox`, `ChatBubbleTextBox`, `WordFlowKeyboard`, `PhoneDialerPad`, and `PinPad`.
+This page covers `Input`, `SearchBox`, `PhoneTextBox`, `PasswordBox`, `Textarea`, `NumberInput`, `OtpInput` (Rust alias: `InputOtp`), `Combobox` (Rust aliases: `AutoSuggestBox`, `AutoCompleteBox`), `Field` (`FieldGroup`, `FieldSet`, `FieldLegend`, `FieldLabel`, `FieldTitle`, `FieldDescription`, `FieldError`, `FieldSeparator`, `FieldContent`), `InputGroup` (`InputGroupAddon`, `InputGroupButton`, `InputGroupText`, `InputGroupInput`, `InputGroupTextarea`, `InputGroupPasswordToggle`), `SpeechTextBox`, `ChatBubbleTextBox`, `WordFlowKeyboard`, `PhoneDialerPad`, and `PinPad`.
 
 ## Usage
 
@@ -212,6 +212,21 @@ Rust aliases: `AutoSuggestBox`, `AutoCompleteBox`. `ComboboxFilterMode`: `"conta
 | `placeholder` / `size` / `disabled` / `invalid` / `accessibility_label` | camelCase | standard | defaults | Framing and state. |
 
 Events: `Change(Vec<SharedString>)` (`onChange`), `QueryChange(SharedString)` (`onQueryChange`), `OpenChange(bool)` (`onOpenChange`).
+
+## SearchBox
+
+Windows 8 / Metro search input (`src/ui/metro_controls.rs`, `wp::search_box()`) featuring live filtered suggestions, recent search history displayed when empty and focused, inline clear button, and Enter / search-icon query submission.
+
+| Rust prop | TSX prop | Type | Default | Description |
+| --- | --- | --- | --- | --- |
+| `value` / `default_value` | `value` / `defaultValue` | `Option<SharedString>` / `SharedString` | `None` / `""` | Controlled or initial search query. |
+| `placeholder` | `placeholder` | `SharedString` | `"search"` | Placeholder text when the query is empty. |
+| `suggestions` | `suggestions` | `Vec<SharedString>` | `[]` | Candidate search suggestions filtered live as the user types. |
+| `history` | `history` | `Vec<SharedString>` | `[]` | Recent search queries shown when focused with an empty query. |
+| `max_suggestions` | `maxSuggestions` | `u32` | `5` | Maximum number of suggestion or history rows displayed. |
+| `disabled` | `disabled` | `bool` | `false` | Disables text entry, clear action, and query submission. |
+
+Events: `SearchBoxEvent::Change(SharedString)` (`onChange`), `SearchBoxEvent::QuerySubmitted(SharedString)` (`onQuerySubmitted`), `SearchBoxEvent::SuggestionChosen(SharedString)` (`onSuggestionChosen`), `SearchBoxEvent::Clear` (`onClear`).
 
 ## Field & InputGroup
 

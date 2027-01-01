@@ -1,6 +1,6 @@
 ---
 title: "系统浮层与契约选择器"
-description: "ActionCenter、LockScreen、TaskSwitcher、VolumeOverlay、PowerOffCurtain、CortanaOverlay、IncomingCallBanner、PhoneCallScreen、OobeWizard 与 9 个 Windows Phone 系统契约选择器。"
+description: "ActionCenter、LockScreen、GlanceScreen、SplashScreen、CharmsBar、TaskSwitcher、VolumeOverlay、PowerOffCurtain、CortanaOverlay、IncomingCallBanner、PhoneCallScreen、OobeWizard 与 9 个 Windows Phone 系统契约选择器。"
 section: components
 order: 10
 galleryCategory: "overlays"
@@ -8,7 +8,7 @@ galleryCategory: "overlays"
 
 Windows Phone 通过系统级 HUD 层与全屏契约选择器覆盖在应用之上。所有契约选择器均统一暴露 `open` / `default_open` 可见性属性，以及 `Cancel` 与 `OpenChange(bool)` 事件，并在底部提供 Metro 圆形确认/取消按钮。
 
-本页覆盖系统 HUD（`ActionCenter`、`ActionCenterToggle`、`LockScreen`、`TaskSwitcher`、`VolumeOverlay`、`PowerOffCurtain`、`CortanaOverlay`、`IncomingCallBanner`、`PhoneCallScreen`、`OobeWizard`）以及全部 9 个已实现的契约选择器（`SharePicker`、`FileOpenPicker`、`FileSavePicker`、`FolderPicker`、`OpenWithPicker`、`ContactPicker`、`PhoneNumberChooser`、`PhotoChooser`、`RingtoneChooser`）。
+本页覆盖系统 HUD（`ActionCenter`、`ActionCenterToggle`、`LockScreen`、`GlanceScreen`、`SplashScreen`、`CharmsBar`、`TaskSwitcher`、`VolumeOverlay`、`PowerOffCurtain`、`CortanaOverlay`、`IncomingCallBanner`、`PhoneCallScreen`、`OobeWizard`）以及全部 9 个已实现的契约选择器（`SharePicker`、`FileOpenPicker`、`FileSavePicker`、`FolderPicker`、`OpenWithPicker`、`ContactPicker`、`PhoneNumberChooser`、`PhotoChooser`、`RingtoneChooser`）。
 
 > **命名说明：** 本库未单独导出 `CameraCaptureTask`、`RingtonePicker` 或 `AccountPicker` 组件。铃声选择请使用 `RingtoneChooser`；拍照捕获请使用 `CameraViewfinder` 或 `PhotoChooser`（响应 `onOpenCamera`）。
 
@@ -119,6 +119,15 @@ export function SystemHudsExample() {
 - `ActionCenter`：`open`/`default_open`、`quick_actions`（`Option<Vec<QuickActionItem>>`）、`notifications`（`Vec<NotificationItem>`）、`battery_percent`、`charging`、`time_text`、`date_text`、`children`。事件：`OpenChange(bool)`、`QuickAction(SharedString)`、`NotificationPress(SharedString)`、`NotificationDismiss(SharedString)`、`ClearAll`、`AllSettings`。
 - `ActionCenterToggle`：`label`、`icon`（`IconName::Settings`）、`active`/`default_active`、`detail`、`disabled`。事件：`Change(bool)`。
 - `LockScreen`：`locked`/`default_locked`（`true`）、`time`、`date`、`detail`、`badges`、`media_title`、`media_artist`、`media_playing`、`wallpaper_accent`、`wallpaper_mode`（`LockWallpaperMode`）、`wallpaper_src`、`wallpaper_caption`、`calendar_title`、`calendar_time`、`calendar_location`、`pin_required`、`expected_pin`、`kids_corner_enabled`、`kids_apps`、`children`。事件：`LockedChange(bool)`、`Unlock`、`PinVerify(SharedString)`、`PinSuccess`、`PinFailure`、`KidsCornerLaunch(SharedString)`、`MediaToggle`、`MediaNext`、`MediaPrev`。
+- `GlanceScreen`（`src/ui/metro_shell.rs`）：Nokia Lumia / WP8 低功耗 OLED 概览待机屏幕，带 `72pt` Light 等宽时钟、夜间语义着色（`GlanceNightColor`：`"default"` | `"red"` | `"green"` | `"blue"` | `"accent"`）、防烧屏位移（`shift_step` `0..=2`）、充电/静音图标与通知角标条（`GlanceNotification { icon, count, label? }`）。
+  - Props：`open`（`false`）、`time_text`（`"10:42"`）、`date_text`、`status_text`、`notifications`（`Vec<GlanceNotification>`）、`charging`（`false`）、`muted`（`false`）、`night_color`（`GlanceNightColor`）、`shift_step`（`0`）、`dimmed`（`true`）。
+  - 事件：`Wake`（`onWake`）、`OpenChange(bool)`（`onOpenChange(open)`）。
+- `SplashScreen`（`src/ui/metro_shell.rs`）：Windows Phone / Windows 8 全屏强调色启动页与扩展启动页，支持居中 `WindowsLogo` 或图标徽标、`PerformanceProgressBar` 与 `splash_out` 放大淡出退场。
+  - Props：`open`（`false`）、`title`、`subtitle`、`icon`（`Option<IconName>`）、`use_windows_logo`（`false`）、`accent`（`Option<WpAccent>`）、`loading`（`true`）、`dismissible`（`false`）、`children`。
+  - 事件：`Dismiss`（`onDismiss`）、`OpenChange(bool)`（`onOpenChange(open)`）。
+- `CharmsBar`（`src/ui/metro_shell.rs`）：Windows 8 右侧停靠 `88pt` 垂直超级按钮栏（`CharmKind`：`"search"` | `"share"` | `"start"` | `"devices"` | `"settings"`），配左下角经典时钟/日期/Wi-Fi/电量浮卡。
+  - Props：`open`（`false`）、`active_charm`（`Option<CharmKind>`）、`time_text`（`"10:42"`）、`date_text`（`"Friday, January 1"`）、`network_label`、`battery_percent`（`Some(85)`）、`show_clock_card`（`true`）、`light_dismiss`（`true`）。
+  - 事件：`CharmClick(CharmKind)`（`onCharmClick(charm)`）、`OpenChange(bool)`（`onOpenChange(open)`）、`Close`（`onClose`）。
 - `TaskSwitcher`：`open`/`default_open`、`tasks`（`Vec<TaskCard>`）、`empty_label`。事件：`OpenChange(bool)`、`Select(SharedString)`、`CloseTask(SharedString)`。
 - `VolumeOverlay`：双通道 `0..=30` 音量面板 —— `open`/`default_open`、`ringer_volume`/`default_ringer_volume`（`18`）、`media_volume`/`default_media_volume`（`20`）、`expanded`/`default_expanded`、`vibrate`/`default_vibrate`（`true`）、`silent`、`media_title`、`media_artist`、`media_playing`、`auto_hide_ms`（`3000`）。事件：`OpenChange(bool)`、`RingerChange(u32)`、`MediaChange(u32)`、`VibrateChange(bool)`、`ExpandedChange(bool)`、`MediaToggle`、`MediaPrev`、`MediaNext`。
 - `PowerOffCurtain`：下滑关机幕布 —— `open`/`default_open`、`threshold`（`140.0`）。事件：`OpenChange(bool)`、`PowerOff`、`Cancel`。

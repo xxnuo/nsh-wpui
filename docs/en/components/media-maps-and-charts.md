@@ -1,6 +1,6 @@
 ---
 title: "Media, Maps & Charts"
-description: "MediaPlayer, ImageViewer, InkPresenter, Map (Pushpin, UserLocationMarker), CameraViewfinder (Lens), LineChart, AreaChart, BarChart, PieChart, and ChartContainer."
+description: "MediaPlayer, ImageViewer, SuperImage, ImageCropper, InkPresenter, Map (Pushpin, UserLocationMarker), CameraViewfinder (Lens), LineChart, AreaChart, BarChart, PieChart, and ChartContainer."
 section: components
 order: 11
 galleryCategory: "media"
@@ -8,7 +8,7 @@ galleryCategory: "media"
 
 Media, mapping, camera, and charting components use NSH's hardware-accelerated `canvas` and `nsh-base/plot` primitives styled with semantic WP8 theme tokens (`PhoneAccentBrush` + the 5-color series palette). Charts are enabled via the default `chart` Cargo feature.
 
-This page covers `MediaPlayer`, `ImageViewer`, `InkPresenter`, `Map` (plus `Pushpin` and `UserLocationMarker`), `CameraViewfinder` (plus `Lens`), `LineChart`, `AreaChart`, `BarChart`, `PieChart`, and `ChartContainer`.
+This page covers `MediaPlayer`, `ImageViewer`, `SuperImage`, `ImageCropper` (`CropAspectRatio`, `CropRect`), `InkPresenter`, `Map` (plus `Pushpin` and `UserLocationMarker`), `CameraViewfinder` (plus `Lens`), `LineChart`, `AreaChart`, `BarChart`, `PieChart`, and `ChartContainer`.
 
 ## Usage
 
@@ -116,6 +116,14 @@ Zune-styled audio/video player with native playback hooks and deterministic simu
 Full-screen photo lightbox supporting pinch/wheel zoom, panning, swipe navigation, swipe-down dismiss, and four-sided `safe_area()` insets.
 - Props: `open`/`default_open`, `items` (`Vec<ImageViewerItem>`), `index`/`default_index`, `min_zoom` (`1.0`), `max_zoom` (`4.0`), `show_chrome` (`true`).
 - Events: `OpenChange(bool)`, `IndexChange(usize)`, `ZoomChange(f32)`.
+
+### SuperImage & ImageCropper
+
+- `SuperImage` (`src/ui/metro_controls.rs`): Coding4Fun-inspired Metro image frame with placeholder icon/caption surface when empty or loading.
+  - Props: `src` (`Option<SharedString>`), `alt` (`Option<SharedString>`), `placeholder_icon` (`Some(IconName::Image)`), `placeholder_label` (`Option<SharedString>`), `width` (`176.0`), `height` (`176.0`), `show_placeholder_on_empty` (`true`).
+- `ImageCropper` (`src/ui/metro_controls.rs`): Windows Phone 8 photo/avatar cropper with rule-of-thirds overlay, aspect ratio presets (`CropAspectRatio`: `"free"` | `"square"` (default) | `"wide16x9"` | `"portrait4x5"`), normalized crop rectangle (`CropRect { x, y, width, height }` in `0.0..=1.0`), zoom/reset nudges, and confirm/cancel controls.
+  - Props: `src` (`Option<SharedString>`), `aspect_ratio` (`CropAspectRatio`), `crop` (`Option<CropRect>`), `width` (`320.0`), `height` (`240.0`), `show_grid` (`true`), `show_controls` (`true`).
+  - Events: `Change(CropRect)` (`onChange(crop)`), `Confirm(CropRect)` (`onConfirm(crop)`), `Cancel` (`onCancel`).
 
 ### InkPresenter
 

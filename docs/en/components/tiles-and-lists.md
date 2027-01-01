@@ -1,6 +1,6 @@
 ---
 title: "Tiles & Lists"
-description: "Tile (LiveTile), BannerTile, HubTile, TileGrid, JumpList, SemanticZoom, ListItem, ListView, LongListMultiSelector, GridView, PullToRefresh, SwipeItem, Tree, Accordion, ExpanderView, Collapsible, Carousel (FlipView), MetroFlow, and PropertyGrid."
+description: "Tile (LiveTile), BannerTile, HubTile, LiveFolder, TileGrid, VariableSizedWrapGrid, JumpList, SemanticZoom, ListItem, ListView, LongListMultiSelector, GridView, PullToRefresh, SwipeItem, Tree, Accordion, ExpanderView, Collapsible, Carousel (FlipView), MetroFlow, and PropertyGrid."
 section: components
 order: 6
 galleryCategory: "tiles"
@@ -8,7 +8,7 @@ galleryCategory: "tiles"
 
 Live tiles and typographic lists form the signature experience of Windows Phone. Every tile sits flush on a `0px` grid with pointer-aware 2.5D `tile_tilt`, while grouped lists pair accent letter squares (`JumpList`) with `SemanticZoom` overview jumps, drag-to-reorder (`ListView`), and cross-platform `PullToRefresh` / `SwipeItem` interactions.
 
-This page covers `Tile` (`LiveTile`), `BannerTile`, `HubTile`, `TileGrid`, `JumpList` (`LongListSelector`, `JumpListGroup`), `SemanticZoom`, `ListItem`, `ListView`, `LongListMultiSelector` (`MultiselectList`), `GridView`, `PullToRefresh`, `SwipeItem` (`SwipeActions`), `Tree`, `Accordion`, `ExpanderView`, `Collapsible`, `Carousel` (`FlipView`), `MetroFlow`, and `PropertyGrid`.
+This page covers `Tile` (`LiveTile`), `BannerTile`, `HubTile`, `LiveFolder` (`LiveFolderTile`), `TileGrid`, `VariableSizedWrapGrid` (`VariableSizedWrapGridItem`), `JumpList` (`LongListSelector`, `JumpListGroup`), `SemanticZoom`, `ListItem`, `ListView`, `LongListMultiSelector` (`MultiselectList`), `GridView`, `PullToRefresh`, `SwipeItem` (`SwipeActions`), `Tree`, `Accordion`, `ExpanderView`, `Collapsible`, `Carousel` (`FlipView`), `MetroFlow`, and `PropertyGrid`.
 
 ## Usage
 
@@ -169,28 +169,37 @@ export function TilesAndListsExample() {
 
 ### Tile (`LiveTile`)
 
-Rust alias: `LiveTile`. `TileSize`: `"small"` (1×1) | `"medium"` (2×2, default) | `"wide"` (4×2). `TileMode`: `"static"` | `"flip"` | `"peek"` | `"cycle"` | `"iconic"`.
+Rust alias: `LiveTile`. `TileSize`: `"small"` (1×1, `84×84pt`) | `"medium"` (2×2, `176×176pt`, default) | `"wide"` (4×2, `360×176pt`) | `"large"` (4×4, `360×360pt`). `TileMode`: `"static"` | `"flip"` | `"peek"` | `"cycle"` | `"iconic"`.
 
 | Rust prop | TSX prop | Type | Default | Description |
 | --- | --- | --- | --- | --- |
 | `title` / `subtitle` | same | `Option<SharedString>` | `None` | Front title and subtitle. |
-| `size` | `size` | `TileSize` | `Medium` | Grid span tier. |
+| `size` | `size` | `TileSize` | `Medium` | Grid span tier (`small`, `medium`, `wide`, `large`). |
 | `mode` | `mode` | `TileMode` | `Static` | Live animation template. |
 | `icon` | `icon` | `Option<IconName>` | `None` | Front glyph. |
 | `count` | `count` | `Option<u32>` | `None` | `tabular_nums` badge counter. |
 | `back_title` / `back_content` | `backTitle` / `backContent` | `Option<SharedString>` | `None` | Flip/peek reverse side text. |
 | `accent` | `accent` | `Option<WpAccent>` | `None` | Per-tile accent override. |
 | `flipped` / `default_flipped` | `flipped` / `defaultFlipped` | `Option<bool>` / `bool` | `None` / `false` | Flip state. |
-| `auto_cycle` / `disabled` | `autoCycle` / `disabled` | `bool` | `false` | Auto-flip timer and disabled flag. |
+| `auto_cycle` / `disabled` | `autoCycle` / `disabled` | `bool` | `false` | Auto-flip/cycle timer and disabled flag. |
+| `transparent` | `transparent` | `bool` | `false` | WP8.1 wallpaper-passthrough transparent tile surface (renders `2px` `control_border` in high contrast). |
+| `cycle_items` | `cycleItems` | `Vec<SharedString>` | `[]` | Multi-frame content strings cycled sequentially in `TileMode::Cycle`. |
 | `children` | `children` | `Children` | — | Custom overlay nodes. |
 
 Events: `Press` (`onPress`), `FlipChange(bool)` (`onFlipChange`).
 
-### BannerTile, HubTile & TileGrid
+### BannerTile, HubTile, LiveFolder, TileGrid & VariableSizedWrapGrid
 
 - `BannerTile`: `title`, `subtitle`, `icon`, `variant` (`BannerTileVariant`), `accent`, `disabled`, `accessibility_label`. Event: `Press`.
 - `HubTile`: `HubTileSize` (`"default"` / `"medium"` `173x173`, `"small"` `99x99`, `"large"` `358x173`), `title`, `message`, `notification`, `display_notification` (`false`), `icon`, `group_tag`, `is_frozen` (`false`), `state` (`Option<HubTileState>`), `accent`, `size` (`Option<f32>`). Events: `Press`, `StateChange(HubTileState)`.
+- `LiveFolder` (`src/ui/metro_shell.rs`): reusable WP8.1 Start Screen live tile folder with 2×2 / 3×3 miniature tile preview, full-width in-place expansion drawer, and inline folder renaming.
+  - Child item `LiveFolderTile`: `{ id, title, icon?, count?, accent? }`.
+  - Props: `name` (`"Folder"`), `tiles` (`Vec<LiveFolderTile>`), `expanded` (`Option<bool>`), `default_expanded` (`false`), `editable_name` (`true`), `accent` (`Option<WpAccent>`), `size` (`TileSize::Medium`).
+  - Events: `OpenChange(bool)` (`onOpenChange(open)`), `TileClick(SharedString)` (`onTileClick(id)`), `NameChange(SharedString)` (`onNameChange(name)`).
 - `TileGrid`: `columns` (`Option<u32>` for 4/6-column responsive layouts), `gap` (`8.0`), `children`.
+- `VariableSizedWrapGrid` & `VariableSizedWrapGridItem` (`src/ui/metro_controls.rs`): Win8 Start Screen multi-span wrap grid supporting mixed `1×1` / `2×2` / `4×2` / `4×4` cells.
+  - `VariableSizedWrapGrid` props: `item_width` (`84.0`), `item_height` (`84.0`), `gap` (`8.0`), `columns` (`4`), `children`.
+  - `VariableSizedWrapGridItem` props: `col_span` (`1`, clamped to `1..=columns`), `row_span` (`1`), `children`.
 
 ## Lists, Grids & Zoom
 

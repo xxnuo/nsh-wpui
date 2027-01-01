@@ -7,9 +7,10 @@
 
 use nsh_core::prelude::*;
 use nsh_wpui::{
-    self as wp, AvatarBadgeStatus, BadgeVariant, DatePickerValue, DateTime, IconName,
-    ListViewItem, ListViewReorderEvent, ListViewSelectionMode, PickedDate, SelectItem, SliderValue,
-    TileSize, TimeOfDay, WpAccent, WpHaptic, WpSound,
+    self as wp, AvatarBadgeStatus, BadgeVariant, ButtonVariant, DatePickerValue, DateTime,
+    IconName, ListViewItem, ListViewReorderEvent, ListViewSelectionMode, LiveFolderTile,
+    PickedDate, RangeSliderEvent, SelectItem, SliderValue, SplitButtonItem, TileMode, TileSize,
+    TimeOfDay, WpAccent, WpHaptic, WpSound,
     chrono::{NaiveDate, NaiveTime},
     tokens,
 };
@@ -99,6 +100,20 @@ pub fn cat_buttons_actions() -> AnyElement {
     let fav = signal(false);
     let style_choice = signal(vec![SharedString::from("bold")]);
     let menu_choice = signal(SharedString::from("none"));
+    let repeat_count = signal(0_i32);
+    let split_status = signal(SharedString::from("Ready"));
+    let sort_status = signal(SharedString::from("Name (A–Z)"));
+
+    let split_items = vec![
+        SplitButtonItem::new("pdf", "Export PDF").icon(IconName::File),
+        SplitButtonItem::new("copy", "Save a copy").icon(IconName::Copy),
+        SplitButtonItem::new("cloud", "Upload to OneDrive").icon(IconName::Cloud),
+    ];
+    let sort_items = vec![
+        SplitButtonItem::new("name", "Name (A–Z)"),
+        SplitButtonItem::new("date", "Date modified"),
+        SplitButtonItem::new("size", "File size"),
+    ];
 
     view()
         .w_full()
@@ -229,6 +244,77 @@ pub fn cat_buttons_actions() -> AnyElement {
                         })),
                 ),
         )
+        .child(
+            wp::metro_section()
+                .title(move || SharedString::from(t!("sec.repeat_split.title")))
+                .description(move || Some(SharedString::from(t!("sec.repeat_split.desc"))))
+                .child(
+                    view()
+                        .w_full()
+                        .flex_col()
+                        .gap(px(tokens::SPACE_3))
+                        .child(
+                            wp::wrap_panel()
+                                .child(
+                                    wp::repeat_button()
+                                        .label(Some("-1 (hold)".into()))
+                                        .icon(Some(IconName::Minus))
+                                        .delay_ms(300)
+                                        .interval_ms(90)
+                                        .on_click(move || repeat_count.update(|n| *n -= 1)),
+                                )
+                                .child(
+                                    wp::repeat_button()
+                                        .label(Some("+1 (hold)".into()))
+                                        .icon(Some(IconName::Add))
+                                        .variant(ButtonVariant::Primary)
+                                        .delay_ms(300)
+                                        .interval_ms(90)
+                                        .on_click(move || repeat_count.update(|n| *n += 1)),
+                                )
+                                .child(wp::button("reset").small().on_press(move || {
+                                    repeat_count.set(0);
+                                })),
+                        )
+                        .child(wp::caption(move || {
+                            format!("Repeat counter: {}", repeat_count.get())
+                        }))
+                        .child(
+                            wp::wrap_panel()
+                                .child(
+                                    wp::split_button()
+                                        .label("Save")
+                                        .icon(Some(IconName::Save))
+                                        .variant(ButtonVariant::Primary)
+                                        .items(split_items)
+                                        .on_click(move || {
+                                            split_status.set("Primary Save clicked".into());
+                                            wp::toast("Saved document");
+                                        })
+                                        .on_select(move |id: &SharedString| {
+                                            split_status.set(format!("Split menu: {id}").into());
+                                        }),
+                                )
+                                .child(
+                                    wp::drop_down_button()
+                                        .label("Sort by")
+                                        .icon(Some(IconName::Sort))
+                                        .items(sort_items)
+                                        .on_select(move |id: &SharedString| {
+                                            let lbl = match id.as_ref() {
+                                                "date" => "Date modified",
+                                                "size" => "File size",
+                                                _ => "Name (A–Z)",
+                                            };
+                                            sort_status.set(lbl.into());
+                                        }),
+                                ),
+                        )
+                        .child(wp::caption(move || {
+                            format!("Split: {} · Sort: {}", split_status.get(), sort_status.get())
+                        })),
+                ),
+        )
         .into_element()
 }
 
@@ -245,6 +331,20 @@ pub fn cat_inputs_keyboards() -> AnyElement {
     let pin_error = signal(None::<SharedString>);
     let sounds_on = signal(true);
     let vibrate_on = signal(true);
+    let search_query = signal(SharedString::default());
+    let search_status = signal(SharedString::from("Type or tap to pick a suggestion"));
+    let search_history = signal(vec![
+        SharedString::from("Windows Phone 8.1"),
+        SharedString::from("Outlook Mail"),
+    ]);
+    let search_suggestions = vec![
+        SharedString::from("Lumia 930"),
+        SharedString::from("Live Tiles"),
+        SharedString::from("WordFlow Keyboard"),
+        SharedString::from("Panorama Hub"),
+        SharedString::from("Metro Tokens"),
+        SharedString::from("Cortana Assistant"),
+    ];
 
     view()
         .w_full()
@@ -409,6 +509,46 @@ pub fn cat_inputs_keyboards() -> AnyElement {
                         ),
                 ),
         )
+        .child(
+            wp::metro_section()
+                .title(move || SharedString::from(t!("sec.searchbox.title")))
+                .description(move || Some(SharedString::from(t!("sec.searchbox.desc"))))
+                .child(
+                    view()
+                        .w_full()
+                        .flex_col()
+                        .gap(px(tokens::SPACE_2))
+                        .child(
+                            wp::search_box()
+                                .placeholder("search apps, tiles, settings...")
+                                .value(move || Some(search_query.get()))
+                                .suggestions(search_suggestions)
+                                .history(move || search_history.get())
+                                .on_change(move |v: &SharedString| search_query.set(v.clone()))
+                                .on_query_submitted(move |q: &SharedString| {
+                                    let trimmed = q.trim();
+                                    if !trimmed.is_empty() {
+                                        let entry = SharedString::from(trimmed.to_string());
+                                        search_history.update(|h| {
+                                            h.retain(|x| x != &entry);
+                                            h.insert(0, entry.clone());
+                                            h.truncate(5);
+                                        });
+                                        search_status.set(format!("Submitted: {trimmed}").into());
+                                    }
+                                })
+                                .on_suggestion_chosen(move |s: &SharedString| {
+                                    search_query.set(s.clone());
+                                    search_status.set(format!("Selected: {s}").into());
+                                })
+                                .on_clear(move || {
+                                    search_query.set(SharedString::default());
+                                    search_status.set("Cleared search".into());
+                                }),
+                        )
+                        .child(wp::caption(move || search_status.get())),
+                ),
+        )
         .into_element()
 }
 
@@ -425,6 +565,10 @@ pub fn cat_toggles_pickers() -> AnyElement {
         NaiveDate::from_ymd_opt(2026, 4, 17).unwrap(),
     )));
     let time_val = signal(TimeOfDay::from(NaiveTime::from_hms_opt(9, 30, 0).unwrap()));
+    let range_start = signal(100.0_f64);
+    let range_end = signal(350.0_f64);
+    let tz_val = signal(SharedString::from("Asia/Shanghai"));
+    let cal_date = signal(Some(SharedString::from("2026-04-17")));
 
     let timeout_items = vec![
         SelectItem::new("30s", "30 seconds"),
@@ -552,6 +696,61 @@ pub fn cat_toggles_pickers() -> AnyElement {
                         ),
                 ),
         )
+        .child(
+            wp::metro_section()
+                .title(move || SharedString::from(t!("sec.range_tz_cal.title")))
+                .description(move || Some(SharedString::from(t!("sec.range_tz_cal.desc"))))
+                .child(
+                    view()
+                        .w_full()
+                        .flex_col()
+                        .gap(px(tokens::SPACE_4))
+                        .child(
+                            wp::range_slider()
+                                .label(Some("budget range ($)".into()))
+                                .min(0.0)
+                                .max(500.0)
+                                .step(25.0)
+                                .start(move || Some(range_start.get()))
+                                .end(move || Some(range_end.get()))
+                                .on_change(move |ev: &RangeSliderEvent| {
+                                    let RangeSliderEvent::Change { start, end } = ev;
+                                    range_start.set(*start);
+                                    range_end.set(*end);
+                                }),
+                        )
+                        .child(wp::caption(move || {
+                            format!(
+                                "Selected range: ${:.0} – ${:.0}",
+                                range_start.get(),
+                                range_end.get()
+                            )
+                        }))
+                        .child(
+                            wp::time_zone_picker()
+                                .label(Some("time zone".into()))
+                                .value(move || Some(tz_val.get()))
+                                .on_change(move |id: &SharedString| tz_val.set(id.clone())),
+                        )
+                        .child(wp::caption(move || {
+                            format!("Active zone: {}", tz_val.get())
+                        }))
+                        .child(
+                            wp::calendar_date_picker()
+                                .label(Some("calendar date".into()))
+                                .value(move || cal_date.get())
+                                .on_change(move |iso: &SharedString| {
+                                    cal_date.set(Some(iso.clone()));
+                                }),
+                        )
+                        .child(wp::caption(move || {
+                            format!(
+                                "Picked date: {}",
+                                cal_date.get().as_deref().unwrap_or("none")
+                            )
+                        })),
+                ),
+        )
         .into_element()
 }
 
@@ -589,6 +788,36 @@ pub fn cat_tiles_lists_data() -> AnyElement {
     let swipe_status = signal(SharedString::from("—"));
     let ptr_refreshing = signal(false);
     let ptr_count = signal(0_u32);
+    let transparent_demo = signal(true);
+    let folder_open = signal(false);
+    let folder_name = signal(SharedString::from("Productivity"));
+    let folder_status = signal(SharedString::from("Tap folder to expand"));
+
+    let folder_tiles = vec![
+        LiveFolderTile::new("mail", "Outlook")
+            .icon(IconName::Mail)
+            .count(4)
+            .accent(WpAccent::Cyan),
+        LiveFolderTile::new("cal", "Calendar")
+            .icon(IconName::Calendar)
+            .accent(WpAccent::Cobalt),
+        LiveFolderTile::new("people", "People")
+            .icon(IconName::People)
+            .accent(WpAccent::Emerald),
+        LiveFolderTile::new("msg", "Messaging")
+            .icon(IconName::Message)
+            .count(2)
+            .accent(WpAccent::Magenta),
+        LiveFolderTile::new("cloud", "OneDrive")
+            .icon(IconName::Cloud)
+            .accent(WpAccent::Teal),
+    ];
+
+    let cycle_frames = vec![
+        SharedString::from("Seattle · 62° Partly Cloudy"),
+        SharedString::from("High 66° · Low 51° · Breeze 8 mph"),
+        SharedString::from("Tomorrow · Sunny 68°"),
+    ];
 
     view()
         .w_full()
@@ -640,6 +869,210 @@ pub fn cat_tiles_lists_data() -> AnyElement {
                         )
                         .child(wp::caption(move || {
                             format!("Last tile pressed: {}", last_tile.get())
+                        })),
+                ),
+        )
+        .child(
+            wp::metro_section()
+                .title(move || SharedString::from(t!("sec.tiles_wp81.title")))
+                .description(move || Some(SharedString::from(t!("sec.tiles_wp81.desc"))))
+                .child(
+                    view()
+                        .w_full()
+                        .flex_col()
+                        .gap(px(tokens::SPACE_3))
+                        .child(
+                            wp::wrap_panel().child(
+                                wp::button(move || {
+                                    if transparent_demo.get() {
+                                        SharedString::from("transparent: on")
+                                    } else {
+                                        SharedString::from("transparent: off")
+                                    }
+                                })
+                                .small()
+                                .on_press(move || transparent_demo.update(|v| *v = !*v)),
+                            ),
+                        )
+                        .child(
+                            view()
+                                .w_full()
+                                .p(px(tokens::SPACE_3))
+                                .bg(move || t.surface())
+                                .border_1()
+                                .border_color(move || t.border())
+                                .child(
+                                    wp::wrap_panel()
+                                        .child(
+                                            wp::tile()
+                                                .title("Photos")
+                                                .icon(IconName::Image)
+                                                .size(TileSize::Medium)
+                                                .transparent(move || transparent_demo.get())
+                                                .accent(WpAccent::Cyan)
+                                                .on_press(move || {
+                                                    last_tile.set("Transparent Photos".into())
+                                                }),
+                                        )
+                                        .child(
+                                            wp::tile()
+                                                .title("Music")
+                                                .icon(IconName::Music)
+                                                .count(12)
+                                                .size(TileSize::Medium)
+                                                .transparent(move || transparent_demo.get())
+                                                .accent(WpAccent::Magenta)
+                                                .on_press(move || {
+                                                    last_tile.set("Transparent Music".into())
+                                                }),
+                                        ),
+                                ),
+                        )
+                        .child(
+                            wp::tile()
+                                .title("Weather · Large Cycle")
+                                .subtitle("62°")
+                                .icon(IconName::Cloud)
+                                .size(TileSize::Large)
+                                .mode(TileMode::Cycle)
+                                .cycle_items(cycle_frames)
+                                .auto_cycle(true)
+                                .accent(WpAccent::Cobalt)
+                                .on_press(move || last_tile.set("Weather Large Cycle".into())),
+                        ),
+                ),
+        )
+        .child(
+            wp::metro_section()
+                .title(move || SharedString::from(t!("sec.var_grid.title")))
+                .description(move || Some(SharedString::from(t!("sec.var_grid.desc"))))
+                .child(
+                    wp::variable_sized_wrap_grid()
+                        .item_width(82.0)
+                        .item_height(82.0)
+                        .gap(8.0)
+                        .columns(4)
+                        .child(
+                            wp::variable_sized_wrap_grid_item()
+                                .col_span(2)
+                                .row_span(2)
+                                .child(
+                                    view()
+                                        .size_full()
+                                        .p(px(tokens::SPACE_3))
+                                        .bg(move || t.accent())
+                                        .text_color(move || t.on_accent())
+                                        .flex_col()
+                                        .justify_between()
+                                        .child(wp::icon(IconName::Star).size(px(28.0)))
+                                        .child(wp::caption("2×2 Hero")),
+                                ),
+                        )
+                        .child(
+                            wp::variable_sized_wrap_grid_item()
+                                .col_span(1)
+                                .row_span(1)
+                                .child(
+                                    view()
+                                        .size_full()
+                                        .p(px(tokens::SPACE_2))
+                                        .bg(move || t.surface())
+                                        .border_1()
+                                        .border_color(move || t.border())
+                                        .items_center()
+                                        .justify_center()
+                                        .child(wp::caption("1×1")),
+                                ),
+                        )
+                        .child(
+                            wp::variable_sized_wrap_grid_item()
+                                .col_span(1)
+                                .row_span(1)
+                                .child(
+                                    view()
+                                        .size_full()
+                                        .p(px(tokens::SPACE_2))
+                                        .bg(move || t.surface())
+                                        .border_1()
+                                        .border_color(move || t.border())
+                                        .items_center()
+                                        .justify_center()
+                                        .child(wp::caption("1×1")),
+                                ),
+                        )
+                        .child(
+                            wp::variable_sized_wrap_grid_item()
+                                .col_span(2)
+                                .row_span(1)
+                                .child(
+                                    view()
+                                        .size_full()
+                                        .p(px(tokens::SPACE_2))
+                                        .bg(move || t.inset())
+                                        .border_1()
+                                        .border_color(move || t.border())
+                                        .flex_row()
+                                        .items_center()
+                                        .gap(px(tokens::SPACE_2))
+                                        .child(wp::icon(IconName::Map).size(px(18.0)))
+                                        .child(wp::caption("2×1 Wide")),
+                                ),
+                        )
+                        .child(
+                            wp::variable_sized_wrap_grid_item()
+                                .col_span(4)
+                                .row_span(1)
+                                .child(
+                                    view()
+                                        .size_full()
+                                        .px(px(tokens::SPACE_3))
+                                        .bg(move || t.chrome())
+                                        .border_1()
+                                        .border_color(move || t.border())
+                                        .flex_row()
+                                        .items_center()
+                                        .justify_between()
+                                        .child(wp::body("4×1 Banner Row"))
+                                        .child(wp::caption("Win8 Start")),
+                                ),
+                        ),
+                ),
+        )
+        .child(
+            wp::metro_section()
+                .title(move || SharedString::from(t!("sec.live_folder.title")))
+                .description(move || Some(SharedString::from(t!("sec.live_folder.desc"))))
+                .child(
+                    view()
+                        .w_full()
+                        .flex_col()
+                        .gap(px(tokens::SPACE_2))
+                        .child(
+                            wp::live_folder()
+                                .name(move || folder_name.get())
+                                .tiles(folder_tiles)
+                                .expanded(move || Some(folder_open.get()))
+                                .accent(Some(WpAccent::Cyan))
+                                .on_open_change(move |open: &bool| {
+                                    folder_open.set(*open);
+                                    folder_status.set(
+                                        if *open {
+                                            "Folder expanded"
+                                        } else {
+                                            "Folder collapsed"
+                                        }
+                                        .into(),
+                                    );
+                                })
+                                .on_name_change(move |next: &SharedString| {
+                                    folder_name.set(next.clone());
+                                })
+                                .on_tile_click(move |id: &SharedString| {
+                                    folder_status.set(format!("Launched tile: {id}").into());
+                                }),
+                        )
+                        .child(wp::caption(move || {
+                            format!("{} · {}", folder_name.get(), folder_status.get())
                         })),
                 ),
         )

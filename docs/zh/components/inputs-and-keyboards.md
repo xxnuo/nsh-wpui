@@ -1,6 +1,6 @@
 ---
 title: "输入与键盘"
-description: "Input、PhoneTextBox、PasswordBox、Textarea、NumberInput、OtpInput（InputOtp）、Combobox（AutoCompleteBox）、Field、InputGroup、SpeechTextBox、ChatBubbleTextBox、WordFlowKeyboard、PhoneDialerPad 与 PinPad。"
+description: "Input、SearchBox、PhoneTextBox、PasswordBox、Textarea、NumberInput、OtpInput（InputOtp）、Combobox（AutoCompleteBox）、Field、InputGroup、SpeechTextBox、ChatBubbleTextBox、WordFlowKeyboard、PhoneDialerPad 与 PinPad。"
 section: components
 order: 4
 galleryCategory: "inputs"
@@ -8,7 +8,7 @@ galleryCategory: "inputs"
 
 Metro 输入框在聚焦时切换至高对比背景（`input_idle` -> `input_bg`），配有 `2px` 边框与校验失败时的 `3px` 错误色条，并可与原汁原味的 Windows Phone 软键盘面板（`WordFlowKeyboard`、`PhoneDialerPad`、`PinPad`）配合使用。
 
-本页覆盖 `Input`、`PhoneTextBox`、`PasswordBox`、`Textarea`、`NumberInput`、`OtpInput`（Rust 别名：`InputOtp`）、`Combobox`（Rust 别名：`AutoSuggestBox`、`AutoCompleteBox`）、`Field` 系列、`InputGroup` 系列、`SpeechTextBox`、`ChatBubbleTextBox`、`WordFlowKeyboard`、`PhoneDialerPad` 和 `PinPad`。
+本页覆盖 `Input`、`SearchBox`、`PhoneTextBox`、`PasswordBox`、`Textarea`、`NumberInput`、`OtpInput`（Rust 别名：`InputOtp`）、`Combobox`（Rust 别名：`AutoSuggestBox`、`AutoCompleteBox`）、`Field` 系列、`InputGroup` 系列、`SpeechTextBox`、`ChatBubbleTextBox`、`WordFlowKeyboard`、`PhoneDialerPad` 和 `PinPad`。
 
 ## 用法
 
@@ -212,6 +212,21 @@ Rust 别名：`AutoSuggestBox`、`AutoCompleteBox`。`ComboboxFilterMode`：`"co
 | `placeholder` / `size` / `disabled` / `invalid` / `accessibility_label` | camelCase | 标准 | 默认 | 外观与状态属性。 |
 
 事件：`Change(Vec<SharedString>)`（`onChange`）、`QueryChange(SharedString)`（`onQueryChange`）、`OpenChange(bool)`（`onOpenChange`）。
+
+## SearchBox
+
+Windows 8 / Metro 搜索输入框（`src/ui/metro_controls.rs`，`wp::search_box()`），支持实时过滤搜索建议、聚焦且输入为空时展示历史记录、内联清除按钮，以及回车或点击搜索图标提交查询。
+
+| Rust prop | TSX prop | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- | --- |
+| `value` / `default_value` | `value` / `defaultValue` | `Option<SharedString>` / `SharedString` | `None` / `""` | 受控或初始搜索词。 |
+| `placeholder` | `placeholder` | `SharedString` | `"search"` | 输入为空时的占位文案。 |
+| `suggestions` | `suggestions` | `Vec<SharedString>` | `[]` | 随用户输入实时过滤的候选建议列表。 |
+| `history` | `history` | `Vec<SharedString>` | `[]` | 输入为空且聚焦时显示的最近搜索记录。 |
+| `max_suggestions` | `maxSuggestions` | `u32` | `5` | 最多展示的建议或历史记录条数。 |
+| `disabled` | `disabled` | `bool` | `false` | 禁用输入、清除按钮与搜索提交。 |
+
+事件：`SearchBoxEvent::Change(SharedString)`（`onChange`）、`SearchBoxEvent::QuerySubmitted(SharedString)`（`onQuerySubmitted`）、`SearchBoxEvent::SuggestionChosen(SharedString)`（`onSuggestionChosen`）、`SearchBoxEvent::Clear`（`onClear`）。
 
 ## Field 与 InputGroup
 

@@ -1,6 +1,6 @@
 ---
 title: "Theming & Accents"
-description: "OLED Dark and Light polarity, all 20 official WP8 accents, 10 classic WP7 accents, custom hex injection, ThemeScope, reactive tokens, and themes/wpui.json."
+description: "OLED Dark and Light polarity, High Contrast Black/White, WpEra presets (WP7/WP8/WP8.1), all 20 official WP8 accents, 10 classic WP7 accents, custom hex injection, ThemeScope, reactive tokens, and themes/wpui.json."
 section: guides
 order: 3
 ---
@@ -94,10 +94,18 @@ Theme::with_accent_hex(ThemeMode::Dark, "#22C55E")?.apply();
 nsh_wpui::set_mode(ThemeMode::Light);
 nsh_wpui::set_accent(WpAccent::Cobalt);
 nsh_wpui::set_custom_accent("#FF5500")?;
+nsh_wpui::set_high_contrast(true);
+nsh_wpui::set_era(WpEra::Wp81);
 
 // Subscribe to global theme changes
 let stop = nsh_wpui::on_theme_change(|theme| {
-    log::info!("theme changed: {:?} {}", theme.mode(), theme.accent_name());
+    log::info!(
+        "theme changed: {:?} {} hc={} era={:?}",
+        theme.mode(),
+        theme.accent_name(),
+        theme.is_high_contrast(),
+        theme.era()
+    );
 });
 ```
 
@@ -107,30 +115,61 @@ import { WpTheme } from "nsh-wpui";
 WpTheme.applyTheme("dark", "cyan");
 WpTheme.setMode("light");
 WpTheme.setAccent("emerald");
+WpTheme.setHighContrast(true);
+WpTheme.setEra("wp81");
 
 // Throws a JS TypeError if the hex string is invalid
 await WpTheme.setCustomAccent("#22C55E");
 
-// Read active snapshot: { mode, accentName, accentHex, onAccentHex }
+// Read active snapshot: { mode, accentName, accentHex, onAccentHex, highContrast, era }
 const info = WpTheme.current();
 
 // Unsubscribe by calling the returned stop function
 const stop = WpTheme.onChange((theme) => {
-  console.log(theme.mode, theme.accentName, theme.accentHex);
+  console.log(theme.mode, theme.accentName, theme.highContrast, theme.era);
 });
 stop();
 ```
 
+## High Contrast Mode (Black & White)
+
+Windows Phone accessibility High Contrast mode collapses surfaces to pure `#000000` or `#FFFFFF` with `2px` high-contrast borders and WCAG AAA foreground/accent pairs:
+
+- **`Theme::high_contrast_black()`** (`Dark` + `high_contrast = true`): `#000000` background/surface/chrome, `#FFFFFF` foreground/borders, `#FFFF00` accent (`#000000` on-accent), `#3FF23F` dim/disabled/success, `#FF4040` danger, `#1AEBFF` info.
+- **`Theme::high_contrast_white()`** (`Light` + `high_contrast = true`): `#FFFFFF` background/surface/chrome, `#000000` foreground/borders, `#00009F` accent (`#FFFFFF` on-accent), `#600000` dim/disabled, `#A00000` danger, `#006000` success.
+- **Global toggle**: Call `nsh_wpui::set_high_contrast(true)` / `nsh_wpui::high_contrast()` (or `Theme::with_high_contrast(bool)`) in Rust, and `WpTheme.setHighContrast(enabled)` in TSX.
+- **Subtree override**: Pass `high_contrast(Some(true))` (Rust) or `highContrast={true}` (TSX) on `ThemeScope` (automatically paints the scoped surface background and foreground).
+
+```rust
+use nsh_wpui::{Theme, set_high_contrast};
+
+Theme::high_contrast_black().apply();
+Theme::high_contrast_white().apply();
+set_high_contrast(false); // Restores the active mode & accent palette
+```
+
+## Windows Phone Era Presets (`WpEra`)
+
+`WpEra` controls Start Screen tile density, tile capability flags, and Panorama hero typography proportions across the three Windows Phone generations:
+
+| Variant | TSX Value | Start Columns | Panorama Title | Tile Capabilities |
+| --- | --- | --- | --- | --- |
+| `WpEra::Wp7` | `"wp7"` | `2` | `72pt` | Medium & Wide solid tiles, 10 classic WP7 accents |
+| `WpEra::Wp8` | `"wp8"` | `4` | `96pt` | Small (`1×1`), Medium (`2×2`), Wide (`4×2`) solid tiles, 20 accents |
+| `WpEra::Wp81` (default) | `"wp81"` | `6` | `96pt` | Small/Medium/Wide/Large (`4×4`), transparent tiles, Live Folders, Action Center |
+
+`WpEra` exposes `.start_columns()`, `.supports_transparent_tiles()`, `.supports_small_tiles()`, `.supports_large_tiles()`, `.supports_live_folders()`, `.panorama_title_size()`, and `.default_accent()`. Switch globally via `nsh_wpui::set_era(WpEra::Wp8)` / `nsh_wpui::active_era()`, `Theme::with_era(era)`, or TSX `WpTheme.setEra("wp8")`, or scope locally with `ThemeScope`'s `era` prop.
+
 ## Subtree Overrides with `ThemeScope`
 
-Use `ThemeScope` (or `provide_theme_scope` / `provide_theme_scope_with` in Rust without adding an extra wrapper `view()`) to override `mode`, `accent`, `accent_hex` (`accentHex`), or arbitrary `tokens` for a single subtree without mutating global tokens or leaking to siblings.
+Use `ThemeScope` (or `provide_theme_scope` / `provide_theme_scope_with` / `provide_theme_scope_full` in Rust without adding an extra wrapper `view()`) to override `mode`, `accent`, `accent_hex` (`accentHex`), `high_contrast` (`highContrast`), `era`, or arbitrary `tokens` for a single subtree without mutating global tokens or leaking to siblings.
 
-- `surface`: When omitted (`None`), `ThemeScope`'s wrapper `view()` paints its own `background` and `foreground` automatically whenever `mode` is set. Pass `surface={true}` or `surface={false}` to override that behavior.
+- `surface`: When omitted (`None`), `ThemeScope`'s wrapper `view()` paints its own `background` and `foreground` automatically whenever `mode` or `high_contrast` is set. Pass `surface={true}` or `surface={false}` to override that behavior.
 - `tokens` (`ScopeTokens`): Accepts color strings (`"#008A00"`), lengths/numbers (`"0px"`, `12`), or `{ light, dark }` pairs.
 
 ```rust
 use nsh_core::prelude::*;
-use nsh_wpui::{self as wp, ScopeTokens, ThemeMode, WpAccent};
+use nsh_wpui::{self as wp, ScopeTokens, ThemeMode, WpAccent, WpEra};
 
 #[component]
 pub fn DualPreview() -> impl IntoElement {
@@ -144,8 +183,15 @@ pub fn DualPreview() -> impl IntoElement {
             wp::theme_scope()
                 .mode(ThemeMode::Light)
                 .accent(WpAccent::Magenta)
+                .era(WpEra::Wp8)
                 .tokens(custom)
                 .child(wp::button("light magenta").primary()),
+        )
+        .child(
+            wp::theme_scope()
+                .mode(ThemeMode::Dark)
+                .high_contrast(true)
+                .child(wp::button("high contrast").primary()),
         )
 }
 ```
@@ -159,9 +205,13 @@ export function DualPreview() {
       <ThemeScope
         mode="light"
         accent="magenta"
+        era="wp8"
         tokens={{ surface: "#121212", border: { light: "#00000044", dark: "#FFFFFF44" } }}
       >
         <Button label="light magenta" variant="primary" />
+      </ThemeScope>
+      <ThemeScope mode="dark" highContrast={true}>
+        <Button label="high contrast" variant="primary" />
       </ThemeScope>
       <ThemeScope accentHex="#00CC99" surface={false}>
         <Button label="custom hex" variant="primary" />
@@ -171,7 +221,7 @@ export function DualPreview() {
 }
 ```
 
-Inside a Rust component that should stay scoped without adding a wrapper element, call `provide_theme_scope(tokens)` or `provide_theme_scope_with(mode, accent, accent_hex, tokens)`. It returns a `WpThemeHandle`.
+Inside a Rust component that should stay scoped without adding a wrapper element, call `provide_theme_scope(tokens)`, `provide_theme_scope_with(mode, accent, accent_hex, tokens)`, or `provide_theme_scope_full(mode, accent, accent_hex, high_contrast, era, tokens)`. It returns a `WpThemeHandle`.
 
 ## Reactive Tokens and `scoped_theme()`
 

@@ -19,8 +19,9 @@ use nsh_core::{
     prelude::*,
 };
 use nsh_wpui::{
-    self as wp, AppBarMode, IconName, LockBadge, NotificationItem, OobeWizardEvent, PhoneCallState,
-    QuickActionItem, TaskCard, ThemeMode, WpAccent, active_theme, tokens,
+    self as wp, AppBarMode, ButtonVariant, CharmKind, GlanceNightColor, GlanceNotification,
+    IconName, LockBadge, NotificationItem, OobeWizardEvent, PhoneCallState, QuickActionItem,
+    TaskCard, ThemeMode, WpAccent, WpEra, active_theme, tokens,
 };
 
 use crate::{
@@ -284,6 +285,11 @@ fn gallery_body() -> impl IntoElement {
     let call_hold = signal(false);
     let call_bt = signal(false);
     let oobe_open = signal(false);
+    let charms_open = signal(false);
+    let charms_active = signal(None::<CharmKind>);
+    let glance_open = signal(false);
+    let glance_color = signal(GlanceNightColor::Default);
+    let splash_open = signal(false);
     let grid_helper = signal(false);
     let last_hud_event = signal(SharedString::from("none"));
 
@@ -366,6 +372,19 @@ fn gallery_body() -> impl IntoElement {
             oobe_open.set(true);
             last_hud_event.set("Opened OobeWizard".into());
         }),
+        open_charms: Rc::new(move || {
+            charms_open.set(true);
+            last_hud_event.set("Opened CharmsBar".into());
+        }),
+        open_glance: Rc::new(move || {
+            glance_open.set(true);
+            last_hud_event.set("Opened GlanceScreen".into());
+        }),
+        open_splash: Rc::new(move || {
+            splash_open.set(true);
+            last_hud_event.set("Opened SplashScreen".into());
+        }),
+        glance_color,
         open_os_shell: Rc::new(move || {
             navigate_to(RootMode::Os, None);
         }),
@@ -405,7 +424,16 @@ fn gallery_body() -> impl IntoElement {
     };
 
     let dismiss_open_hud = move || -> bool {
-        if power_open.get_untracked() {
+        if splash_open.get_untracked() {
+            splash_open.set(false);
+            true
+        } else if glance_open.get_untracked() {
+            glance_open.set(false);
+            true
+        } else if charms_open.get_untracked() {
+            charms_open.set(false);
+            true
+        } else if power_open.get_untracked() {
             power_open.set(false);
             true
         } else if vol_open.get_untracked() {
@@ -441,7 +469,10 @@ fn gallery_body() -> impl IntoElement {
     };
 
     let can_any_back = move || {
-        power_open.get_untracked()
+        splash_open.get_untracked()
+            || glance_open.get_untracked()
+            || charms_open.get_untracked()
+            || power_open.get_untracked()
             || vol_open.get_untracked()
             || cortana_open.get_untracked()
             || incoming_open.get_untracked()
@@ -887,6 +918,62 @@ fn gallery_body() -> impl IntoElement {
                                 last_hud_event.set("OOBE skipped".into());
                             }),
                     )
+                    .child(
+                        wp::charms_bar()
+                            .open(move || charms_open.get())
+                            .active_charm(move || charms_active.get())
+                            .time_text("10:42")
+                            .date_text("Friday, April 17")
+                            .network_label(Some("Wi-Fi".into()))
+                            .battery_percent(Some(88))
+                            .light_dismiss(true)
+                            .on_charm_click(move |kind: &CharmKind| {
+                                charms_active.set(Some(*kind));
+                                last_hud_event.set(format!("CharmsBar: {}", kind.label()).into());
+                                if *kind == CharmKind::Start {
+                                    charms_open.set(false);
+                                }
+                            })
+                            .on_open_change(move |v: &bool| charms_open.set(*v))
+                            .on_close(move || {
+                                charms_open.set(false);
+                                last_hud_event.set("Closed CharmsBar".into());
+                            }),
+                    )
+                    .child(
+                        wp::glance_screen()
+                            .open(move || glance_open.get())
+                            .time_text("10:42")
+                            .date_text(Some("Friday, April 17".into()))
+                            .status_text(Some("next: design review 11:00".into()))
+                            .charging(true)
+                            .night_color(move || glance_color.get())
+                            .notifications(vec![
+                                GlanceNotification::new(IconName::Mail, 3)
+                                    .label("3 unread emails"),
+                                GlanceNotification::new(IconName::Message, 1)
+                                    .label("1 unread message"),
+                            ])
+                            .on_wake(move || {
+                                glance_open.set(false);
+                                last_hud_event.set("GlanceScreen woke".into());
+                            })
+                            .on_open_change(move |v: &bool| glance_open.set(*v)),
+                    )
+                    .child(
+                        wp::splash_screen()
+                            .open(move || splash_open.get())
+                            .title(Some("NSH-WPUI Gallery".into()))
+                            .subtitle(Some("tap anywhere to dismiss".into()))
+                            .use_windows_logo(true)
+                            .loading(true)
+                            .dismissible(true)
+                            .on_dismiss(move || {
+                                splash_open.set(false);
+                                last_hud_event.set("SplashScreen dismissed".into());
+                            })
+                            .on_open_change(move |v: &bool| splash_open.set(*v)),
+                    )
                     .child(wp::metro_grid_helper().visible(move || grid_helper.get()))
                     .child(
                         wp::about_prompt()
@@ -938,6 +1025,12 @@ fn catalog_home(
         }),
     );
 
+    let era_choices = [
+        (WpEra::Wp7, "WP7"),
+        (WpEra::Wp8, "WP8"),
+        (WpEra::Wp81, "WP8.1"),
+    ];
+
     wp::wp_scroll()
         .size_full()
         .child(
@@ -946,7 +1039,7 @@ fn catalog_home(
                 .flex_col()
                 .px(px(tokens::SPACE_4))
                 .pb(px(tokens::SPACE_6))
-                .gap(px(tokens::SPACE_3))
+                .gap(px(tokens::SPACE_2))
                 .child(
                     wp::page_header()
                         .app_title(move || SharedString::from(t!("app.kicker")))
@@ -978,6 +1071,62 @@ fn catalog_home(
                                 ),
                         )
                         .child(swatch_row),
+                )
+                .child(
+                    view()
+                        .w_full()
+                        .flex_row()
+                        .items_center()
+                        .justify_between()
+                        .gap(px(tokens::SPACE_2))
+                        .child(
+                            wp::button(move || {
+                                if wp::high_contrast() {
+                                    t!("home.hc_on")
+                                } else {
+                                    t!("home.hc_off")
+                                }
+                            })
+                            .small()
+                            .variant(move || {
+                                if wp::high_contrast() {
+                                    ButtonVariant::Primary
+                                } else {
+                                    ButtonVariant::Default
+                                }
+                            })
+                            .test_id("high-contrast-toggle")
+                            .on_press(move || {
+                                let next = !wp::high_contrast();
+                                wp::set_high_contrast(next);
+                                wp::toast(if next {
+                                    t!("toast.hc_on")
+                                } else {
+                                    t!("toast.hc_off")
+                                });
+                            }),
+                        )
+                        .child(
+                            view()
+                                .flex_row()
+                                .items_center()
+                                .gap(px(tokens::SPACE_1))
+                                .children(era_choices.into_iter().map(move |(era, label)| {
+                                    wp::button(label)
+                                        .small()
+                                        .variant(move || {
+                                            if wp::active_era() == era {
+                                                ButtonVariant::Primary
+                                            } else {
+                                                ButtonVariant::Default
+                                            }
+                                        })
+                                        .on_press(move || {
+                                            wp::set_era(era);
+                                            wp::toast(t!("toast.era", era = label));
+                                        })
+                                })),
+                        ),
                 )
                 .child(
                     wp::phone_text_box()

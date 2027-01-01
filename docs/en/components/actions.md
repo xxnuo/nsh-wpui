@@ -1,6 +1,6 @@
 ---
 title: "Actions"
-description: "Windows Phone Metro action controls including Button, IconButton, RoundButton, RoundToggleButton, ButtonGroup, Toggle, ToggleGroup, and Link."
+description: "Windows Phone Metro action controls including Button, IconButton, RepeatButton, SplitButton, DropDownButton, RoundButton, RoundToggleButton, ButtonGroup, Toggle, ToggleGroup, and Link."
 section: components
 order: 1
 galleryCategory: "buttons"
@@ -8,7 +8,7 @@ galleryCategory: "buttons"
 
 Action controls follow the Windows Phone 7/8 Metro UI grammar: sharp `0px` corners, `2px` high-contrast borders, lowercase default button text (opt out via `preserve_case` / `preserveCase`), reverse-video press inversion, and 2.5D `press_tilt` / `control_tilt` feedback. Circular `IconButton` rings (`40pt` default) mirror ApplicationBar chrome.
 
-This page covers `Button`, `IconButton`, `RoundButton`, `RoundToggleButton`, `ButtonGroup` (`ButtonGroupSeparator`, `ButtonGroupText`), `Toggle`, `ToggleGroup` (`ToggleGroupItem`), and `Link` (Rust alias: `HyperlinkButton`). For Coding4Fun extras, see also `RectangularButton` and `OpacityToggleButton` in `src/ui/toolkit_ext.rs`.
+This page covers `Button`, `IconButton`, `RepeatButton`, `SplitButton` (`SplitButtonItem`), `DropDownButton`, `RoundButton`, `RoundToggleButton`, `ButtonGroup` (`ButtonGroupSeparator`, `ButtonGroupText`), `Toggle`, `ToggleGroup` (`ToggleGroupItem`), and `Link` (Rust alias: `HyperlinkButton`). For Coding4Fun extras, see also `RectangularButton` and `OpacityToggleButton` in `src/ui/toolkit_ext.rs`.
 
 ## Usage
 
@@ -285,6 +285,58 @@ Rust constructor: `wp::link(label, href)`. Rust type alias: `HyperlinkButton`.
 | `LinkEvent::Open(SharedString)` | `onOpen` | `href: string` | Emitted with destination URL/route. |
 | `LinkEvent::Press` | `onPress` | — | Emitted on activation. |
 | `LinkEvent::Click` | `onClick` | — | Alias emitted alongside `Press`. |
+
+## RepeatButton, SplitButton & DropDownButton
+
+WinRT / Metro extended action controls from `src/ui/metro_controls.rs` (`wp::repeat_button()`, `wp::split_button()`, `wp::drop_down_button()`).
+
+### RepeatButton
+
+Press-and-hold button (`Windows.UI.Xaml.Controls.Primitives.RepeatButton`) that emits `Click` immediately on press-down and repeats periodically while held, with reverse-video feedback and 2.5D `control_tilt`.
+
+| Rust prop | TSX prop | Type | Default | Description |
+| --- | --- | --- | --- | --- |
+| `label` | `label` | `Option<SharedString>` | `None` | Optional visible button label. |
+| `icon` | `icon` | `Option<IconName>` | `None` | Optional leading Windows Phone icon. |
+| `variant` | `variant` | `ButtonVariant` | `Default` | Visual style variant. |
+| `delay_ms` | `delayMs` | `u32` | `400` | Initial hold delay in milliseconds before repeating begins. |
+| `interval_ms` | `intervalMs` | `u32` | `100` | Interval in milliseconds between repeated `Click` events. |
+| `disabled` | `disabled` | `bool` | `false` | Disables presses and cancels active repeat timers. |
+| `children` | `children` | `Children` | — | Optional child elements inside the button. |
+
+Event: `RepeatButtonEvent::Click` (`onClick`).
+
+### SplitButton & DropDownButton
+
+Shared menu item type `SplitButtonItem`: `{ id, label, icon?, disabled }` (Rust builder: `SplitButtonItem::new(id, label).icon(...).disabled(...)`).
+
+- **`SplitButton`**: Split primary action segment + `2px` vertical divider + `44pt` chevron toggle opening a `0px` `PhoneChromeBrush` dropdown menu.
+  - Props: `label` (`SharedString`), `icon` (`Option<IconName>`), `variant` (`ButtonVariant`), `items` (`Vec<SplitButtonItem>`), `disabled` (`false`), `open` (`Option<bool>`).
+  - Events: `SplitButtonEvent::Click` (`onClick`), `SplitButtonEvent::Select(SharedString)` (`onSelect(id)`), `SplitButtonEvent::OpenChange(bool)` (`onOpenChange(open)`).
+- **`DropDownButton`**: Unified action button with trailing chevron opening a `0px` `PhoneChromeBrush` dropdown menu.
+  - Props: `label` (`SharedString`), `icon` (`Option<IconName>`), `variant` (`ButtonVariant`), `items` (`Vec<SplitButtonItem>`), `disabled` (`false`), `open` (`Option<bool>`).
+  - Events: `DropDownButtonEvent::Select(SharedString)` (`onSelect(id)`), `DropDownButtonEvent::OpenChange(bool)` (`onOpenChange(open)`).
+
+```tsx
+import { DropDownButton, RepeatButton, SplitButton } from "nsh-wpui";
+
+<RepeatButton label="+1" delayMs={350} intervalMs={80} onClick={() => {}} />
+<SplitButton
+  label="Reply"
+  icon="mail"
+  items={[
+    { id: "reply-all", label: "Reply all", icon: "people", disabled: false },
+    { id: "forward", label: "Forward", icon: "share", disabled: false },
+  ]}
+  onClick={() => {}}
+  onSelect={(id) => console.log(id)}
+/>
+<DropDownButton
+  label="Export"
+  items={[{ id: "pdf", label: "Export PDF", disabled: false }]}
+  onSelect={(id) => console.log(id)}
+/>
+```
 
 ## Additional Toolkit Buttons
 

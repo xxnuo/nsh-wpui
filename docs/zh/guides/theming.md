@@ -1,6 +1,6 @@
 ---
 title: "主题与强调色"
-description: "OLED 深色与纯白浅色极性、20 个官方 WP8 强调色、10 个经典 WP7 强调色、自定义十六进制强调色、ThemeScope、响应式令牌与 themes/wpui.json。"
+description: "OLED 深色与纯白浅色极性、高对比度黑/白模式、WpEra 时代预设（WP7/WP8/WP8.1）、20 个官方 WP8 强调色、10 个经典 WP7 强调色、自定义十六进制强调色、ThemeScope、响应式令牌与 themes/wpui.json。"
 section: guides
 order: 3
 ---
@@ -94,10 +94,18 @@ Theme::with_accent_hex(ThemeMode::Dark, "#22C55E")?.apply();
 nsh_wpui::set_mode(ThemeMode::Light);
 nsh_wpui::set_accent(WpAccent::Cobalt);
 nsh_wpui::set_custom_accent("#FF5500")?;
+nsh_wpui::set_high_contrast(true);
+nsh_wpui::set_era(WpEra::Wp81);
 
 // 监听全局主题变更
 let stop = nsh_wpui::on_theme_change(|theme| {
-    log::info!("theme changed: {:?} {}", theme.mode(), theme.accent_name());
+    log::info!(
+        "theme changed: {:?} {} hc={} era={:?}",
+        theme.mode(),
+        theme.accent_name(),
+        theme.is_high_contrast(),
+        theme.era()
+    );
 });
 ```
 
@@ -107,30 +115,61 @@ import { WpTheme } from "nsh-wpui";
 WpTheme.applyTheme("dark", "cyan");
 WpTheme.setMode("light");
 WpTheme.setAccent("emerald");
+WpTheme.setHighContrast(true);
+WpTheme.setEra("wp81");
 
 // 十六进制非法时抛出 JS TypeError
 await WpTheme.setCustomAccent("#22C55E");
 
-// 读取当前快照：{ mode, accentName, accentHex, onAccentHex }
+// 读取当前快照：{ mode, accentName, accentHex, onAccentHex, highContrast, era }
 const info = WpTheme.current();
 
 // 调用返回的 stop 函数取消订阅
 const stop = WpTheme.onChange((theme) => {
-  console.log(theme.mode, theme.accentName, theme.accentHex);
+  console.log(theme.mode, theme.accentName, theme.highContrast, theme.era);
 });
 stop();
 ```
 
+## 高对比度模式（黑 / 白）
+
+Windows Phone 无障碍高对比度模式将所有表面收敛为纯黑 `#000000` 或纯白 `#FFFFFF`，强制使用高对比度 `2px` 描边与 WCAG AAA 前景/强调色组合：
+
+- **`Theme::high_contrast_black()`**（`Dark` + `high_contrast = true`）：`#000000` 背景/表面/Chrome、`#FFFFFF` 前景与描边、`#FFFF00` 强调色（`#000000` 反色字）、`#3FF23F` 次级/禁用/成功色、`#FF4040` 危险色、`#1AEBFF` 信息色。
+- **`Theme::high_contrast_white()`**（`Light` + `high_contrast = true`）：`#FFFFFF` 背景/表面/Chrome、`#000000` 前景与描边、`#00009F` 强调色（`#FFFFFF` 反色字）、`#600000` 次级/禁用色、`#A00000` 危险色、`#006000` 成功色。
+- **全局开关**：Rust 调用 `nsh_wpui::set_high_contrast(true)` / `nsh_wpui::high_contrast()`（或 `Theme::with_high_contrast(bool)`）；TSX 调用 `WpTheme.setHighContrast(enabled)`。
+- **子树覆盖**：在 `ThemeScope` 上传入 `high_contrast(Some(true))`（Rust）或 `highContrast={true}`（TSX），外层容器会自动绘制局部背景与前景。
+
+```rust
+use nsh_wpui::{Theme, set_high_contrast};
+
+Theme::high_contrast_black().apply();
+Theme::high_contrast_white().apply();
+set_high_contrast(false); // 恢复当前极性与强调色板
+```
+
+## Windows Phone 时代预设（`WpEra`）
+
+`WpEra` 用于切换三代 Windows Phone 的开始屏幕磁贴密度、磁贴能力特性与 Panorama 主标题比例：
+
+| 枚举变体 | TSX 值 | 开始屏幕列数 | Panorama 标题 | 磁贴能力特性 |
+| --- | --- | --- | --- | --- |
+| `WpEra::Wp7` | `"wp7"` | `2` | `72pt` | 仅支持 Medium 与 Wide 实色磁贴、10 个经典 WP7 强调色 |
+| `WpEra::Wp8` | `"wp8"` | `4` | `96pt` | 支持 Small（`1×1`）、Medium（`2×2`）、Wide（`4×2`）实色磁贴、20 个强调色 |
+| `WpEra::Wp81`（默认） | `"wp81"` | `6` | `96pt` | 支持 Small/Medium/Wide/Large（`4×4`）、透明磁贴、Live Folder、Action Center |
+
+`WpEra` 提供 `.start_columns()`、`.supports_transparent_tiles()`、`.supports_small_tiles()`、`.supports_large_tiles()`、`.supports_live_folders()`、`.panorama_title_size()` 与 `.default_accent()` 辅助方法。可通过 `nsh_wpui::set_era(WpEra::Wp8)` / `nsh_wpui::active_era()`、`Theme::with_era(era)` 或 TSX `WpTheme.setEra("wp8")` 全局切换，也可在 `ThemeScope` 中通过 `era` 局部覆盖。
+
 ## 子树局部覆盖（`ThemeScope`）
 
-使用 `ThemeScope`（或在 Rust 中无额外包裹容器地调用 `provide_theme_scope` / `provide_theme_scope_with`）可为单个子树覆盖 `mode`、`accent`、`accent_hex`（`accentHex`）或自定义 `tokens`，不会污染全局令牌或兄弟节点。
+使用 `ThemeScope`（或在 Rust 中无额外包裹容器地调用 `provide_theme_scope` / `provide_theme_scope_with` / `provide_theme_scope_full`）可为单个子树覆盖 `mode`、`accent`、`accent_hex`（`accentHex`）、`high_contrast`（`highContrast`）、`era` 或自定义 `tokens`，不会污染全局令牌或兄弟节点。
 
-- `surface`：省略（`None`）时，一旦指定了 `mode`，外层 `view()` 会自动绘制自身的 `background` 与 `foreground`；也可显式传入 `true` / `false`。
+- `surface`：省略（`None`）时，一旦指定了 `mode` 或 `high_contrast`，外层 `view()` 会自动绘制自身的 `background` 与 `foreground`；也可显式传入 `true` / `false`。
 - `tokens`（`ScopeTokens`）：支持色值字符串（`"#008A00"`）、长度或数值（`"0px"`、`12`），以及 `{ light, dark }` 成对定义。
 
 ```rust
 use nsh_core::prelude::*;
-use nsh_wpui::{self as wp, ScopeTokens, ThemeMode, WpAccent};
+use nsh_wpui::{self as wp, ScopeTokens, ThemeMode, WpAccent, WpEra};
 
 #[component]
 pub fn DualPreview() -> impl IntoElement {
@@ -144,8 +183,15 @@ pub fn DualPreview() -> impl IntoElement {
             wp::theme_scope()
                 .mode(ThemeMode::Light)
                 .accent(WpAccent::Magenta)
+                .era(WpEra::Wp8)
                 .tokens(custom)
                 .child(wp::button("light magenta").primary()),
+        )
+        .child(
+            wp::theme_scope()
+                .mode(ThemeMode::Dark)
+                .high_contrast(true)
+                .child(wp::button("high contrast").primary()),
         )
 }
 ```
@@ -159,9 +205,13 @@ export function DualPreview() {
       <ThemeScope
         mode="light"
         accent="magenta"
+        era="wp8"
         tokens={{ surface: "#121212", border: { light: "#00000044", dark: "#FFFFFF44" } }}
       >
         <Button label="light magenta" variant="primary" />
+      </ThemeScope>
+      <ThemeScope mode="dark" highContrast={true}>
+        <Button label="high contrast" variant="primary" />
       </ThemeScope>
       <ThemeScope accentHex="#00CC99" surface={false}>
         <Button label="custom hex" variant="primary" />
@@ -171,7 +221,7 @@ export function DualPreview() {
 }
 ```
 
-在不需要额外包裹节点的 Rust 组件内，直接调用 `provide_theme_scope(tokens)` 或 `provide_theme_scope_with(mode, accent, accent_hex, tokens)`，它会返回 `WpThemeHandle`。
+在不需要额外包裹节点的 Rust 组件内，直接调用 `provide_theme_scope(tokens)`、`provide_theme_scope_with(mode, accent, accent_hex, tokens)` 或 `provide_theme_scope_full(mode, accent, accent_hex, high_contrast, era, tokens)`，它会返回 `WpThemeHandle`。
 
 ## 响应式令牌与 `scoped_theme()`
 

@@ -28,11 +28,14 @@ Metro 动效采用两条非对称贝塞尔曲线：
 | --- | --- | --- |
 | **Turnstile**（前进） | `turnstile_in()` / `turnstile_forward_in()`、`turnstile_out()` / `turnstile_forward_out()` | 进入：`RotateY -80° -> 0°`、`Opacity 0 -> 1`、`350ms` 缓出。退出：`RotateY 0° -> 50°`、`Opacity 1 -> 0`、`250ms` 缓入。 |
 | **Turnstile**（返回） | `turnstile_back_in()`、`turnstile_back_out()` | 进入：`RotateY 50° -> 0°`、`Opacity 0 -> 1`、`350ms` 缓出。退出：`RotateY 0° -> -80°`、`Opacity 1 -> 0`、`250ms` 缓入。 |
-| **Swivel** | `swivel_in()`、`swivel_out()` | 对话框/MessageBox X 轴翻转。进入：`RotateX -45° -> 0°`、`350ms` 缓出。退出：`RotateX 0° -> 45°`、`140ms` 缓入。 |
+| **Swivel** | `swivel_in()`、`swivel_out()` | 对话框/MessageBox/`ContentDialog` X 轴翻转。进入：`RotateX -45° -> 0°`、`350ms` 缓出。退出：`RotateX 0° -> 45°`、`250ms` 缓入。 |
 | **Continuum** | `continuum_in()`、`continuum_out()` | 进入：`Scale 0.92 -> 1.0`、`TranslateY 16 -> 0`、`250ms` 缓出。退出：`Scale 1.0 -> 0.92`、`TranslateY 0 -> -16`、`140ms` 缓入。 |
 | **Slide** | `slide_in(dir, distance)`、`slide_out(dir, distance)` | 方向滑动（`SlideDirection::{Left, Right, Top, Bottom}`），默认位移 `36pt`（进入 `250ms` / 退出 `140ms`）。 |
 | **Roll** | `roll_in()` | Z 轴平面旋转进入（`Rotate -90° -> 0°`、`Opacity 0 -> 1`、`350ms` 缓出）。 |
 | **Rotate** | `rotate_in(clockwise)` | `90°` 平面旋转进入（顺时针 `-90° -> 0°` 或逆时针 `90° -> 0°`，`350ms` 缓出）。 |
+| **Escalator** | `escalator_in(from_bottom)`、`escalator_out(to_bottom)` | WP8.1/WinRT `Flyout` 与 `MenuFlyout` 垂直升降过渡。进入：`TranslateY ±32pt -> 0pt`、`Opacity 0 -> 1`、`180ms` 缓出。退出：`TranslateY 0pt -> ±24pt`、`Opacity 1 -> 0`、`140ms` 缓入。 |
+| **Popup** | `popup_in()`、`popup_out()` | WinRT `PopupThemeTransition` 弹出过渡（用于全屏 `Flyout`、`TeachingTip` 等）。进入：`Scale 0.94 -> 1.0`、`Opacity 0 -> 1`、`180ms` 缓出。退出：`Scale 1.0 -> 0.94`、`Opacity 1 -> 0`、`140ms` 缓入。 |
+| **Splash Out** | `splash_out()` | `SplashScreen` 启动页退场放大淡出（`Scale 1.0 -> 1.08`、`Opacity 1 -> 0`、`250ms` 缓入）。 |
 
 用 `wp_perspective_stage(el)` 包裹 3D `Turnstile` 与 `Swivel` 容器以应用 `1000pt` 透视投影；使用 `play_motion(&handle, spec)` 播放动画并自动遵循 `reduce_motion()`。
 

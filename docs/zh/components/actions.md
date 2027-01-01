@@ -1,6 +1,6 @@
 ---
 title: "操作控件"
-description: "Windows Phone Metro 操作控件，涵盖 Button、IconButton、RoundButton、RoundToggleButton、ButtonGroup、Toggle、ToggleGroup 与 Link。"
+description: "Windows Phone Metro 操作控件，涵盖 Button、IconButton、RepeatButton、SplitButton、DropDownButton、RoundButton、RoundToggleButton、ButtonGroup、Toggle、ToggleGroup 与 Link。"
 section: components
 order: 1
 galleryCategory: "buttons"
@@ -8,7 +8,7 @@ galleryCategory: "buttons"
 
 操作控件遵循 Windows Phone 7/8 Metro UI 视觉规范：锐利 `0px` 直角、`2px` 高对比度边框、默认小写按钮文案（可通过 `preserve_case` / `preserveCase` 关闭）、反色按压反馈，以及 2.5D `press_tilt` / `control_tilt` 倾斜下陷动效。`IconButton` 默认采用 `40pt` 圆形 `2px` 描边环，与 ApplicationBar 一致。
 
-本页覆盖 `Button`、`IconButton`、`RoundButton`、`RoundToggleButton`、`ButtonGroup`（`ButtonGroupSeparator`、`ButtonGroupText`）、`Toggle`、`ToggleGroup`（`ToggleGroupItem`）以及 `Link`（Rust 别名：`HyperlinkButton`）。Coding4Fun 扩展按钮另见 `src/ui/toolkit_ext.rs` 中的 `RectangularButton` 与 `OpacityToggleButton`。
+本页覆盖 `Button`、`IconButton`、`RepeatButton`、`SplitButton`（`SplitButtonItem`）、`DropDownButton`、`RoundButton`、`RoundToggleButton`、`ButtonGroup`（`ButtonGroupSeparator`、`ButtonGroupText`）、`Toggle`、`ToggleGroup`（`ToggleGroupItem`）以及 `Link`（Rust 别名：`HyperlinkButton`）。Coding4Fun 扩展按钮另见 `src/ui/toolkit_ext.rs` 中的 `RectangularButton` 与 `OpacityToggleButton`。
 
 ## 用法
 
@@ -285,6 +285,58 @@ Rust 构造函数：`wp::link(label, href)`。Rust 类型别名：`HyperlinkButt
 | `LinkEvent::Open(SharedString)` | `onOpen` | `href: string` | 打开目标链接时触发。 |
 | `LinkEvent::Press` | `onPress` | — | 激活时触发。 |
 | `LinkEvent::Click` | `onClick` | — | 与 `Press` 同步触发的兼容别名事件。 |
+
+## RepeatButton、SplitButton 与 DropDownButton
+
+来自 `src/ui/metro_controls.rs` 的 WinRT / Metro 扩展操作按钮（`wp::repeat_button()`、`wp::split_button()`、`wp::drop_down_button()`）。
+
+### RepeatButton
+
+长按自动连发按钮（`Windows.UI.Xaml.Controls.Primitives.RepeatButton`）：按下立即触发 `Click`，持续按住达到 `delay_ms` 后按 `interval_ms` 周期连发，带反色按压反馈与 2.5D `control_tilt`。
+
+| Rust prop | TSX prop | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- | --- |
+| `label` | `label` | `Option<SharedString>` | `None` | 可选按钮显示文本。 |
+| `icon` | `icon` | `Option<IconName>` | `None` | 可选前置 Windows Phone 图标。 |
+| `variant` | `variant` | `ButtonVariant` | `Default` | 视觉样式变体。 |
+| `delay_ms` | `delayMs` | `u32` | `400` | 按下后开始连发前的延迟（毫秒）。 |
+| `interval_ms` | `intervalMs` | `u32` | `100` | 连发期间相邻两次 `Click` 的间隔（毫秒）。 |
+| `disabled` | `disabled` | `bool` | `false` | 禁用按钮并立即取消连发定时器。 |
+| `children` | `children` | `Children` | — | 按钮内部可选子元素。 |
+
+事件：`RepeatButtonEvent::Click`（`onClick`）。
+
+### SplitButton 与 DropDownButton
+
+共享菜单项结构体 `SplitButtonItem`：`{ id, label, icon?, disabled }`（Rust 构造器：`SplitButtonItem::new(id, label).icon(...).disabled(...)`）。
+
+- **`SplitButton`**：主操作按钮区 + `2px` 垂直分隔线 + `44pt` 下拉箭头区，展开直角 `0px` `PhoneChromeBrush` 下拉菜单。
+  - Props：`label`（`SharedString`）、`icon`（`Option<IconName>`）、`variant`（`ButtonVariant`）、`items`（`Vec<SplitButtonItem>`）、`disabled`（`false`）、`open`（`Option<bool>`）。
+  - 事件：`SplitButtonEvent::Click`（`onClick`）、`SplitButtonEvent::Select(SharedString)`（`onSelect(id)`）、`SplitButtonEvent::OpenChange(bool)`（`onOpenChange(open)`）。
+- **`DropDownButton`**：带尾部下拉箭头的一体化操作按钮，点击展开 `0px` `PhoneChromeBrush` 下拉菜单。
+  - Props：`label`（`SharedString`）、`icon`（`Option<IconName>`）、`variant`（`ButtonVariant`）、`items`（`Vec<SplitButtonItem>`）、`disabled`（`false`）、`open`（`Option<bool>`）。
+  - 事件：`DropDownButtonEvent::Select(SharedString)`（`onSelect(id)`）、`DropDownButtonEvent::OpenChange(bool)`（`onOpenChange(open)`）。
+
+```tsx
+import { DropDownButton, RepeatButton, SplitButton } from "nsh-wpui";
+
+<RepeatButton label="+1" delayMs={350} intervalMs={80} onClick={() => {}} />
+<SplitButton
+  label="回复"
+  icon="mail"
+  items={[
+    { id: "reply-all", label: "全部回复", icon: "people", disabled: false },
+    { id: "forward", label: "转发", icon: "share", disabled: false },
+  ]}
+  onClick={() => {}}
+  onSelect={(id) => console.log(id)}
+/>
+<DropDownButton
+  label="导出"
+  items={[{ id: "pdf", label: "导出 PDF", disabled: false }]}
+  onSelect={(id) => console.log(id)}
+/>
+```
 
 ## 其他工具包按钮
 

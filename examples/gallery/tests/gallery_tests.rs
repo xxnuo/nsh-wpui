@@ -378,3 +378,238 @@ fn gallery_native_i18n_switch_en_zh_and_demo() {
     app.wait_for("text:Mon, Wed, Fri").unwrap();
     app.wait_for("text:SEE MORE").unwrap();
 }
+
+#[test]
+fn gallery_high_contrast_and_wp_era_controls() {
+    let mut app = start_gallery();
+    app.wait_for("text:HC: off").unwrap();
+    app.wait_for("role:button[WP7]").unwrap();
+    app.wait_for("role:button[WP8]").unwrap();
+    app.wait_for("role:button[WP8.1]").unwrap();
+
+    // Toggle High Contrast ON and back OFF
+    app.press("id:high-contrast-toggle").unwrap();
+    app.wait_for("text:HC: on").unwrap();
+    app.wait_for("text:High Contrast: ON").unwrap();
+    app.press("role:button[Dismiss notification]").unwrap();
+    app.wait_for_gone("text:High Contrast: ON", Duration::from_millis(600))
+        .unwrap();
+
+    app.press("id:high-contrast-toggle").unwrap();
+    app.wait_for("text:HC: off").unwrap();
+    app.wait_for("text:High Contrast: OFF").unwrap();
+    app.press("role:button[Dismiss notification]").unwrap();
+    app.wait_for_gone("text:High Contrast: OFF", Duration::from_millis(600))
+        .unwrap();
+
+    // Switch WP Era presets across WP7 -> WP8 -> WP8.1
+    app.press("role:button[WP7]").unwrap();
+    app.wait_for("text:WP Era: WP7").unwrap();
+    app.press("role:button[Dismiss notification]").unwrap();
+    app.wait_for_gone("text:WP Era: WP7", Duration::from_millis(600))
+        .unwrap();
+
+    app.press("role:button[WP8]").unwrap();
+    app.wait_for("text:WP Era: WP8").unwrap();
+    app.press("role:button[Dismiss notification]").unwrap();
+    app.wait_for_gone("text:WP Era: WP8", Duration::from_millis(600))
+        .unwrap();
+
+    app.press("role:button[WP8.1]").unwrap();
+    app.wait_for("text:WP Era: WP8.1").unwrap();
+}
+
+#[test]
+fn gallery_new_metro_controls_across_categories() {
+    let mut app = start_gallery();
+    app.wait_for("text:COMPONENT CATALOG").unwrap();
+
+    // 1. buttons & actions: RepeatButton, SplitButton, DropDownButton
+    app.press("role:button[buttons & actions]").unwrap();
+    app.wait_for("text:RepeatButton, SplitButton & DropDownButton")
+        .unwrap();
+    app.wait_for("text:Repeat counter: 0").unwrap();
+    app.drag_and_hold(
+        "role:button[+1 (hold)]",
+        point(px(0.0), px(0.0)),
+        DragOptions::default(),
+    )
+    .unwrap();
+    app.wait_for("text:Repeat counter: 1").unwrap();
+    app.drop_held().unwrap();
+    app.press("role:button[Save]").unwrap();
+    app.wait_for("text:Split: Primary Save clicked · Sort: Name (A–Z)")
+        .unwrap();
+    app.press("role:button[Dismiss notification]").unwrap();
+    app.wait_for_gone("text:Saved document", Duration::from_millis(600))
+        .unwrap();
+    app.press("role:button[Sort by]").unwrap();
+    app.wait_for("text:Date modified").unwrap();
+    app.press("label:Date modified").unwrap();
+    app.wait_for("text:Split: Primary Save clicked · Sort: Date modified")
+        .unwrap();
+    app.press("role:button[Back to Gallery]").unwrap();
+    app.wait_for("text:COMPONENT CATALOG").unwrap();
+
+    // 2. inputs & keyboards: SearchBox
+    app.press("role:button[inputs & keyboards]").unwrap();
+    app.wait_for("text:SearchBox").unwrap();
+    app.press("role:button[Back to Gallery]").unwrap();
+    app.wait_for("text:COMPONENT CATALOG").unwrap();
+
+    // 3. toggles & pickers: RangeSlider, TimeZonePicker, CalendarDatePicker
+    app.press("role:button[toggles & pickers]").unwrap();
+    app.wait_for("text:RangeSlider, TimeZonePicker & CalendarDatePicker")
+        .unwrap();
+    app.wait_for("text:Selected range: $100 – $350").unwrap();
+    app.wait_for("text:Active zone: Asia/Shanghai").unwrap();
+    app.wait_for("text:Picked date: 2026-04-17").unwrap();
+    app.press("role:button[Back to Gallery]").unwrap();
+    app.wait_for("text:COMPONENT CATALOG").unwrap();
+
+    // 4. tiles, lists & data: Large/transparent/cycle Tile, VariableSizedWrapGrid, LiveFolder
+    app.press("role:button[tiles, lists & data]").unwrap();
+    app.wait_for("text:WP8.1 Large, transparent & cycling tiles")
+        .unwrap();
+    app.wait_for("text:Weather · Large Cycle").unwrap();
+    app.wait_for("text:VariableSizedWrapGrid").unwrap();
+    app.wait_for("text:4×1 Banner Row").unwrap();
+    app.wait_for("text:LiveFolder (WP8.1)").unwrap();
+    app.press("role:button[Back to Gallery]").unwrap();
+    app.wait_for("text:COMPONENT CATALOG").unwrap();
+
+    // 5. navigation & bars: PipsPager, ParallaxView, SnapView
+    app.press("role:button[navigation & bars]").unwrap();
+    app.wait_for("text:PipsPager").unwrap();
+    app.wait_for("text:Slide 1 / 7").unwrap();
+    app.press("role:button[Next page]").unwrap();
+    app.wait_for("text:Slide 2 / 7").unwrap();
+    app.wait_for("text:ParallaxView").unwrap();
+    app.press("role:button[scroll +60]").unwrap();
+    app.wait_for("text:Offset: 60pt").unwrap();
+    app.wait_for("text:SnapView (Win8 split container)").unwrap();
+    app.press("role:button[Split50]").unwrap();
+    app.wait_for("text:Mode: Split50").unwrap();
+    app.press("role:button[Back to Gallery]").unwrap();
+    app.wait_for("text:COMPONENT CATALOG").unwrap();
+
+    // 6. media, maps & charts: SuperImage & ImageCropper
+    app.drag(
+        "role:button[toggles & pickers]",
+        point(px(0.0), px(-450.0)),
+        DragOptions::default(),
+    )
+    .unwrap();
+    app.wait(Duration::from_millis(80)).unwrap();
+    app.press("role:button[media, maps & charts]").unwrap();
+    app.wait_for("text:SuperImage & ImageCropper").unwrap();
+    app.wait_for("text:Lumia PureView").unwrap();
+    app.press("role:button[Crop]").unwrap();
+    app.wait_for("text:Crop confirmed").unwrap();
+}
+
+#[test]
+fn gallery_new_overlays_and_winrt_flyouts_open_close_cleanly() {
+    let mut app = start_gallery();
+    app.wait_for("text:COMPONENT CATALOG").unwrap();
+
+    // 1. Open dialogs & progress -> test ContentDialog, MenuFlyout, TeachingTip open & close
+    app.press("role:button[dialogs & progress]").unwrap();
+    app.wait_for("text:ContentDialog, Flyouts & TeachingTip")
+        .unwrap();
+
+    // ContentDialog open -> confirm -> closes cleanly and underlying page remains interactive
+    app.press("role:button[ContentDialog]").unwrap();
+    app.wait(Duration::from_millis(380)).unwrap();
+    app.wait_for("text:Install Lumia update?").unwrap();
+    app.press("role:button[Install]").unwrap();
+    app.wait(Duration::from_millis(320)).unwrap();
+    app.wait_for("text:WinRT result: ContentDialog: Primary")
+        .unwrap();
+    app.wait_for_gone("text:Install Lumia update?", Duration::from_millis(400))
+        .unwrap();
+
+    // MenuFlyout open -> click item -> auto-closes cleanly
+    app.press("role:button[MenuFlyout]").unwrap();
+    app.wait(Duration::from_millis(240)).unwrap();
+    app.wait_for("text:Rename tile").unwrap();
+    app.press("label:Rename tile").unwrap();
+    app.wait(Duration::from_millis(240)).unwrap();
+    app.wait_for("text:WinRT result: MenuFlyout: Rename")
+        .unwrap();
+    app.wait_for_gone("text:Rename tile", Duration::from_millis(400))
+        .unwrap();
+
+    // TeachingTip open -> close -> page remains clickable
+    app.press("role:button[TeachingTip]").unwrap();
+    app.wait(Duration::from_millis(240)).unwrap();
+    app.wait_for("text:Pin Live Tiles").unwrap();
+    app.press("role:button[Got it]").unwrap();
+    app.wait(Duration::from_millis(240)).unwrap();
+    app.wait_for("text:WinRT result: TeachingTip dismissed")
+        .unwrap();
+    app.wait_for_gone("text:Pin Live Tiles", Duration::from_millis(400))
+        .unwrap();
+
+    app.press("role:button[Back to Gallery]").unwrap();
+    app.wait_for("text:COMPONENT CATALOG").unwrap();
+
+    // 2. Navigate to shell & overlays -> test CharmsBar, GlanceScreen, SplashScreen
+    app.drag(
+        "role:button[toggles & pickers]",
+        point(px(0.0), px(-560.0)),
+        DragOptions::default(),
+    )
+    .unwrap();
+    app.wait(Duration::from_millis(80)).unwrap();
+    app.press("role:button[shell & overlays]").unwrap();
+    app.wait_for("text:CharmsBar, GlanceScreen & SplashScreen")
+        .unwrap();
+
+    // CharmsBar open -> click Start charm -> closes without blocking page
+    app.press("role:button[CharmsBar]").unwrap();
+    app.wait(Duration::from_millis(240)).unwrap();
+    app.wait_for("role:button[Start]").unwrap();
+    app.press("role:button[Start]").unwrap();
+    app.wait(Duration::from_millis(240)).unwrap();
+    app.wait_for("text:Last overlay event: CharmsBar: Start")
+        .unwrap();
+    app.wait_for_gone("role:button[Start]", Duration::from_millis(400))
+        .unwrap();
+
+    // GlanceScreen: switch night color to Red -> open -> tap to wake -> closes cleanly
+    app.press("role:button[Red]").unwrap();
+    app.press("role:button[GlanceScreen]").unwrap();
+    app.wait(Duration::from_millis(240)).unwrap();
+    app.wait_for("role:button[Glance screen — tap to wake]")
+        .unwrap();
+    app.press("role:button[Glance screen — tap to wake]")
+        .unwrap();
+    app.wait(Duration::from_millis(240)).unwrap();
+    app.wait_for("text:Last overlay event: GlanceScreen woke")
+        .unwrap();
+    app.wait_for_gone(
+        "role:button[Glance screen — tap to wake]",
+        Duration::from_millis(400),
+    )
+    .unwrap();
+
+    // SplashScreen: open -> tap to dismiss -> closes cleanly
+    app.press("role:button[SplashScreen]").unwrap();
+    app.wait(Duration::from_millis(240)).unwrap();
+    app.wait_for("label:Splash screen — tap to continue")
+        .unwrap();
+    app.press("label:Splash screen — tap to continue").unwrap();
+    app.wait(Duration::from_millis(320)).unwrap();
+    app.wait_for("text:Last overlay event: SplashScreen dismissed")
+        .unwrap();
+    app.wait_for_gone(
+        "label:Splash screen — tap to continue",
+        Duration::from_millis(400),
+    )
+    .unwrap();
+
+    // Confirm underlying page is completely unblocked after all overlays closed
+    app.press("role:button[Back to Gallery]").unwrap();
+    app.wait_for("text:COMPONENT CATALOG").unwrap();
+}

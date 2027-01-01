@@ -29,7 +29,7 @@ fn registry_has_no_undocumented_exports() {
 fn every_control_family_from_controls_md_is_exported_in_tsx() {
     let ts = declarations();
 
-    // Every component family #1–#105 in CONTROLS.md
+    // Every component family #1–#130 in CONTROLS.md
     let required_components = [
         // #1 Button
         "Button",
@@ -499,6 +499,39 @@ fn every_control_family_from_controls_md_is_exported_in_tsx() {
         "ToastPrompt",
         "LockScreenPreview",
         "WpDateTimeText",
+        // #106–#115 R5 additional extended controls
+        "ImageViewer",
+        "PullToRefresh",
+        "SwipeItem",
+        // #116–#130 R6 Win8/WP8.1 Flyouts, Metro Controls & System Shells
+        "ContentDialog",
+        "Flyout",
+        "MenuFlyout",
+        "MenuFlyoutItem",
+        "ToggleMenuFlyoutItem",
+        "MenuFlyoutSeparator",
+        "MenuFlyoutSubItem",
+        "DatePickerFlyout",
+        "TimePickerFlyout",
+        "TeachingTip",
+        "RepeatButton",
+        "SplitButton",
+        "DropDownButton",
+        "RangeSlider",
+        "SearchBox",
+        "TimeZonePicker",
+        "CalendarDatePicker",
+        "PipsPager",
+        "VariableSizedWrapGrid",
+        "VariableSizedWrapGridItem",
+        "ParallaxView",
+        "SuperImage",
+        "ImageCropper",
+        "CharmsBar",
+        "GlanceScreen",
+        "SplashScreen",
+        "SnapView",
+        "LiveFolder",
     ];
 
     for name in required_components {
@@ -516,9 +549,49 @@ fn every_control_family_from_controls_md_is_exported_in_tsx() {
         "ImageTileAnimation",
         "ToastTextOrientation",
         "WpDateTimeFormat",
+        "WpEra",
+        "ContentDialogResult",
+        "FlyoutPlacement",
+        "TeachingTipPlacement",
+        "PipsPagerOrientation",
+        "CropAspectRatio",
+        "CharmKind",
+        "GlanceNightColor",
+        "SnapMode",
     ] {
         let decl = format!("export type {enum_name} =");
         assert!(ts.contains(&decl), "missing TSX enum declaration {decl:?}");
+    }
+
+    for enum_decl in [
+        "export type WpEra = \"wp7\" | \"wp8\" | \"wp81\";",
+        "export type ContentDialogResult = \"none\" | \"primary\" | \"secondary\";",
+        "export type FlyoutPlacement = \"top\" | \"bottom\" | \"left\" | \"right\" | \"full\";",
+        "export type TeachingTipPlacement = \"top\" | \"bottom\" | \"left\" | \"right\" | \"center\";",
+        "export type PipsPagerOrientation = \"horizontal\" | \"vertical\";",
+        "export type CropAspectRatio = \"free\" | \"square\" | \"wide16x9\" | \"portrait4x5\";",
+        "export type CharmKind = \"search\" | \"share\" | \"start\" | \"devices\" | \"settings\";",
+        "export type GlanceNightColor = \"default\" | \"red\" | \"green\" | \"blue\" | \"accent\";",
+        "export type SnapMode = \"full\" | \"snappedLeft\" | \"snappedRight\" | \"split50\";",
+    ] {
+        assert!(
+            ts.contains(enum_decl),
+            "missing exact TSX enum declaration `{enum_decl}`"
+        );
+    }
+
+    for iface_name in [
+        "SplitButtonItem",
+        "TimeZoneOption",
+        "CropRect",
+        "GlanceNotification",
+        "LiveFolderTile",
+    ] {
+        let decl = format!("export interface {iface_name} ");
+        assert!(
+            ts.contains(&decl),
+            "missing TSX interface declaration {decl:?}"
+        );
     }
 }
 
@@ -533,9 +606,12 @@ fn wp_theme_icons_feedback_kernel_and_toasts_modules_are_exported() {
         "setMode(mode: ThemeMode): void;",
         "setAccent(accent: WpAccent): void;",
         "setCustomAccent(hex: string): Promise<void>;",
+        "setHighContrast(enabled: boolean): void;",
+        "setEra(era: WpEra): void;",
         "current(): ThemeInfo;",
         "onChange(listener: (theme: ThemeInfo) => void): () => void;",
         "export type ThemeMode = \"dark\" | \"light\";",
+        "export type WpEra = \"wp7\" | \"wp8\" | \"wp81\";",
         "export interface ThemeInfo {",
         // Toasts
         "export declare function toast(toast: Toast): string;",
@@ -587,7 +663,7 @@ fn wp_theme_icons_feedback_kernel_and_toasts_modules_are_exported() {
 }
 
 #[test]
-fn controls_md_rows_1_to_105_are_present_and_exported() {
+fn controls_md_rows_1_to_130_are_present_and_exported() {
     let ts = declarations();
     let md_path = Path::new(env!("CARGO_MANIFEST_DIR")).join("CONTROLS.md");
     let md = fs::read_to_string(&md_path).expect("failed to read CONTROLS.md");
@@ -655,7 +731,7 @@ fn controls_md_rows_1_to_105_are_present_and_exported() {
         }
     }
 
-    for n in 1..=105 {
+    for n in 1..=130 {
         assert!(
             seen_numbers.contains(&n),
             "CONTROLS.md is missing control row #{n}"

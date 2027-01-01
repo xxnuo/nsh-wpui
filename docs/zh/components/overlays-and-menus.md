@@ -1,6 +1,6 @@
 ---
 title: "浮层与菜单"
-description: "Dialog、AlertDialog、CustomMessageBox、InputPrompt、PasswordInputPrompt、MessagePrompt、AboutPrompt、AppBarPrompt、ToastPrompt、Sheet、Drawer、Popover、PickerFlyout、ListPickerFlyout、HoverCard、Tooltip、Command、Toaster、SelectionBar、DropdownMenu 与 ContextMenu。"
+description: "ContentDialog、Dialog、AlertDialog、CustomMessageBox、InputPrompt、PasswordInputPrompt、MessagePrompt、AboutPrompt、AppBarPrompt、ToastPrompt、Flyout、MenuFlyout、TeachingTip、Sheet、Drawer、Popover、PickerFlyout、ListPickerFlyout、HoverCard、Tooltip、Command、Toaster、SelectionBar、DropdownMenu 与 ContextMenu。"
 section: components
 order: 9
 galleryCategory: "dialogs"
@@ -8,7 +8,7 @@ galleryCategory: "dialogs"
 
 Metro 浮层以 `PhoneChromeBrush` 顶部全宽展开并搭配 X 轴 `Swivel` 翻入动效（`Dialog`、`AlertDialog`、`CustomMessageBox`、Coding4Fun 系列弹窗与 `ToastPrompt`）；侧滑面板（`Sheet` / `SettingsFlyout`、`Drawer`）、全屏选择器（`PickerFlyout`、`ListPickerFlyout`）及带背景 `0.94` 缩放效果的 `ContextMenu`（`is_zoom_enabled`）则完整保留空间连续性。
 
-本页覆盖 `Dialog`、`AlertDialog`（`MessageBox`）、`CustomMessageBox`、`InputPrompt`、`PasswordInputPrompt`、`MessagePrompt`、`AboutPrompt`、`AppBarPrompt`、`ToastPrompt`、`Sheet`（`SettingsFlyout`）、`Drawer`、`Popover`、`PickerFlyout`、`ListPickerFlyout`、`HoverCard`、`Tooltip`、`Command`（`CommandDialog`）、`Toaster`（`ToasterOutlet`、`toast()`）、`SelectionBar`、`DropdownMenu` 与 `ContextMenu`。
+本页覆盖 `ContentDialog`（`ContentDialogResult`）、`Dialog`、`AlertDialog`（`MessageBox`）、`CustomMessageBox`、`InputPrompt`、`PasswordInputPrompt`、`MessagePrompt`、`AboutPrompt`、`AppBarPrompt`、`ToastPrompt`、`Flyout`（`FlyoutPlacement`）、`MenuFlyout`（`MenuFlyoutItem`、`ToggleMenuFlyoutItem`、`MenuFlyoutSeparator`、`MenuFlyoutSubItem`）、`TeachingTip`（`TeachingTipPlacement`）、`Sheet`（`SettingsFlyout`）、`Drawer`、`Popover`、`PickerFlyout`、`ListPickerFlyout`、`HoverCard`、`Tooltip`、`Command`（`CommandDialog`）、`Toaster`（`ToasterOutlet`、`toast()`）、`SelectionBar`、`DropdownMenu` 与 `ContextMenu`。
 
 ## 用法
 
@@ -136,6 +136,9 @@ export function OverlaysExample() {
 
 ## 对话框与提示框
 
+- `ContentDialog`（`src/ui/flyouts.rs`，`Windows.UI.Xaml.Controls.ContentDialog`）：WP8.1 / WinRT 强模态 `PhoneChromeBrush` 对话框，带 `24pt` 标题、可选 `FullSizeDesired` 全屏扩展、等宽 `44pt` 主/次按钮与 `Swivel` 翻转动画。`ContentDialogResult`：`"none"` | `"primary"` | `"secondary"`。
+  - Props：`open`（`false`）、`title`（`Option<SharedString>`）、`primary_button_text` / `secondary_button_text`（`Option<SharedString>`）、`is_primary_button_enabled` / `is_secondary_button_enabled`（`true`）、`full_size_desired`（`false`）、`dismiss_on_backdrop`（`false`）、`children`。
+  - 事件：`PrimaryButtonClick`（`onPrimaryButtonClick`）、`SecondaryButtonClick`（`onSecondaryButtonClick`）、`Close(ContentDialogResult)`（`onClose(result)`）、`OpenChange(bool)`（`onOpenChange(open)`）。
 - `Dialog`：`open`/`default_open`、`trigger`、`children`。事件：`OpenChange(bool)`。子组件：`DialogTrigger`、`DialogContent`、`DialogHeader`、`DialogFooter`、`DialogTitle`、`DialogDescription`、`DialogClose`。
 - `AlertDialog`（别名 `MessageBox`）：参数与事件相同，配套 `AlertDialogTrigger`、`AlertDialogContent`、`AlertDialogHeader`、`AlertDialogFooter`、`AlertDialogTitle`、`AlertDialogDescription`、`AlertDialogAction`、`AlertDialogCancel`。
 - `CustomMessageBox`（WPToolkit）：`title`、`caption`、`message`、`check_box_content`、`is_check_box_visible`（`false`）、`is_checked`（`false`）、`left_button_content`、`right_button_content`、`left_button_disabled`、`right_button_disabled`、`is_full_screen`（`false`）、`open`（`false`）、`children`。事件：`Dismissed(CustomMessageBoxResult)`（`"leftButton"` | `"rightButton"` | `"none"`）、`CheckChanged(bool)`、`OpenChanged(bool)`。
@@ -148,6 +151,12 @@ export function OverlaysExample() {
 
 ## 抽屉、浮层与命令面板
 
+- `Flyout`（`src/ui/flyouts.rs`，`Windows.UI.Xaml.Controls.Flyout`）：支持轻触关闭的 `PhoneChromeBrush` 浮层，可停靠于视口四边或铺满安全区，配合 `escalator_in`/`escalator_out`（`Full` 使用 `popup_in`/`popup_out`）过渡。`FlyoutPlacement`：`"top"` | `"bottom"`（默认）| `"left"` | `"right"` | `"full"`。
+  - Props：`open`（`false`）、`placement`（`FlyoutPlacement`）、`title`（`Option<SharedString>`）、`light_dismiss`（`true`）、`show_close_button`（`false`）、`children`。
+  - 事件：`OpenChange(bool)`（`onOpenChange(open)`）、`Close`（`onClose`）。
+- `TeachingTip`（`src/ui/flyouts.rs`）：Metro 功能引导提示卡，带 `3px` 强调色边条、可选图标与主/关闭按钮，采用 `popup_in`/`popup_out` 动效。`TeachingTipPlacement`：`"top"` | `"bottom"`（默认）| `"left"` | `"right"` | `"center"`。
+  - Props：`open`（`false`）、`title`（`SharedString`）、`subtitle`（`Option<SharedString>`）、`icon`（`Option<IconName>`）、`action_label` / `close_label`（`Option<SharedString>`）、`placement`（`TeachingTipPlacement`）、`is_light_dismiss_enabled`（`false`）、`accent_border`（`true`）、`children`。
+  - 事件：`ActionClick`（`onActionClick`）、`Close`（`onClose`）、`OpenChange(bool)`（`onOpenChange(open)`）。
 - `Sheet`（别名 `SettingsFlyout`）：`open`/`default_open`、`trigger`、`children`。事件：`OpenChange(bool)`。子组件：`SheetTrigger`、`SheetContent`、`SheetHeader`、`SheetFooter`、`SheetTitle`、`SheetDescription`、`SheetClose`。
 - `Drawer`：可滑动关闭抽屉 —— `open`/`default_open`、`trigger`、`children`。事件：`OpenChange(bool)`。子组件：`DrawerTrigger`、`DrawerContent`、`DrawerHeader`、`DrawerFooter`、`DrawerTitle`、`DrawerDescription`、`DrawerClose`。
 - `Popover`：`open`/`default_open`、`side`（`Placement`）、`align`（`Align`）、`side_offset`（`4.0`）、`trigger`、`children`。事件：`OpenChange(bool)`。
@@ -161,6 +170,12 @@ export function OverlaysExample() {
 
 ## 菜单
 
+- `MenuFlyout`（`src/ui/flyouts.rs`，`Windows.UI.Xaml.Controls.MenuFlyout`）：WinRT Metro 轻触关闭菜单浮层，通过上下文向子项传递自动关闭回调。
+  - `MenuFlyout` props：`open`（`false`）、`placement`（`FlyoutPlacement`，默认 `Bottom`）、`title`（`Option<SharedString>`）、`light_dismiss`（`true`）、`children`。事件：`OpenChange(bool)`、`Close`。
+  - `MenuFlyoutItem`：`label`、`icon`（`Option<IconName>`）、`shortcut`（`Option<SharedString>`）、`disabled`（`false`）、`destructive`（`false`）。事件：`Click`（`onClick`）。
+  - `ToggleMenuFlyoutItem`：`label`、`checked`（`false`）、`icon`、`disabled`（`false`）、`close_on_select`（`true`）。事件：`Change(bool)`（`onChange(checked)`）。
+  - `MenuFlyoutSeparator`：无属性细分隔线。
+  - `MenuFlyoutSubItem`：内联展开子菜单 —— `label`、`icon`、`disabled`（`false`）、`default_expanded`（`false`）、`children`。
 - `DropdownMenu`：`open`/`default_open`、`side`、`align`（`Align::Start`）、`side_offset`（`4.0`）、`content_class`、`trigger`、`children`。事件：`OpenChange(bool)`。子组件：`DropdownMenuTrigger`、`DropdownMenuContent`、`DropdownMenuItem`、`DropdownMenuCheckboxItem`、`DropdownMenuRadioGroup`、`DropdownMenuRadioItem`、`DropdownMenuLabel`、`DropdownMenuSeparator`、`DropdownMenuShortcut`、`DropdownMenuSub*`。
 - `ContextMenu`：`open`/`default_open`、`disabled`、`is_zoom_enabled`（`true`，将底层目标缩放至 `0.94`）、`trigger`、`menu`、`content_class`、`children`。事件：`OpenChange(bool)`。子组件：`ContextMenuTrigger`、`ContextMenuContent`、`ContextMenuItem`、`ContextMenuCheckboxItem`、`ContextMenuRadioGroup`、`ContextMenuRadioItem`、`ContextMenuLabel`、`ContextMenuSeparator`、`ContextMenuShortcut`、`ContextMenuSub*`。
 

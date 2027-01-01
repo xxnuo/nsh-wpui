@@ -28,11 +28,14 @@ Standard timing tokens in `tokens`:
 | --- | --- | --- |
 | **Turnstile** (forward) | `turnstile_in()` / `turnstile_forward_in()`, `turnstile_out()` / `turnstile_forward_out()` | In: `RotateY -80° -> 0°`, `Opacity 0 -> 1`, `350ms` ease-out. Out: `RotateY 0° -> 50°`, `Opacity 1 -> 0`, `250ms` ease-in. |
 | **Turnstile** (back) | `turnstile_back_in()`, `turnstile_back_out()` | In: `RotateY 50° -> 0°`, `Opacity 0 -> 1`, `350ms` ease-out. Out: `RotateY 0° -> -80°`, `Opacity 1 -> 0`, `250ms` ease-in. |
-| **Swivel** | `swivel_in()`, `swivel_out()` | Dialog/MessageBox X-axis tilt. In: `RotateX -45° -> 0°`, `350ms` ease-out. Out: `RotateX 0° -> 45°`, `140ms` ease-in. |
+| **Swivel** | `swivel_in()`, `swivel_out()` | Dialog/MessageBox/`ContentDialog` X-axis tilt. In: `RotateX -45° -> 0°`, `350ms` ease-out. Out: `RotateX 0° -> 45°`, `250ms` ease-in. |
 | **Continuum** | `continuum_in()`, `continuum_out()` | In: `Scale 0.92 -> 1.0`, `TranslateY 16 -> 0`, `250ms` ease-out. Out: `Scale 1.0 -> 0.92`, `TranslateY 0 -> -16`, `140ms` ease-in. |
 | **Slide** | `slide_in(dir, distance)`, `slide_out(dir, distance)` | Directional (`SlideDirection::{Left, Right, Top, Bottom}`), default `36pt` offset (`250ms` in / `140ms` out). |
 | **Roll** | `roll_in()` | Z-axis planar spin (`Rotate -90° -> 0°`, `Opacity 0 -> 1`, `350ms` ease-out). |
 | **Rotate** | `rotate_in(clockwise)` | `90°` planar rotation (`-90° -> 0°` clockwise or `90° -> 0°` counter-clockwise, `350ms` ease-out). |
+| **Escalator** | `escalator_in(from_bottom)`, `escalator_out(to_bottom)` | WP8.1/WinRT `Flyout` & `MenuFlyout` crisp vertical slide. In: `TranslateY ±32pt -> 0pt`, `Opacity 0 -> 1`, `180ms` ease-out. Out: `TranslateY 0pt -> ±24pt`, `Opacity 1 -> 0`, `140ms` ease-in. |
+| **Popup** | `popup_in()`, `popup_out()` | WinRT `PopupThemeTransition` for full-screen `Flyout`, `TeachingTip`, and popups. In: `Scale 0.94 -> 1.0`, `Opacity 0 -> 1`, `180ms` ease-out. Out: `Scale 1.0 -> 0.94`, `Opacity 1 -> 0`, `140ms` ease-in. |
+| **Splash Out** | `splash_out()` | `SplashScreen` launch exit zoom-fade (`Scale 1.0 -> 1.08`, `Opacity 1 -> 0`, `250ms` ease-in). |
 
 Wrap 3D `Turnstile` and `Swivel` containers in `wp_perspective_stage(el)` to apply a `1000pt` perspective projection. Play specs with `play_motion(&handle, spec)`, which honors `reduce_motion()`.
 

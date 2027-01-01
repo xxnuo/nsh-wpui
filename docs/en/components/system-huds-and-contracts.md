@@ -1,6 +1,6 @@
 ---
 title: "System HUDs & Contracts"
-description: "ActionCenter, LockScreen, TaskSwitcher, VolumeOverlay, PowerOffCurtain, CortanaOverlay, IncomingCallBanner, PhoneCallScreen, OobeWizard, and the 9 Windows Phone system contract pickers."
+description: "ActionCenter, LockScreen, GlanceScreen, SplashScreen, CharmsBar, TaskSwitcher, VolumeOverlay, PowerOffCurtain, CortanaOverlay, IncomingCallBanner, PhoneCallScreen, OobeWizard, and the 9 Windows Phone system contract pickers."
 section: components
 order: 10
 galleryCategory: "overlays"
@@ -8,7 +8,7 @@ galleryCategory: "overlays"
 
 Windows Phone overlays system-wide chrome above running applications via dedicated HUD layers and full-screen picker contracts. All contract pickers expose consistent `open` / `default_open` visibility, `Cancel`, and `OpenChange(bool)` events alongside Metro AppBar confirmation actions.
 
-This page covers the system HUDs (`ActionCenter`, `ActionCenterToggle`, `LockScreen`, `TaskSwitcher`, `VolumeOverlay`, `PowerOffCurtain`, `CortanaOverlay`, `IncomingCallBanner`, `PhoneCallScreen`, `OobeWizard`) and all 9 implemented contract pickers (`SharePicker`, `FileOpenPicker`, `FileSavePicker`, `FolderPicker`, `OpenWithPicker`, `ContactPicker`, `PhoneNumberChooser`, `PhotoChooser`, `RingtoneChooser`).
+This page covers the system HUDs (`ActionCenter`, `ActionCenterToggle`, `LockScreen`, `GlanceScreen`, `SplashScreen`, `CharmsBar`, `TaskSwitcher`, `VolumeOverlay`, `PowerOffCurtain`, `CortanaOverlay`, `IncomingCallBanner`, `PhoneCallScreen`, `OobeWizard`) and all 9 implemented contract pickers (`SharePicker`, `FileOpenPicker`, `FileSavePicker`, `FolderPicker`, `OpenWithPicker`, `ContactPicker`, `PhoneNumberChooser`, `PhotoChooser`, `RingtoneChooser`).
 
 > **Note on naming:** This library does not export separate `CameraCaptureTask`, `RingtonePicker`, or `AccountPicker` components. Use `RingtoneChooser` for ringtone selection, and `CameraViewfinder` or `PhotoChooser` (`onOpenCamera`) for photo capture flows.
 
@@ -119,6 +119,15 @@ export function SystemHudsExample() {
 - `ActionCenter`: `open`/`default_open`, `quick_actions` (`Option<Vec<QuickActionItem>>`), `notifications` (`Vec<NotificationItem>`), `battery_percent`, `charging`, `time_text`, `date_text`, `children`. Events: `OpenChange(bool)`, `QuickAction(SharedString)`, `NotificationPress(SharedString)`, `NotificationDismiss(SharedString)`, `ClearAll`, `AllSettings`.
 - `ActionCenterToggle`: `label`, `icon` (`IconName::Settings`), `active`/`default_active`, `detail`, `disabled`. Event: `Change(bool)`.
 - `LockScreen`: `locked`/`default_locked` (`true`), `time`, `date`, `detail`, `badges`, `media_title`, `media_artist`, `media_playing`, `wallpaper_accent`, `wallpaper_mode` (`LockWallpaperMode`), `wallpaper_src`, `wallpaper_caption`, `calendar_title`, `calendar_time`, `calendar_location`, `pin_required`, `expected_pin`, `kids_corner_enabled`, `kids_apps`, `children`. Events: `LockedChange(bool)`, `Unlock`, `PinVerify(SharedString)`, `PinSuccess`, `PinFailure`, `KidsCornerLaunch(SharedString)`, `MediaToggle`, `MediaNext`, `MediaPrev`.
+- `GlanceScreen` (`src/ui/metro_shell.rs`): Nokia Lumia / WP8 low-power OLED standby screen with `72pt` Light `tabular_nums` clock, semantic night-mode colors (`GlanceNightColor`: `"default"` | `"red"` | `"green"` | `"blue"` | `"accent"`), burn-in `shift_step` (`0..=2`), charging/muted glyphs, and notification badges (`GlanceNotification { icon, count, label? }`).
+  - Props: `open` (`false`), `time_text` (`"10:42"`), `date_text`, `status_text`, `notifications` (`Vec<GlanceNotification>`), `charging` (`false`), `muted` (`false`), `night_color` (`GlanceNightColor`), `shift_step` (`0`), `dimmed` (`true`).
+  - Events: `Wake` (`onWake`), `OpenChange(bool)` (`onOpenChange(open)`).
+- `SplashScreen` (`src/ui/metro_shell.rs`): Windows Phone / Windows 8 full-screen accent launch & extended splash screen with optional `WindowsLogo` / icon emblem, `PerformanceProgressBar`, and `splash_out` zoom-fade exit transition.
+  - Props: `open` (`false`), `title`, `subtitle`, `icon` (`Option<IconName>`), `use_windows_logo` (`false`), `accent` (`Option<WpAccent>`), `loading` (`true`), `dismissible` (`false`), `children`.
+  - Events: `Dismiss` (`onDismiss`), `OpenChange(bool)` (`onOpenChange(open)`).
+- `CharmsBar` (`src/ui/metro_shell.rs`): Windows 8 right-docked `88pt` vertical Charms bar (`CharmKind`: `"search"` | `"share"` | `"start"` | `"devices"` | `"settings"`) paired with the iconic bottom-left floating clock/date/Wi-Fi/battery card.
+  - Props: `open` (`false`), `active_charm` (`Option<CharmKind>`), `time_text` (`"10:42"`), `date_text` (`"Friday, January 1"`), `network_label`, `battery_percent` (`Some(85)`), `show_clock_card` (`true`), `light_dismiss` (`true`).
+  - Events: `CharmClick(CharmKind)` (`onCharmClick(charm)`), `OpenChange(bool)` (`onOpenChange(open)`), `Close` (`onClose`).
 - `TaskSwitcher`: `open`/`default_open`, `tasks` (`Vec<TaskCard>`), `empty_label`. Events: `OpenChange(bool)`, `Select(SharedString)`, `CloseTask(SharedString)`.
 - `VolumeOverlay`: dual-channel `0..=30` UVC — `open`/`default_open`, `ringer_volume`/`default_ringer_volume` (`18`), `media_volume`/`default_media_volume` (`20`), `expanded`/`default_expanded`, `vibrate`/`default_vibrate` (`true`), `silent`, `media_title`, `media_artist`, `media_playing`, `auto_hide_ms` (`3000`). Events: `OpenChange(bool)`, `RingerChange(u32)`, `MediaChange(u32)`, `VibrateChange(bool)`, `ExpandedChange(bool)`, `MediaToggle`, `MediaPrev`, `MediaNext`.
 - `PowerOffCurtain`: drag-down curtain — `open`/`default_open`, `threshold` (`140.0`). Events: `OpenChange(bool)`, `PowerOff`, `Cancel`.

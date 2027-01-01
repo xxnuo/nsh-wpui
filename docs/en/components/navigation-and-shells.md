@@ -1,6 +1,6 @@
 ---
 title: "Navigation & Shells"
-description: "WpShell, StatusBar, ApplicationBar, SystemNavBar, Panorama, Pivot, StartScreen, AppList, NavigationFrame (use_wp_nav), MasterDetails, Tabs, Sidebar, Breadcrumb, Pagination, Stepper, TitleBar, Menubar, and NavigationMenu."
+description: "WpShell, StatusBar, ApplicationBar, SystemNavBar, Panorama, Pivot, StartScreen, AppList, NavigationFrame (use_wp_nav), MasterDetails, SnapView, PipsPager, ParallaxView, Tabs, Sidebar, Breadcrumb, Pagination, Stepper, TitleBar, Menubar, and NavigationMenu."
 section: components
 order: 8
 galleryCategory: "navigation"
@@ -9,9 +9,9 @@ galleryCategory: "navigation"
 `nsh-wpui` separates navigation into two explicit tiers while keeping all visuals unified under flat WP7/8 Metro styling:
 
 - **WP7/8 Native Metro Navigation**: `WpShell`, `StatusBar`, `ApplicationBar` (`72pt`), `SystemNavBar`, `Panorama` (`96pt` hero), `Pivot` (`54pt` headers), `StartScreen`, and `AppList`. Prefer these controls for authentic Windows Phone mobile flows.
-- **Cross-Platform Desktop Extensions**: `Sidebar`, `Tabs`, `Hub`, `CommandBar`, `Menubar`, `Breadcrumb`, `MasterDetails`, `Pagination`, `Stepper`, `TitleBar`, and `NavigationMenu`. Retained as public cross-platform APIs for desktop/tablet shells with Metro typography and flat contrast states.
+- **Cross-Platform Desktop Extensions**: `Sidebar`, `Tabs`, `Hub`, `CommandBar`, `Menubar`, `Breadcrumb`, `MasterDetails`, `SnapView`, `PipsPager`, `ParallaxView`, `Pagination`, `Stepper`, `TitleBar`, and `NavigationMenu`. Retained as public cross-platform APIs for desktop/tablet shells with Metro typography and flat contrast states.
 
-This page covers all 18 navigation and shell controls plus `use_wp_nav()`. For the full drop-in OS shell hosting all 21 built-in apps, see [Built-in Apps](./builtin-apps.md).
+This page covers all 21 navigation and shell controls plus `use_wp_nav()`. For the full drop-in OS shell hosting all 21 built-in apps, see [Built-in Apps](./builtin-apps.md).
 
 ## Usage
 
@@ -162,6 +162,14 @@ Events: `Navigate(SharedString)` (`route`), `StackChange(Vec<SharedString>)` (`s
 > These controls form the cross-platform desktop/tablet extension layer rather than native WP7/8 phone chrome. They keep full public API compatibility while rendering with flat Metro geometry and typography.
 
 - `MasterDetails`: responsive split pane (`breakpoint = 720.0`, `master_width = 300.0`, `master`, `detail`, `detail_title`, `empty_detail`). Events: `DetailOpenChange(bool)`, `Back`.
+- `SnapView` (`src/ui/metro_shell.rs`): Windows 8 Metro side-docked / 50-50 split shell with classic `22pt` vertical divider, 3-dot grab handle, drag-to-snap, and quick-switch buttons. `SnapMode`: `"full"` | `"snappedLeft"` (default) | `"snappedRight"` | `"split50"`.
+  - Props: `mode` (`Option<SnapMode>`), `default_mode` (`SnapMode::SnappedLeft`), `snapped_width` (`320.0`), `show_divider_controls` (`true`), `primary_title`, `snapped_title`, `snapped` (`Option<Slot>`), `children`.
+  - Event: `SnapViewEvent::ModeChange(SnapMode)` (`onModeChange(mode)`).
+- `PipsPager` (`src/ui/metro_controls.rs`): Metro minimal page indicator pips with sliding window and optional prev/next arrows. `PipsPagerOrientation`: `"horizontal"` (default) | `"vertical"`.
+  - Props: `number_of_pages` (`5`), `selected_page_index` (`Option<u32>`), `default_selected_page_index` (`0`), `max_visible_pips` (`7`), `orientation` (`PipsPagerOrientation`), `show_buttons` (`true`).
+  - Event: `PipsPagerEvent::SelectedIndexChanged(u32)` (`onSelectedIndexChanged(index)`).
+- `ParallaxView` (`src/ui/metro_controls.rs`): general Metro parallax container translating its `backdrop` slot by `-scroll * ratio` (clamped by `max_shift`) behind foreground content.
+  - Props: `ratio` (`0.25`), `scroll_x` (`0.0`), `scroll_y` (`0.0`), `max_shift` (`120.0`), `backdrop` (`Option<Slot>`), `children`.
 - `Tabs`: `value`/`default_value`, `variant` (`TabsVariant`; shorthands `.underline()`, `.segmented()`), `size` (`wp_sizable!`), `accessibility_label`, `children`. Event: `Change(SharedString)`. Parts: `TabsList`, `TabsTrigger`, `TabsContent`, `Tab`.
 - `Sidebar`: Metro collapsible `SplitView` navigation pane (`value`/`default_value`, `open`/`default_open`, `width = 224.0`, `compact_width = 48.0`, `header`, `footer`, `accessibility_label`, `children`). Events: `Change(SharedString)`, `OpenChange(bool)`. Parts: `SidebarSection`, `SidebarItem`, `SidebarHeader`, `SidebarFooter`, `SidebarTrigger`.
 - `Breadcrumb`: landmark wrapper with `BreadcrumbList`, `BreadcrumbItem`, `BreadcrumbLink`, `BreadcrumbPage`, `BreadcrumbSeparator`, `BreadcrumbEllipsis`.

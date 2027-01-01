@@ -1,6 +1,6 @@
 ---
 title: "导航与外壳"
-description: "WpShell、StatusBar、ApplicationBar、SystemNavBar、Panorama、Pivot、StartScreen、AppList、NavigationFrame（use_wp_nav）、MasterDetails、Tabs、Sidebar、Breadcrumb、Pagination、Stepper、TitleBar、Menubar 与 NavigationMenu。"
+description: "WpShell、StatusBar、ApplicationBar、SystemNavBar、Panorama、Pivot、StartScreen、AppList、NavigationFrame（use_wp_nav）、MasterDetails、SnapView、PipsPager、ParallaxView、Tabs、Sidebar、Breadcrumb、Pagination、Stepper、TitleBar、Menubar 与 NavigationMenu。"
 section: components
 order: 8
 galleryCategory: "navigation"
@@ -9,9 +9,9 @@ galleryCategory: "navigation"
 `nsh-wpui` 将导航与外壳组件明确划分为两个层级，并统一采用无阴影平直角 WP7/8 Metro 视觉语言：
 
 - **WP7/8 原生 Metro 导航组件**：`WpShell`、`StatusBar`、`ApplicationBar`（`72pt`）、`SystemNavBar`、`Panorama`（`96pt` 主标题）、`Pivot`（`54pt` 标题）、`StartScreen` 与 `AppList`。移动端与纯正 Windows Phone 体验优先使用这一层。
-- **跨端桌面扩展层**：`Sidebar`、`Tabs`、`Hub`、`CommandBar`、`Menubar`、`Breadcrumb`、`MasterDetails`、`Pagination`、`Stepper`、`TitleBar` 与 `NavigationMenu`。为桌面/平板宽屏保留完整公开 API，同时保持 Metro 排版与高对比度交互风格。
+- **跨端桌面扩展层**：`Sidebar`、`Tabs`、`Hub`、`CommandBar`、`Menubar`、`Breadcrumb`、`MasterDetails`、`SnapView`、`PipsPager`、`ParallaxView`、`Pagination`、`Stepper`、`TitleBar` 与 `NavigationMenu`。为桌面/平板宽屏保留完整公开 API，同时保持 Metro 排版与高对比度交互风格。
 
-本页覆盖全部 18 个导航与外壳组件及 `use_wp_nav()`。如需开箱即用且内置 21 款应用的全系统外壳，请参见[内置应用](./builtin-apps.md)。
+本页覆盖全部 21 个导航与外壳组件及 `use_wp_nav()`。如需开箱即用且内置 21 款应用的全系统外壳，请参见[内置应用](./builtin-apps.md)。
 
 ## 用法
 
@@ -148,6 +148,14 @@ export function NavigationExample() {
 > 以上控件属于面向桌面与平板场景的跨端扩展层，而非 WP7/8 原生手机导航栏；它们在保留完整公开 API 的前提下统一遵循无阴影 Metro 视觉规范。
 
 - `MasterDetails`：响应式分栏（`breakpoint = 720.0`、`master_width = 300.0`、`master`、`detail`、`detail_title`、`empty_detail`）。事件：`DetailOpenChange(bool)`、`Back`。
+- `SnapView`（`src/ui/metro_shell.rs`）：Windows 8 Metro 贴靠/分屏容器，内置经典 `22pt` 垂直分隔条、三点拖拽把手、拖动贴靠与模式快捷切换。`SnapMode`：`"full"` | `"snappedLeft"`（默认）| `"snappedRight"` | `"split50"`。
+  - Props：`mode`（`Option<SnapMode>`）、`default_mode`（`SnapMode::SnappedLeft`）、`snapped_width`（`320.0`）、`show_divider_controls`（`true`）、`primary_title`、`snapped_title`、`snapped`（`Option<Slot>`）、`children`。
+  - 事件：`SnapViewEvent::ModeChange(SnapMode)`（`onModeChange(mode)`）。
+- `PipsPager`（`src/ui/metro_controls.rs`）：极简 Metro 分页点指示器，支持滑动窗口与前后翻页按钮。`PipsPagerOrientation`：`"horizontal"`（默认）| `"vertical"`。
+  - Props：`number_of_pages`（`5`）、`selected_page_index`（`Option<u32>`）、`default_selected_page_index`（`0`）、`max_visible_pips`（`7`）、`orientation`（`PipsPagerOrientation`）、`show_buttons`（`true`）。
+  - 事件：`PipsPagerEvent::SelectedIndexChanged(u32)`（`onSelectedIndexChanged(index)`）。
+- `ParallaxView`（`src/ui/metro_controls.rs`）：通用 Metro 视差滚动容器，按 `-scroll * ratio`（受 `max_shift` 限制）平移 `backdrop` 背景层。
+  - Props：`ratio`（`0.25`）、`scroll_x`（`0.0`）、`scroll_y`（`0.0`）、`max_shift`（`120.0`）、`backdrop`（`Option<Slot>`）、`children`。
 - `Tabs`：`value`/`default_value`、`variant`（`TabsVariant`；简写 `.underline()`、`.segmented()`）、`size`（`wp_sizable!`）、`accessibility_label`、`children`。事件：`Change(SharedString)`。子组件：`TabsList`、`TabsTrigger`、`TabsContent`、`Tab`。
 - `Sidebar`：Metro 折叠侧边导航栏 `SplitView`（`value`/`default_value`、`open`/`default_open`、`width = 224.0`、`compact_width = 48.0`、`header`、`footer`、`accessibility_label`、`children`）。事件：`Change(SharedString)`、`OpenChange(bool)`。子组件：`SidebarSection`、`SidebarItem`、`SidebarHeader`、`SidebarFooter`、`SidebarTrigger`。
 - `Breadcrumb`：`BreadcrumbList`、`BreadcrumbItem`、`BreadcrumbLink`、`BreadcrumbPage`、`BreadcrumbSeparator`、`BreadcrumbEllipsis`。

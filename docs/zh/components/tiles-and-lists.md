@@ -1,6 +1,6 @@
 ---
 title: "磁贴与列表"
-description: "Tile（LiveTile）、BannerTile、HubTile、TileGrid、JumpList、SemanticZoom、ListItem、ListView、LongListMultiSelector、GridView、PullToRefresh、SwipeItem、Tree、Accordion、ExpanderView、Collapsible、Carousel（FlipView）、MetroFlow 与 PropertyGrid。"
+description: "Tile（LiveTile）、BannerTile、HubTile、LiveFolder、TileGrid、VariableSizedWrapGrid、JumpList、SemanticZoom、ListItem、ListView、LongListMultiSelector、GridView、PullToRefresh、SwipeItem、Tree、Accordion、ExpanderView、Collapsible、Carousel（FlipView）、MetroFlow 与 PropertyGrid。"
 section: components
 order: 6
 galleryCategory: "tiles"
@@ -8,7 +8,7 @@ galleryCategory: "tiles"
 
 动态磁贴与高排版密度列表是 Windows Phone 7/8 (Metro UI) 的核心体验。磁贴紧贴 `0px` 网格并带有基于触点的 2.5D `tile_tilt` 倾斜反馈；分组列表配合强调色字母方块（`JumpList`）、`SemanticZoom` 语义缩放总览、`ListView` 拖拽重排以及跨端 `PullToRefresh` / `SwipeItem` 手势操作。
 
-本页覆盖 `Tile`（`LiveTile`）、`BannerTile`、`HubTile`、`TileGrid`、`JumpList`（`LongListSelector`、`JumpListGroup`）、`SemanticZoom`、`ListItem`、`ListView`、`LongListMultiSelector`（`MultiselectList`）、`GridView`、`PullToRefresh`、`SwipeItem`（`SwipeActions`）、`Tree`、`Accordion`、`ExpanderView`、`Collapsible`、`Carousel`（`FlipView`）、`MetroFlow` 与 `PropertyGrid`。
+本页覆盖 `Tile`（`LiveTile`）、`BannerTile`、`HubTile`、`LiveFolder`（`LiveFolderTile`）、`TileGrid`、`VariableSizedWrapGrid`（`VariableSizedWrapGridItem`）、`JumpList`（`LongListSelector`、`JumpListGroup`）、`SemanticZoom`、`ListItem`、`ListView`、`LongListMultiSelector`（`MultiselectList`）、`GridView`、`PullToRefresh`、`SwipeItem`（`SwipeActions`）、`Tree`、`Accordion`、`ExpanderView`、`Collapsible`、`Carousel`（`FlipView`）、`MetroFlow` 与 `PropertyGrid`。
 
 ## 用法
 
@@ -168,28 +168,37 @@ export function TilesAndListsExample() {
 
 ### Tile（`LiveTile`）
 
-Rust 别名：`LiveTile`。`TileSize`：`"small"`（1×1）| `"medium"`（2×2，默认）| `"wide"`（4×2）。`TileMode`：`"static"` | `"flip"` | `"peek"` | `"cycle"` | `"iconic"`。
+Rust 别名：`LiveTile`。`TileSize`：`"small"`（1×1，`84×84pt`）| `"medium"`（2×2，`176×176pt`，默认）| `"wide"`（4×2，`360×176pt`）| `"large"`（4×4，`360×360pt`）。`TileMode`：`"static"` | `"flip"` | `"peek"` | `"cycle"` | `"iconic"`。
 
 | Rust prop | TSX prop | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- | --- |
 | `title` / `subtitle` | 同名 | `Option<SharedString>` | `None` | 正面标题与副标题。 |
-| `size` | `size` | `TileSize` | `Medium` | 磁贴尺寸档位。 |
+| `size` | `size` | `TileSize` | `Medium` | 磁贴尺寸档位（`small`、`medium`、`wide`、`large`）。 |
 | `mode` | `mode` | `TileMode` | `Static` | 动态翻转/循环模板。 |
 | `icon` | `icon` | `Option<IconName>` | `None` | 正面图标。 |
 | `count` | `count` | `Option<u32>` | `None` | 等宽数字角标计数。 |
 | `back_title` / `back_content` | `backTitle` / `backContent` | `Option<SharedString>` | `None` | 背面标题与内容。 |
 | `accent` | `accent` | `Option<WpAccent>` | `None` | 单磁贴强调色覆盖。 |
 | `flipped` / `default_flipped` | `flipped` / `defaultFlipped` | `Option<bool>` / `bool` | `None` / `false` | 翻转状态。 |
-| `auto_cycle` / `disabled` | `autoCycle` / `disabled` | `bool` | `false` | 自动轮播与禁用开关。 |
+| `auto_cycle` / `disabled` | `autoCycle` / `disabled` | `bool` | `false` | 自动翻转/轮播与禁用开关。 |
+| `transparent` | `transparent` | `bool` | `false` | WP8.1 壁纸透传透明磁贴样式（高对比度下自动绘制 `2px` `control_border`）。 |
+| `cycle_items` | `cycleItems` | `Vec<SharedString>` | `[]` | 在 `TileMode::Cycle` 模式下顺序轮播的多帧内容列表。 |
 | `children` | `children` | `Children` | — | 自定义叠加子元素。 |
 
 事件：`Press`（`onPress`）、`FlipChange(bool)`（`onFlipChange`）。
 
-### BannerTile、HubTile 与 TileGrid
+### BannerTile、HubTile、LiveFolder、TileGrid 与 VariableSizedWrapGrid
 
 - `BannerTile`：`title`、`subtitle`、`icon`、`variant`（`BannerTileVariant`）、`accent`、`disabled`、`accessibility_label`。事件：`Press`。
 - `HubTile`：`HubTileSize`（`"default"` / `"medium"` `173x173`、`"small"` `99x99`、`"large"` `358x173`）、`title`、`message`、`notification`、`display_notification`（`false`）、`icon`、`group_tag`、`is_frozen`（`false`）、`state`（`Option<HubTileState>`）、`accent`、`size`（`Option<f32>`）。事件：`Press`、`StateChange(HubTileState)`。
+- `LiveFolder`（`src/ui/metro_shell.rs`）：可复用的 WP8.1 开始屏幕动态磁贴文件夹，支持 2×2 / 3×3 缩略图预览、全宽原地展开抽屉与行内重命名。
+  - 子项 `LiveFolderTile`：`{ id, title, icon?, count?, accent? }`。
+  - Props：`name`（`"Folder"`）、`tiles`（`Vec<LiveFolderTile>`）、`expanded`（`Option<bool>`）、`default_expanded`（`false`）、`editable_name`（`true`）、`accent`（`Option<WpAccent>`）、`size`（`TileSize::Medium`）。
+  - 事件：`OpenChange(bool)`（`onOpenChange(open)`）、`TileClick(SharedString)`（`onTileClick(id)`）、`NameChange(SharedString)`（`onNameChange(name)`）。
 - `TileGrid`：`columns`（`Option<u32>`，4 或 6 列布局）、`gap`（`8.0`）、`children`。
+- `VariableSizedWrapGrid` 与 `VariableSizedWrapGridItem`（`src/ui/metro_controls.rs`）：Win8 开始屏幕跨行列网格容器，支持混排 `1×1` / `2×2` / `4×2` / `4×4` 磁贴单元。
+  - `VariableSizedWrapGrid` props：`item_width`（`84.0`）、`item_height`（`84.0`）、`gap`（`8.0`）、`columns`（`4`）、`children`。
+  - `VariableSizedWrapGridItem` props：`col_span`（`1`，自动钳制在 `1..=columns`）、`row_span`（`1`）、`children`。
 
 ## 列表、网格与语义缩放
 

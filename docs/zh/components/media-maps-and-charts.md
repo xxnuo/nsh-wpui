@@ -1,6 +1,6 @@
 ---
 title: "媒体、地图与图表"
-description: "MediaPlayer、ImageViewer、InkPresenter、Map（Pushpin、UserLocationMarker）、CameraViewfinder（Lens）、LineChart、AreaChart、BarChart、PieChart 与 ChartContainer。"
+description: "MediaPlayer、ImageViewer、SuperImage、ImageCropper、InkPresenter、Map（Pushpin、UserLocationMarker）、CameraViewfinder（Lens）、LineChart、AreaChart、BarChart、PieChart 与 ChartContainer。"
 section: components
 order: 11
 galleryCategory: "media"
@@ -8,7 +8,7 @@ galleryCategory: "media"
 
 媒体、地图、相机与图表组件基于 NSH 硬件加速 `canvas` 与 `nsh-base/plot` 实现，默认复用当前 WP8 语义色与 5 色图表调色板。图表组件由默认启用的 `chart` Cargo feature 控制。
 
-本页覆盖 `MediaPlayer`、`ImageViewer`、`InkPresenter`、`Map`（含 `Pushpin` 与 `UserLocationMarker`）、`CameraViewfinder`（含 `Lens`）、`LineChart`、`AreaChart`、`BarChart`、`PieChart` 与 `ChartContainer`。
+本页覆盖 `MediaPlayer`、`ImageViewer`、`SuperImage`、`ImageCropper`（`CropAspectRatio`、`CropRect`）、`InkPresenter`、`Map`（含 `Pushpin` 与 `UserLocationMarker`）、`CameraViewfinder`（含 `Lens`）、`LineChart`、`AreaChart`、`BarChart`、`PieChart` 与 `ChartContainer`。
 
 ## 用法
 
@@ -116,6 +116,14 @@ Zune 风格音视频播放器，接入原生播放接口并在 `src` 为 `None` 
 全屏照片灯箱，支持双指/滚轮缩放、拖拽平移、横滑切图、下滑关闭与四边 `safe_area()` 适配。
 - Props：`open`/`default_open`、`items`（`Vec<ImageViewerItem>`）、`index`/`default_index`、`min_zoom`（`1.0`）、`max_zoom`（`4.0`）、`show_chrome`（`true`）。
 - 事件：`OpenChange(bool)`、`IndexChange(usize)`、`ZoomChange(f32)`。
+
+### SuperImage 与 ImageCropper
+
+- `SuperImage`（`src/ui/metro_controls.rs`）：源自 Coding4Fun 的 Metro 图片容器，为空或加载时展示占位图标与说明文案。
+  - Props：`src`（`Option<SharedString>`）、`alt`（`Option<SharedString>`）、`placeholder_icon`（`Some(IconName::Image)`）、`placeholder_label`（`Option<SharedString>`）、`width`（`176.0`）、`height`（`176.0`）、`show_placeholder_on_empty`（`true`）。
+- `ImageCropper`（`src/ui/metro_controls.rs`）：Windows Phone 8 照片与头像裁剪器，内置三分构图网格、纵横比预设（`CropAspectRatio`：`"free"` | `"square"`（默认）| `"wide16x9"` | `"portrait4x5"`）、归一化裁剪矩形（`CropRect { x, y, width, height }`，范围 `0.0..=1.0`）、缩放/复位微调与确认/取消操作栏。
+  - Props：`src`（`Option<SharedString>`）、`aspect_ratio`（`CropAspectRatio`）、`crop`（`Option<CropRect>`）、`width`（`320.0`）、`height`（`240.0`）、`show_grid`（`true`）、`show_controls`（`true`）。
+  - 事件：`Change(CropRect)`（`onChange(crop)`）、`Confirm(CropRect)`（`onConfirm(crop)`）、`Cancel`（`onCancel`）。
 
 ### InkPresenter
 

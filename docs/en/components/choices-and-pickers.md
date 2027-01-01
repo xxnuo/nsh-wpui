@@ -1,6 +1,6 @@
 ---
 title: "Choices & Pickers"
-description: "Switch (ToggleSwitch), Checkbox, RadioGroup, Slider, SuperSlider, ColorSlider, ColorPicker, ColorSpectrumPicker, Rating, Select (ListPicker), DatePicker, TimePicker, TimeSpanPicker, RecurringDaysPicker, Calendar, and LoopingSelector."
+description: "Switch (ToggleSwitch), Checkbox, RadioGroup, Slider, RangeSlider, SuperSlider, ColorSlider, ColorPicker, ColorSpectrumPicker, Rating, Select (ListPicker), DatePicker, TimePicker, DatePickerFlyout, TimePickerFlyout, CalendarDatePicker, TimeZonePicker, TimeSpanPicker, RecurringDaysPicker, Calendar, and LoopingSelector."
 section: components
 order: 5
 galleryCategory: "toggles"
@@ -8,7 +8,7 @@ galleryCategory: "toggles"
 
 Choice and picker controls match Windows Phone Toolkit `Generic.xaml` metrics: `Switch` (`ToggleSwitch`) uses an `86x38` outer track with a sliding thumb and `"On"`/`"Off"` state label, `Select` (`ListPicker`) automatically promotes from inline dropdown (`<= 5` items) to a full-screen picker overlay (`> 5` items), and `DatePicker` / `TimePicker` / `TimeSpanPicker` open looping drum wheels with AppBar confirm/cancel rings.
 
-This page covers `Switch` (`ToggleSwitch`), `Checkbox`, `RadioGroup` (`Radio` / `RadioGroupItem`), `Slider`, `SuperSlider`, `ColorSlider`, `ColorPicker`, `ColorSpectrumPicker` (plus `ColorHexagonPicker`), `Rating`, `Select` (`ListPicker`, plus `NativeSelect`), `DatePicker`, `TimePicker` (`TimeField`), `TimeSpanPicker`, `RecurringDaysPicker`, `Calendar`, and `LoopingSelector`.
+This page covers `Switch` (`ToggleSwitch`), `Checkbox`, `RadioGroup` (`Radio` / `RadioGroupItem`), `Slider`, `RangeSlider`, `SuperSlider`, `ColorSlider`, `ColorPicker`, `ColorSpectrumPicker` (plus `ColorHexagonPicker`), `Rating`, `Select` (`ListPicker`, plus `NativeSelect`), `DatePicker`, `TimePicker` (`TimeField`), `DatePickerFlyout`, `TimePickerFlyout`, `CalendarDatePicker`, `TimeZonePicker` (`TimeZoneOption`), `TimeSpanPicker`, `RecurringDaysPicker`, `Calendar`, and `LoopingSelector`.
 
 ## Usage
 
@@ -183,6 +183,12 @@ Event: `CheckedEvent::Change(bool)` (`onChange(checked)`).
 - Props: `value` (`Option<SliderValue>`), `default_value` (`SliderValue`), `min` (`0.0`), `max` (`100.0`), `step` (`1.0`), `scale` (`SliderScale`), `disabled`, `show_value`, `label`, `accessibility_label`.
 - Events: `Change(SliderValue)` (`onChange`), `ChangeEnd(SliderValue)` (`onChangeEnd`).
 
+### RangeSlider
+
+Dual-thumb Metro range slider (`src/ui/metro_controls.rs`, `wp::range_slider()`) enforcing `start <= end`, with accent range fill, `tabular_nums` readout, drag scrubbing, and nudge/keyboard stepping.
+- Props: `min` (`0.0`), `max` (`100.0`), `step` (`1.0`), `start` / `end` (`Option<f64>`), `default_start` (`20.0`), `default_end` (`80.0`), `label` (`Option<SharedString>`), `show_values` (`true`), `disabled` (`false`).
+- Event: `RangeSliderEvent::Change { start, end }` (`onChange`).
+
 ### SuperSlider
 
 Coding4Fun full-height bar slider (`src/ui/toolkit_ext.rs`).
@@ -226,6 +232,10 @@ Events: `Change(Option<SharedString>)` (`onChange`), `OpenChange(bool)` (`onOpen
 
 - `DatePicker`: `value` (`DatePickerValue`), `default_value` (`DateTime`), `min`/`max` (`Option<Date>`), `open`/`default_open`, `header`, `label`, `placeholder`, `date_format`, `size`, `disabled`, `invalid`, `accessibility_label`. Events: `Change(PickedDate)`, `OpenChange(bool)`.
 - `TimePicker` (alias `TimeField`): `value`/`default_value` (`TimeOfDay`), `precision` (`TimePrecision`), `hour_cycle` (`Option<HourCycle>`), `min`/`max`, `open`/`default_open`, `header`, `label`, `size`, `disabled`, `invalid`, `accessibility_label`. Events: `Change(TimeOfDay)`, `OpenChange(bool)`.
+- `DatePickerFlyout` (`src/ui/flyouts.rs`): standalone WP8.1/WinRT 3-column looping drum flyout with AppBar confirm/cancel rings — `open` (`false`), `title` (`Option<SharedString>`, default `"CHOOSE DATE"`), `year` (`2025`), `month` (`1`), `day` (`1`), `min_year` (`1900`), `max_year` (`2100`). Events: `Confirm(SharedString)` (`"YYYY-MM-DD"`), `Cancel`, `OpenChange(bool)`.
+- `TimePickerFlyout` (`src/ui/flyouts.rs`): standalone WP8.1/WinRT looping time drum flyout — `open` (`false`), `title` (`Option<SharedString>`, default `"CHOOSE TIME"`), `hour` (`9`), `minute` (`0`), `use_24_hour` (`false`), `minute_increment` (`1`). Events: `Confirm(SharedString)` (24-hour `"HH:MM"`), `Cancel`, `OpenChange(bool)`.
+- `CalendarDatePicker` (`src/ui/metro_controls.rs`): compact WP8.1/WinRT date field opening an anchored `Calendar` popover — `value` / `default_value` (`Option<SharedString>`, `"YYYY-MM-DD"`), `label`, `placeholder` (`"select a date"`), `disabled` (`false`). Events: `Change(SharedString)`, `OpenChange(bool)`.
+- `TimeZonePicker` (`src/ui/metro_controls.rs`): classic WP8 `date+time` searchable full-screen time zone picker backed by built-in UTC/IANA presets (`TimeZoneOption { id, offset_label, name, offset_minutes }`) — `value` (`Option<SharedString>`), `default_value` (`"Asia/Shanghai"`), `options` (`Vec<TimeZoneOption>`), `label`, `searchable` (`true`), `disabled` (`false`). Event: `Change(SharedString)` (`id`).
 - `TimeSpanPicker`: `label`, `value`/`default_value` (`TimeSpanValue { hours, minutes, seconds }`), `disabled`. Event: `Change(TimeSpanValue)`.
 - `RecurringDaysPicker`: `label`, `selected_days`/`default_selected_days` (`Vec<SharedString>`), `disabled`. Summarizes as `"only once"`, `"weekdays"`, `"weekends"`, `"every day"`, or `"Mon, Wed, Fri"`. Event: `Change(Vec<SharedString>)`.
 - `Calendar`: `value` (`CalendarValue`), `default_value` (`Date`), `range` (`false`), `min`/`max`, `disabled`, `first_day_of_week`, `number_of_months` (`1`), `year_range`. Event: `Change(Date)`.
