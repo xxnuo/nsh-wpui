@@ -402,6 +402,7 @@ pub fn AlarmRingCurtain(
                     wp_perspective_stage(reset_inherited(view()))
                         .size_full()
                         .pointer_events(move || presence.pointer_events())
+                        .bind_opacity(&presence.progress)
                         .child(
                             view()
                                 .role(AccessibilityRole::AlertDialog)
@@ -409,7 +410,6 @@ pub fn AlarmRingCurtain(
                                 .focusable(true)
                                 .size_full()
                                 .pointer_events(move || presence.pointer_events())
-                                .bind_opacity(&presence.progress)
                                 .bind_motion(&curtain_motion)
                                 .bg(move || t.accent())
                                 .text_color(move || t.on_accent())
@@ -765,10 +765,13 @@ pub fn ResetGearOverlay(
                 }
             });
 
+            let finite_progress =
+                computed(move || props.progress.get().filter(|v| v.is_finite()));
+
             let pulse_motion = motion();
             let pulse_running = computed(move || {
                 props.state.get() == ResetGearState::Spinning
-                    && props.progress.get().is_none()
+                    && finite_progress.get().is_none()
                     && !presence.closing.get()
                     && !loops_paused()
                     && !reduce_motion()
@@ -803,34 +806,38 @@ pub fn ResetGearOverlay(
                 .on_cancel(move || dismiss_cancel())
                 .child(
                     reset_inherited(view())
-                        .role(AccessibilityRole::Region)
-                        .label(move || match props.state.get() {
-                            ResetGearState::Spinning => "System update in progress",
-                            ResetGearState::Completed => "System update completed",
-                            ResetGearState::Error => "System update failed",
-                        })
-                        .focusable(move || props.dismissible.get())
-                        .style_when(move || props.dismissible.get(), |s| s.cursor_pointer())
                         .size_full()
                         .pointer_events(move || presence.pointer_events())
                         .bind_opacity(&presence.progress)
-                        .bind_motion(&overlay_motion)
-                        .bg(move || t.background())
-                        .text_color(move || t.foreground())
-                        .px(px(tokens::SPACE_6))
-                        .pt(move || safe_top(tokens::SPACE_6))
-                        .pb(move || safe_bottom(tokens::SPACE_6))
-                        .flex_col()
-                        .items_center()
-                        .justify_center()
-                        .gap(px(tokens::SPACE_6))
-                        .app_class(optional_class(props.class))
-                        .on_press(move || dismiss_press())
-                        .on_key_down(move |ev: &KeyEvent| {
-                            if matches!(ev.key.as_str(), "Escape" | "Enter" | " ") {
-                                dismiss_key();
-                            }
-                        })
+                        .child(
+                            view()
+                                .role(AccessibilityRole::Region)
+                                .label(move || match props.state.get() {
+                                    ResetGearState::Spinning => "System update in progress",
+                                    ResetGearState::Completed => "System update completed",
+                                    ResetGearState::Error => "System update failed",
+                                })
+                                .focusable(move || props.dismissible.get())
+                                .style_when(move || props.dismissible.get(), |s| s.cursor_pointer())
+                                .size_full()
+                                .pointer_events(move || presence.pointer_events())
+                                .bind_motion(&overlay_motion)
+                                .bg(move || t.background())
+                                .text_color(move || t.foreground())
+                                .px(px(tokens::SPACE_6))
+                                .pt(move || safe_top(tokens::SPACE_6))
+                                .pb(move || safe_bottom(tokens::SPACE_6))
+                                .flex_col()
+                                .items_center()
+                                .justify_center()
+                                .gap(px(tokens::SPACE_6))
+                                .app_class(optional_class(props.class))
+                                .on_press(move || dismiss_press())
+                                .on_key_down(move |ev: &KeyEvent| {
+                                    if matches!(ev.key.as_str(), "Escape" | "Enter" | " ") {
+                                        dismiss_key();
+                                    }
+                                })
                         // Center emblem: Spinning dual gears / Completed check / Error warning
                         .child(
                             view()
@@ -942,11 +949,11 @@ pub fn ResetGearOverlay(
                             view()
                                 .accessible(true)
                                 .role(AccessibilityRole::Progressbar)
-                                .label(move || match props.progress.get() {
-                                    Some(p) if p.is_finite() => {
+                                .label(move || match finite_progress.get() {
+                                    Some(p) => {
                                         format!("{}%", p.clamp(0.0, 100.0).round() as u32)
                                     }
-                                    _ => "Working".to_string(),
+                                    None => "Working".to_string(),
                                 })
                                 .relative()
                                 .w(px(240.0))
@@ -956,7 +963,7 @@ pub fn ResetGearOverlay(
                                 // Determinate bar or completed/error full bar
                                 .child(dynamic(move || {
                                     let st = props.state.get();
-                                    let pct_opt = props.progress.get().filter(|v| v.is_finite());
+                                    let pct_opt = finite_progress.get();
                                     if let Some(p) = pct_opt {
                                         let frac = (p / 100.0).clamp(0.0, 1.0);
                                         Some(
@@ -1007,7 +1014,7 @@ pub fn ResetGearOverlay(
                                         .style_when(
                                             move || {
                                                 props.state.get() != ResetGearState::Spinning
-                                                    || props.progress.get().is_some()
+                                                    || finite_progress.get().is_some()
                                             },
                                             |s| s.hidden(),
                                         )
@@ -1027,6 +1034,7 @@ pub fn ResetGearOverlay(
                                 )
                             }
                         })),
+                        ),
                 )
         },
     )
@@ -1403,15 +1411,19 @@ pub fn BarcodeScannerViewfinder(
                     .bottom_0()
                     .pointer_events(move || result_presence.pointer_events())
                     .bind_opacity(&result_presence.progress)
-                    .bind_motion(&card_motion)
-                    .bg(move || t.surface())
-                    .text_color(move || t.foreground())
-                    .border_t(px(tokens::BORDER))
-                    .border_color(move || t.accent())
-                    .px(px(tokens::SPACE_4))
-                    .py(px(tokens::SPACE_3))
-                    .flex_col()
-                    .gap(px(tokens::SPACE_3))
+                    .child(
+                        view()
+                            .w_full()
+                            .pointer_events(move || result_presence.pointer_events())
+                            .bind_motion(&card_motion)
+                            .bg(move || t.surface())
+                            .text_color(move || t.foreground())
+                            .border_t(px(tokens::BORDER))
+                            .border_color(move || t.accent())
+                            .px(px(tokens::SPACE_4))
+                            .py(px(tokens::SPACE_3))
+                            .flex_col()
+                            .gap(px(tokens::SPACE_3))
                     .child(
                         view()
                             .flex_row()
@@ -1543,6 +1555,7 @@ pub fn BarcodeScannerViewfinder(
                                             .text_color(move || t.foreground()),
                                     ),
                             ),
+                    ),
                     )
             },
         ))
@@ -2081,7 +2094,14 @@ pub fn TypingIndicator(props: TypingIndicatorProps, _cx: Scope<NoEvent>) -> impl
         }
     });
 
-    let sz = move || props.dot_size.get().clamp(3.0, 16.0);
+    let sz = move || {
+        let v = props.dot_size.get();
+        if v.is_finite() {
+            v.clamp(3.0, 16.0)
+        } else {
+            6.0
+        }
+    };
 
     view()
         .accessible(true)
@@ -2561,5 +2581,33 @@ mod tests {
         // Toggle active back on
         app.press("role:button[ToggleTyping]").unwrap();
         app.wait_for("role:text[Alex is typing]").unwrap();
+    }
+
+    #[component]
+    fn NonFiniteExperienceHarness() -> impl IntoElement {
+        crate::init();
+        view()
+            .size_full()
+            .relative()
+            .child(
+                typing_indicator()
+                    .active(true)
+                    .label("NaN safe typing")
+                    .dot_size(f32::NAN),
+            )
+            .child(
+                reset_gear_overlay()
+                    .default_open(true)
+                    .state(ResetGearState::Spinning)
+                    .progress(Some(f32::NAN))
+                    .subtitle("NaN progress fallback"),
+            )
+    }
+
+    #[test]
+    fn reset_gear_and_typing_indicator_handle_nan_props_safely() {
+        let mut app = start_harness::<NonFiniteExperienceHarness>();
+        app.wait_for("text:NaN progress fallback").unwrap();
+        app.wait_for("role:progressbar[Working]").unwrap();
     }
 }

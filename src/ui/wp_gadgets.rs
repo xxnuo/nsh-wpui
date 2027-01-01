@@ -408,6 +408,12 @@ pub fn CompassDial(props: CompassDialProps, cx: Scope<CompassDialEvent>) -> impl
 
     let mouse_drag = stored(None::<(f32, f32)>);
     let touch_drag = stored(None::<(f32, f32)>);
+    let claimed_touch_id = stored(None::<u32>);
+    cleanup(move || {
+        if let Some(id) = claimed_touch_id.replace(None) {
+            release_pointer(id);
+        }
+    });
 
     let (fg_svg, subtle_svg, accent_svg) = compass_rose_svgs();
     let lubber_svg = lubber_triangle_svg();
@@ -550,27 +556,46 @@ pub fn CompassDial(props: CompassDialProps, cx: Scope<CompassDialEvent>) -> impl
             mouse_drag.replace(None);
         })
         .on_touch(move |ev: &TouchEvent| {
-            if !props.interactive.get_untracked() {
-                return;
-            }
             let Some(pt) = ev.points.first() else {
+                if matches!(ev.phase, TouchPhase::End | TouchPhase::Cancel) {
+                    touch_drag.replace(None);
+                    if let Some(id) = claimed_touch_id.replace(None) {
+                        release_pointer(id);
+                    }
+                }
                 return;
             };
             match ev.phase {
+                TouchPhase::End | TouchPhase::Cancel => {
+                    touch_drag.replace(None);
+                    if let Some(id) = claimed_touch_id.replace(None) {
+                        release_pointer(id);
+                    }
+                    release_pointer(pt.id);
+                }
                 TouchPhase::Start => {
+                    if !props.interactive.get_untracked() {
+                        return;
+                    }
+                    if let Some(prev_id) = claimed_touch_id.replace(Some(pt.id)) {
+                        release_pointer(prev_id);
+                    }
                     claim_pointer(pt.id);
                     touch_drag.replace(Some((pt.page.x.0, active_heading.get_untracked())));
                 }
                 TouchPhase::Move => {
+                    if !props.interactive.get_untracked() {
+                        touch_drag.replace(None);
+                        if let Some(id) = claimed_touch_id.replace(None) {
+                            release_pointer(id);
+                        }
+                        return;
+                    }
                     if let Some((start_x, start_h)) = touch_drag.get() {
                         let dx = pt.page.x.0 - start_x;
                         let deg_per_px = 180.0 / dial_size().max(120.0);
                         set_heading(start_h + dx * deg_per_px);
                     }
-                }
-                TouchPhase::End | TouchPhase::Cancel => {
-                    touch_drag.replace(None);
-                    release_pointer(pt.id);
                 }
             }
         })
@@ -781,6 +806,12 @@ pub fn RulerPicker(props: RulerPickerProps, cx: Scope<RulerPickerEvent>) -> impl
 
     let mouse_drag = stored(None::<(f32, f32)>);
     let touch_drag = stored(None::<(f32, f32)>);
+    let claimed_touch_id = stored(None::<u32>);
+    cleanup(move || {
+        if let Some(id) = claimed_touch_id.replace(None) {
+            release_pointer(id);
+        }
+    });
     let is_disabled = move || props.disabled.get();
     let pointer_svg = lubber_triangle_svg();
 
@@ -898,18 +929,41 @@ pub fn RulerPicker(props: RulerPickerProps, cx: Scope<RulerPickerEvent>) -> impl
             mouse_drag.replace(None);
         })
         .on_touch(move |ev: &TouchEvent| {
-            if is_disabled() {
-                return;
-            }
             let Some(pt) = ev.points.first() else {
+                if matches!(ev.phase, TouchPhase::End | TouchPhase::Cancel) {
+                    touch_drag.replace(None);
+                    if let Some(id) = claimed_touch_id.replace(None) {
+                        release_pointer(id);
+                    }
+                }
                 return;
             };
             match ev.phase {
+                TouchPhase::End | TouchPhase::Cancel => {
+                    touch_drag.replace(None);
+                    if let Some(id) = claimed_touch_id.replace(None) {
+                        release_pointer(id);
+                    }
+                    release_pointer(pt.id);
+                }
                 TouchPhase::Start => {
+                    if is_disabled() {
+                        return;
+                    }
+                    if let Some(prev_id) = claimed_touch_id.replace(Some(pt.id)) {
+                        release_pointer(prev_id);
+                    }
                     claim_pointer(pt.id);
                     touch_drag.replace(Some((pt.page.x.0, active_value.get_untracked())));
                 }
                 TouchPhase::Move => {
+                    if is_disabled() {
+                        touch_drag.replace(None);
+                        if let Some(id) = claimed_touch_id.replace(None) {
+                            release_pointer(id);
+                        }
+                        return;
+                    }
                     if let Some((start_x, start_val)) = touch_drag.get() {
                         let dx = pt.page.x.0 - start_x;
                         let ppu = {
@@ -921,10 +975,6 @@ pub fn RulerPicker(props: RulerPickerProps, cx: Scope<RulerPickerEvent>) -> impl
                         };
                         commit_value(start_val - dx / ppu);
                     }
-                }
-                TouchPhase::End | TouchPhase::Cancel => {
-                    touch_drag.replace(None);
-                    release_pointer(pt.id);
                 }
             }
         })
@@ -946,8 +996,15 @@ pub fn RulerPicker(props: RulerPickerProps, cx: Scope<RulerPickerEvent>) -> impl
         // Dynamic visible ticks and major labels
         .child(dynamic(move || {
             let cur = active_value.get();
-            let lo = props.min.get().min(props.max.get());
-            let hi = props.min.get().max(props.max.get());
+            let raw_min = props.min.get();
+            let raw_max = props.max.get();
+            let lo_raw = if raw_min.is_finite() { raw_min } else { 0.0 };
+            let hi_raw = if raw_max.is_finite() { raw_max } else { lo_raw };
+            let (lo, hi) = if lo_raw <= hi_raw {
+                (lo_raw, hi_raw)
+            } else {
+                (hi_raw, lo_raw)
+            };
             let st = safe_step();
             let major = safe_major();
             let ppu = px_per_unit();
@@ -959,16 +1016,26 @@ pub fn RulerPicker(props: RulerPickerProps, cx: Scope<RulerPickerEvent>) -> impl
             let half_units = (w * 0.55) / ppu;
             let vis_lo = (cur - half_units).max(lo);
             let vis_hi = (cur + half_units).min(hi);
-            let approx_ticks = ((vis_hi - vis_lo) / st).max(0.0);
-            let stride = if approx_ticks > 120.0 {
-                (approx_ticks / 120.0).ceil() as i64
+            let approx_ticks = if vis_hi.is_finite() && vis_lo.is_finite() {
+                ((vis_hi - vis_lo) / st).max(0.0)
+            } else {
+                0.0
+            };
+            let stride = if approx_ticks.is_finite() && approx_ticks > 120.0 {
+                ((approx_ticks / 120.0).ceil().min((i64::MAX / 2) as f32) as i64).max(1)
             } else {
                 1
             };
 
-            let start_idx = ((vis_lo - lo) / st).floor().max(0.0) as i64;
-            let end_idx = ((vis_hi - lo) / st).ceil().max(0.0) as i64;
-            let max_idx = ((hi - lo) / st).round().max(0.0) as i64;
+            let start_idx = ((vis_lo - lo) / st)
+                .floor()
+                .clamp(0.0, (i64::MAX / 2) as f32) as i64;
+            let end_idx = ((vis_hi - lo) / st)
+                .ceil()
+                .clamp(0.0, (i64::MAX / 2) as f32) as i64;
+            let max_idx = ((hi - lo) / st)
+                .round()
+                .clamp(0.0, (i64::MAX / 2) as f32) as i64;
             let end_idx = end_idx.min(max_idx);
 
             let mut ticks = Vec::new();
@@ -1053,7 +1120,10 @@ pub fn RulerPicker(props: RulerPickerProps, cx: Scope<RulerPickerEvent>) -> impl
                         }
                     }
                 }
-                idx += stride;
+                if idx == i64::MAX {
+                    break;
+                }
+                idx = idx.saturating_add(stride);
             }
 
             view()
@@ -2343,5 +2413,28 @@ mod tests {
         app.wait_for("text:28°").unwrap();
         app.wait_for("text:DegLow").unwrap();
         app.wait_for("text:DegHigh").unwrap();
+    }
+
+    #[component]
+    fn NonFiniteRulerHarness() -> impl IntoElement {
+        crate::init();
+        view()
+            .size_full()
+            .p(px(tokens::SPACE_4))
+            .child(
+                ruler_picker()
+                    .label("NonFiniteScale")
+                    .min(f32::NEG_INFINITY)
+                    .max(f32::INFINITY)
+                    .default_value(f32::NAN)
+                    .unit("u"),
+            )
+    }
+
+    #[test]
+    fn ruler_picker_handles_non_finite_bounds_without_overflow() {
+        let mut app = start_harness::<NonFiniteRulerHarness>();
+        app.wait_for("text:NONFINITESCALE").unwrap();
+        app.wait_for("text:0.0").unwrap();
     }
 }

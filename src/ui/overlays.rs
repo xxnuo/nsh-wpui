@@ -5117,6 +5117,10 @@ pub fn LockScreen(props: LockScreenProps, cx: Scope<LockScreenEvent>) -> impl In
                         bounce_mouse();
                     }
                 })
+                .on_mouse_leave(move |_: &MouseEvent| {
+                    canvas_mouse_down.replace(None);
+                    sub_control_hit.replace(false);
+                })
                 .on_touch(move |e: &TouchEvent| {
                     let Some(pt) = e.points.first() else {
                         return;
@@ -5237,7 +5241,6 @@ pub fn LockScreen(props: LockScreenProps, cx: Scope<LockScreenEvent>) -> impl In
                                                 }
                                             })
                                             .on_press(move || {
-                                                sub_control_hit.replace(true);
                                                 cx.emit(LockScreenEvent::MediaPrev);
                                             })
                                             .child(icon(IconName::SkipPrev).size(px(18.0))),
@@ -5258,7 +5261,6 @@ pub fn LockScreen(props: LockScreenProps, cx: Scope<LockScreenEvent>) -> impl In
                                                 }
                                             })
                                             .on_press(move || {
-                                                sub_control_hit.replace(true);
                                                 cx.emit(LockScreenEvent::MediaToggle);
                                             })
                                             .child(dynamic(move || {
@@ -5285,7 +5287,6 @@ pub fn LockScreen(props: LockScreenProps, cx: Scope<LockScreenEvent>) -> impl In
                                                 }
                                             })
                                             .on_press(move || {
-                                                sub_control_hit.replace(true);
                                                 cx.emit(LockScreenEvent::MediaNext);
                                             })
                                             .child(icon(IconName::SkipNext).size(px(18.0))),
@@ -5330,7 +5331,6 @@ pub fn LockScreen(props: LockScreenProps, cx: Scope<LockScreenEvent>) -> impl In
                                         }
                                     })
                                     .on_press(move || {
-                                        sub_control_hit.replace(true);
                                         kids_open.set(true);
                                     })
                                     .child(caption(text("kid's corner")))
@@ -5430,7 +5430,6 @@ pub fn LockScreen(props: LockScreenProps, cx: Scope<LockScreenEvent>) -> impl In
                     }
                 })
                 .on_press(move || {
-                    sub_control_hit.replace(true);
                     req_unlock_btn();
                 }),
         );
