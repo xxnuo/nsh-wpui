@@ -3186,7 +3186,8 @@ pub fn ImageCropper(props: ImageCropperProps, cx: Scope<ImageCropperEvent>) -> i
         update_crop(CropRect::new(cx_mid - nw * 0.5, cy_mid - nh * 0.5, nw, nh));
     };
 
-    let drag_origin = stored(None::<(f32, f32, CropRect)>);
+    let mouse_drag_origin = stored(None::<(f32, f32, CropRect)>);
+    let touch_drag_origin = stored(None::<(f32, f32, CropRect)>);
 
     let stage = view()
         .relative()
@@ -3270,6 +3271,7 @@ pub fn ImageCropper(props: ImageCropperProps, cx: Scope<ImageCropperEvent>) -> i
         .child(
             view()
                 .absolute()
+                .label("Crop selection")
                 .left(move || relative(current_crop.get().x))
                 .top(move || relative(current_crop.get().y))
                 .w(move || relative(current_crop.get().width))
@@ -3278,26 +3280,59 @@ pub fn ImageCropper(props: ImageCropperProps, cx: Scope<ImageCropperEvent>) -> i
                 .border_color(move || t.accent())
                 .cursor_pointer()
                 .on_press_down(move |ev: &PressEvent| {
-                    drag_origin.replace(Some((
-                        ev.position.x.0,
-                        ev.position.y.0,
+                    mouse_drag_origin.replace(Some((
+                        ev.page_position.x.0,
+                        ev.page_position.y.0,
                         current_crop.get_untracked(),
                     )));
                 })
                 .on_mouse_move(move |ev: &MouseEvent| {
-                    if let Some((sx, sy, base)) = drag_origin.get() {
+                    if let Some((sx, sy, base)) = mouse_drag_origin.get() {
                         let sw = props.width.get_untracked().max(1.0);
                         let sh = props.height.get_untracked().max(1.0);
-                        let dx = (ev.position.x.0 - sx) / sw;
-                        let dy = (ev.position.y.0 - sy) / sh;
+                        let dx = (ev.page_position.x.0 - sx) / sw;
+                        let dy = (ev.page_position.y.0 - sy) / sh;
                         update_crop(CropRect::new(base.x + dx, base.y + dy, base.width, base.height));
                     }
                 })
-                .on_press_up(move |_: &PressEvent| {
-                    drag_origin.replace(None);
+                .on_mouse_up(move |_: &MouseEvent| {
+                    mouse_drag_origin.replace(None);
                 })
                 .on_mouse_leave(move |_: &MouseEvent| {
-                    drag_origin.replace(None);
+                    mouse_drag_origin.replace(None);
+                })
+                .on_touch(move |ev: &TouchEvent| {
+                    let Some(pt) = ev.points.first() else {
+                        return;
+                    };
+                    match ev.phase {
+                        TouchPhase::Start => {
+                            claim_pointer(pt.id);
+                            touch_drag_origin.replace(Some((
+                                pt.page.x.0,
+                                pt.page.y.0,
+                                current_crop.get_untracked(),
+                            )));
+                        }
+                        TouchPhase::Move => {
+                            if let Some((sx, sy, base)) = touch_drag_origin.get() {
+                                let sw = props.width.get_untracked().max(1.0);
+                                let sh = props.height.get_untracked().max(1.0);
+                                let dx = (pt.page.x.0 - sx) / sw;
+                                let dy = (pt.page.y.0 - sy) / sh;
+                                update_crop(CropRect::new(
+                                    base.x + dx,
+                                    base.y + dy,
+                                    base.width,
+                                    base.height,
+                                ));
+                            }
+                        }
+                        TouchPhase::End | TouchPhase::Cancel => {
+                            touch_drag_origin.replace(None);
+                            release_pointer(pt.id);
+                        }
+                    }
                 })
                 .child(when(props.show_grid, move || {
                     view()
@@ -4076,15 +4111,16 @@ mod tests {
         crate::init();
         let confirmed = signal(SharedString::from("none"));
         let changed = signal(0_u32);
+        let last_x = signal(0_i32);
 
         view()
             .size_full()
             .p(px(tokens::SPACE_4))
             .flex_col()
             .gap(px(tokens::SPACE_3))
-            .child(text(move || {
-                format!("crop_chg={} crop_ok={}", changed.get(), confirmed.get())
-            }))
+            .child(text(move || format!("crop_chg={}", changed.get())))
+            .child(text(move || format!("crop_x={}", last_x.get())))
+            .child(text(move || format!("crop_ok={}", confirmed.get())))
             .child(
                 super_image()
                     .placeholder_label(Some("No album art".into()))
@@ -4096,7 +4132,10 @@ mod tests {
                     .aspect_ratio(CropAspectRatio::Square)
                     .width(300.0)
                     .height(200.0)
-                    .on_change(move |_: &CropRect| changed.update(|n| *n += 1))
+                    .on_change(move |r: &CropRect| {
+                        changed.update(|n| *n += 1);
+                        last_x.set((r.x * 1000.0).round() as i32);
+                    })
                     .on_confirm(move |r: &CropRect| {
                         let valid = r.x >= 0.0
                             && r.y >= 0.0
@@ -4119,11 +4158,50 @@ mod tests {
 
         // Switch aspect ratio to 16:9 -> emits Change and yields wider rect on 300x200 stage
         app.press("role:button[16:9]").unwrap();
-        app.wait_for("text:crop_chg=1 crop_ok=none").unwrap();
+        app.wait_for("text:crop_chg=1").unwrap();
 
         // Confirm crop -> valid normalized CropRect with width > height
         app.press("role:button[Crop]").unwrap();
-        app.wait_for("text:crop_chg=1 crop_ok=valid=true w>h")
-            .unwrap();
+        app.wait_for("text:crop_ok=valid=true w>h").unwrap();
+
+        // Switch back to Square (leaving horizontal room to drag) and drag right by 45pt
+        // (~0.15 of 300pt width). Using page coordinates prevents local-coordinate snapback.
+        app.press("role:button[1:1]").unwrap();
+        app.run_for(Duration::from_millis(16)).unwrap();
+        let before_x = app
+            .screen()
+            .texts()
+            .into_iter()
+            .find_map(|s| {
+                s.split_whitespace()
+                    .find_map(|tok| tok.strip_prefix("crop_x="))
+                    .and_then(|v| v.parse::<i32>().ok())
+            })
+            .expect("crop_x text before drag");
+
+        app.drag(
+            "label:Crop selection",
+            nsh_core::prelude::point(px(45.0), px(0.0)),
+            nsh_testing::DragOptions::default(),
+        )
+        .unwrap();
+        app.run_for(Duration::from_millis(16)).unwrap();
+
+        let after_x = app
+            .screen()
+            .texts()
+            .into_iter()
+            .find_map(|s| {
+                s.split_whitespace()
+                    .find_map(|tok| tok.strip_prefix("crop_x="))
+                    .and_then(|v| v.parse::<i32>().ok())
+            })
+            .expect("crop_x text after drag");
+
+        let delta_milli = after_x - before_x;
+        assert!(
+            delta_milli >= 110,
+            "expected crop.x to advance by ~0.15 (150 milli) on 45pt drag without snapback; before={before_x}, after={after_x}"
+        );
     }
 }

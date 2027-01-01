@@ -759,19 +759,6 @@ pub fn SplashScreen(props: SplashScreenProps, cx: Scope<SplashScreenEvent>) -> i
         tokens::DURATION_FAST,
         tokens::DURATION_NORMAL,
     );
-    let splash_motion = motion();
-    let was_closing = stored(false);
-    effect(move || {
-        let closing = presence.closing.get();
-        let mounted = presence.mounted.get();
-        let prev = was_closing.replace(closing);
-        if closing && !prev {
-            play_motion(&splash_motion, splash_out());
-        } else if mounted && !closing && prev {
-            splash_motion.stop();
-        }
-    });
-
     let try_dismiss = Rc::new(move || {
         if presence.closing.get_untracked() || !props.dismissible.get_untracked() {
             return;
@@ -797,6 +784,18 @@ pub fn SplashScreen(props: SplashScreenProps, cx: Scope<SplashScreenEvent>) -> i
     when(
         move || presence.mounted.get(),
         move || {
+            let splash_motion = motion();
+            let was_closing = stored(false);
+            effect(move || {
+                let closing = presence.closing.get();
+                let prev = was_closing.replace(closing);
+                if closing && !prev {
+                    play_motion(&splash_motion, splash_out());
+                } else if !closing && prev {
+                    splash_motion.reset();
+                }
+            });
+
             let dismiss_press = try_dismiss.clone();
             let dismiss_cancel = try_dismiss.clone();
             let dismiss_key = try_dismiss.clone();
@@ -1811,6 +1810,7 @@ mod tests {
             .child(text(move || format!("dismissed={}", dismissed.get())))
             .child(text(move || format!("bg={}", bg_clicks.get())))
             .child(crate::button("UnderSplash").on_press(move || bg_clicks.update(|n| *n += 1)))
+            .child(crate::button("ReopenSplash").on_press(move || open.set(true)))
             .child(
                 splash_screen()
                     .open(move || open.get())
@@ -1842,6 +1842,20 @@ mod tests {
 
         app.press("role:button[UnderSplash]").unwrap();
         app.wait_for("text:bg=1").unwrap();
+
+        // Reopen a second time after full dismissal — must render visibly (not stuck at opacity 0)
+        // and dismiss cleanly again.
+        app.press("role:button[ReopenSplash]").unwrap();
+        app.run_for(Duration::from_millis(200)).unwrap();
+        app.wait_for("text:Contoso Mail").unwrap();
+        app.press("label:Splash screen — tap to continue").unwrap();
+        app.run_for(Duration::from_millis(320)).unwrap();
+        app.wait_for("text:dismissed=2").unwrap();
+        app.wait_for_gone("text:Contoso Mail", Duration::from_millis(600))
+            .unwrap();
+
+        app.press("role:button[UnderSplash]").unwrap();
+        app.wait_for("text:bg=2").unwrap();
     }
 
     // 4. SnapView test
