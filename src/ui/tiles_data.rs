@@ -41,9 +41,9 @@ use crate::{
         icons::{IconName, icon},
         interaction::{safe_bottom, safe_left, safe_right, safe_top, touch_hit_slop},
         motion::{
-            SlideDirection, WpPresence, control_tilt, loops_paused, norm_from_point, play_motion,
-            press_tilt, slide_in, slide_out, tile_tilt, timing_fast, transition_colors,
-            trigger_wp_layout_spring, wp_ease_out, wp_spring_snappy,
+            WpPresence, control_tilt, loops_paused, norm_from_point, play_motion, press_tilt,
+            tile_tilt, timing_fast, transition_colors, trigger_wp_layout_spring, wp_ease_in,
+            wp_ease_out, wp_spring_snappy,
         },
         typography,
     },
@@ -1087,22 +1087,38 @@ pub fn JumpList(props: JumpListProps, cx: Scope<JumpListEvent>) -> impl IntoElem
     });
 
     let overlay_presence = WpPresence::with_default(move || is_open.get());
-    let overlay_motion = motion();
-    let was_open = signal(false);
-    effect(move || {
-        let open = is_open.get();
-        let prev = was_open.get_untracked();
-        was_open.set(open);
-        if open {
-            play_motion(&overlay_motion, slide_in(SlideDirection::Bottom, 24.0));
-        } else if prev {
-            play_motion(&overlay_motion, slide_out(SlideDirection::Bottom, 24.0));
-        }
-    });
 
     let grid_overlay = when(
         move || overlay_presence.mounted.get(),
         move || {
+            let overlay_motion = motion();
+            let was_open = signal(false);
+            effect(move || {
+                let open = is_open.get();
+                let prev = was_open.get_untracked();
+                was_open.set(open);
+                if open {
+                    overlay_motion.reset();
+                    play_motion(
+                        &overlay_motion,
+                        MotionSpec::new(
+                            KeyframeTiming::new(tokens::DURATION_NORMAL).easing(wp_ease_out()),
+                        )
+                        .values(MotionChannel::Scale, [1.28, 1.0])
+                        .values(MotionChannel::Opacity, [0.0, 1.0]),
+                    );
+                } else if prev {
+                    play_motion(
+                        &overlay_motion,
+                        MotionSpec::new(
+                            KeyframeTiming::new(tokens::DURATION_FAST).easing(wp_ease_in()),
+                        )
+                        .values(MotionChannel::Scale, [1.0, 1.18])
+                        .values(MotionChannel::Opacity, [1.0, 0.0]),
+                    );
+                }
+            });
+
             let available = keys.get();
             let letters = props.alphabet.get().unwrap_or_else(|| {
                 let mut v: Vec<SharedString> = vec!["#".into()];
@@ -6594,6 +6610,21 @@ mod tests {
         app.press_key("Escape").unwrap();
         assert!(app.screen().matches("text:#").unwrap());
         app.run_for(Duration::from_millis(200)).unwrap();
+        assert!(!app.screen().matches("text:#").unwrap());
+
+        // Re-opening after full close and mid-close must never stay stuck invisible.
+        app.press("role:button[Jump group a]").unwrap();
+        app.wait_for("text:#").unwrap();
+        app.run_for(Duration::from_millis(220)).unwrap();
+        app.press_key("Escape").unwrap();
+        app.run_for(Duration::from_millis(40)).unwrap();
+        // Mid-exit reopen
+        app.press("role:button[Jump group a]").unwrap();
+        app.run_for(Duration::from_millis(220)).unwrap();
+        let reopened = app.screen().layout("text:#").unwrap().unwrap();
+        assert!(!reopened.clipped);
+        app.press("text:a >> nth=1").unwrap();
+        app.run_for(Duration::from_millis(220)).unwrap();
         assert!(!app.screen().matches("text:#").unwrap());
     }
 

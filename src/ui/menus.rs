@@ -636,13 +636,18 @@ pub fn ContextMenu(props: ContextMenuProps, cx: Scope<MenuEvent>) -> impl IntoEl
                 }
             })
             .trigger(props.trigger.place(move |tr| {
-                transition_transform(tr).scale(move || {
-                    if is_open() && zoom.get() {
-                        0.94_f32
-                    } else {
-                        1.0_f32
-                    }
-                })
+                transition_transform(tr)
+                    .scale(move || {
+                        if is_open() && zoom.get() {
+                            0.94_f32
+                        } else {
+                            1.0_f32
+                        }
+                    })
+                    .style_when(is_open, |s| {
+                        s.outline(px(tokens::BORDER))
+                            .outline_color(move || t.accent())
+                    })
             }));
         if props.menu.get_untracked().is_some() {
             root = root.child(
@@ -675,12 +680,14 @@ pub struct ContextMenuTriggerProps {
 /// and scales down to `0.94` while open (when `is_zoom_enabled` is `true`).
 #[component]
 pub fn ContextMenuTrigger(props: ContextMenuTriggerProps) -> impl IntoElement {
+    let t = crate::theme::scoped_theme();
     let state = OpenContext::of("ContextMenuTrigger");
     let mode = use_context::<MenuModeContext>();
     let uses_base = mode.is_some_and(|m| m.uses_base_menu);
     let root_disabled = mode.map_or_else(|| Prop::from(false), |m| m.disabled);
     let zoom_enabled = mode.map_or_else(|| Prop::from(true), |m| m.is_zoom_enabled);
     let scale_open = state.clone();
+    let highlight_open = state.clone();
     let mut el = transition_transform(view())
         .scale(move || {
             if scale_open.get() && zoom_enabled.get() {
@@ -688,6 +695,10 @@ pub fn ContextMenuTrigger(props: ContextMenuTriggerProps) -> impl IntoElement {
             } else {
                 1.0_f32
             }
+        })
+        .style_when(move || highlight_open.get(), |s| {
+            s.outline(px(tokens::BORDER))
+                .outline_color(move || t.accent())
         })
         .child(props.children);
 
@@ -819,6 +830,9 @@ pub fn ContextMenuContent(props: ContextMenuContentProps) -> impl IntoElement {
                                     .w_full()
                                     .bg(move || t.contrast_bg())
                                     .text_color(move || t.contrast_fg())
+                                    .border_t(px(tokens::BORDER))
+                                    .border_b(px(tokens::BORDER))
+                                    .border_color(move || t.accent())
                                     .rounded(px(tokens::RADIUS))
                                     .py(px(tokens::SPACE_3))
                                     .pl(move || safe_left(0.0))

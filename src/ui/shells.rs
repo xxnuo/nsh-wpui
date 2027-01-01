@@ -2203,23 +2203,28 @@ pub fn ApplicationBar(props: ApplicationBarProps, cx: Scope<ApplicationBarEvent>
                                 })
                             })),
                         )
-                        .child(when(
-                            move || is_open.get(),
-                            move || {
-                                typography::caption(text(move || s.label.get().to_lowercase()))
-                                    .text_size(px(10.0))
-                                    .line_height(px(12.0))
-                                    .text_color(move || {
-                                        if is_disabled() {
-                                            t.disabled()
-                                        } else if is_checked() {
-                                            t.accent()
-                                        } else {
-                                            t.subtle()
-                                        }
-                                    })
-                            },
-                        ))
+                        .child(
+                            view()
+                                .h(px(12.0))
+                                .items_center()
+                                .justify_center()
+                                .pointer_events(PointerEvents::None)
+                                .bind_opacity(&drawer_presence.progress)
+                                .child(
+                                    typography::caption(text(move || s.label.get().to_lowercase()))
+                                        .text_size(px(10.0))
+                                        .line_height(px(12.0))
+                                        .text_color(move || {
+                                            if is_disabled() {
+                                                t.disabled()
+                                            } else if is_checked() {
+                                                t.accent()
+                                            } else {
+                                                t.subtle()
+                                            }
+                                        }),
+                                ),
+                        )
                         .into_element()
                 },
             ))
@@ -2315,14 +2320,10 @@ pub fn ApplicationBar(props: ApplicationBarProps, cx: Scope<ApplicationBarEvent>
                 .relative()
                 .w_full()
                 .style_with(move |s| {
-                    if !drawer_presence.mounted.get() {
-                        if props.mode.get() == AppBarMode::Mini {
-                            s.h(px(tokens::APPBAR_MINI_H))
-                        } else {
-                            s.h(px(tokens::APPBAR_H))
-                        }
+                    if !drawer_presence.mounted.get() && props.mode.get() == AppBarMode::Mini {
+                        s.h(px(tokens::APPBAR_MINI_H))
                     } else {
-                        s.min_h(px(tokens::APPBAR_H + 8.0)).py(px(tokens::SPACE_2))
+                        s.h(px(tokens::APPBAR_H))
                     }
                 })
                 .flex_row()
@@ -3831,6 +3832,12 @@ pub struct StartScreenProps {
     /// Shows the top `"start"` / `"customize"` header bar and AppList `"← apps"` bar when `true` (`false` by default for authentic Windows Phone full-bleed Start).
     #[prop(default)]
     pub show_header: Prop<bool>,
+    /// When `true`, doubles Live Tile flip intervals to simulate Windows Phone 8.1 Battery Saver throttling (`false` by default).
+    #[prop(default)]
+    pub battery_saver: Prop<bool>,
+    /// Enables a subtle staggered tile launch-wave pulse when tapping a tile (`true` by default; `Launch` still fires immediately).
+    #[prop(default = true)]
+    pub launch_wave: Prop<bool>,
     /// Data-driven pinned tiles (in addition to custom `children`).
     #[prop(default)]
     pub tiles: Prop<Vec<StartTileItem>>,
@@ -4012,6 +4019,9 @@ pub fn StartScreen(props: StartScreenProps, cx: Scope<StartScreenEvent>) -> impl
     // Drag-to-reorder state: (id, start_x, start_y, dx, dy)
     let tile_drag = signal(None::<(SharedString, f32, f32, f32, f32)>);
     let tile_drag_is_touch = signal(false);
+    // Launch wave pulse state: (generation, clicked_row)
+    let launch_pulse = signal(None::<(u64, usize)>);
+    let launch_pulse_gen = stored(0_u64);
 
     let effective_selected = computed(move || {
         if !is_editing.get() {
@@ -4213,10 +4223,38 @@ pub fn StartScreen(props: StartScreenProps, cx: Scope<StartScreenEvent>) -> impl
         let own_flipped = signal(false);
         let tick_gen = signal(0u64);
         let face_motion = motion();
+        let wave_motion = motion();
         let prev_flipped = signal(false);
 
         effect(move || {
+            let Some((pulse_gen, clicked_row)) = launch_pulse.get() else {
+                return;
+            };
+            if reduce_motion() || is_editing.get_untracked() {
+                return;
+            }
+            let my_row = slot_sig.with_untracked(|p| p.row);
+            let dist = my_row.abs_diff(clicked_row).min(6) as u64;
+            let delay_ms = dist * 22;
+            let spec = MotionSpec::new(KeyframeTiming::new(200.0).easing(wp_ease_out()))
+                .values(MotionChannel::TranslateX, [0.0, -8.0, 0.0])
+                .values(MotionChannel::Scale, [1.0, 0.96, 1.0]);
+            if delay_ms == 0 {
+                wave_motion.reset();
+                play_motion(&wave_motion, spec);
+            } else {
+                set_timeout(Duration::from_millis(delay_ms), move || {
+                    if launch_pulse.try_get().flatten().is_some_and(|(g, _)| g == pulse_gen) {
+                        wave_motion.reset();
+                        play_motion(&wave_motion, spec);
+                    }
+                });
+            }
+        });
+
+        effect(move || {
             let editing = is_editing.get();
+            let saver = props.battery_saver.get();
             let (has_live_text, list_idx) = slot_sig.with(|p| {
                 let has_back = p.item.back_content.is_some() || p.item.back_title.is_some();
                 let has_live = (has_back || p.item.subtitle.is_some())
@@ -4232,7 +4270,12 @@ pub fn StartScreen(props: StartScreenProps, cx: Scope<StartScreenEvent>) -> impl
             tick_gen.set(generation);
             if should_cycle {
                 let _cur_flip = own_flipped.get();
-                let delay_ms = 2800 + (list_idx as u64 % 6) * 750;
+                let base_delay_ms = 2800 + (list_idx as u64 % 6) * 750;
+                let delay_ms = if saver {
+                    base_delay_ms * 2
+                } else {
+                    base_delay_ms
+                };
                 set_timeout(Duration::from_millis(delay_ms), move || {
                     if tick_gen.try_get() == Some(generation)
                         && !is_editing.get_untracked()
@@ -4334,14 +4377,14 @@ pub fn StartScreen(props: StartScreenProps, cx: Scope<StartScreenEvent>) -> impl
             })
             .scale(move || {
                 if is_editing.get() && !is_selected() {
-                    0.92_f32
+                    0.88_f32
                 } else {
                     1.0_f32
                 }
             })
             .opacity(move || {
                 if is_editing.get() && !is_selected() {
-                    0.84_f32
+                    0.75_f32
                 } else {
                     1.0_f32
                 }
@@ -4351,6 +4394,7 @@ pub fn StartScreen(props: StartScreenProps, cx: Scope<StartScreenEvent>) -> impl
                     .relative()
                     .size_full()
                     .overflow_hidden()
+                    .bind_motion(&wave_motion)
                     .bg(tile_bg)
                     .text_color(tile_fg)
                     .style_when(is_transparent, |s| {
@@ -4483,6 +4527,18 @@ pub fn StartScreen(props: StartScreenProps, cx: Scope<StartScreenEvent>) -> impl
                             open_folder_id.set(next);
                             cx.emit(StartScreenEvent::FolderToggle(item.id));
                         } else {
+                            let clicked_row = slot_sig.with_untracked(|p| p.row);
+                            if props.launch_wave.get_untracked() && !reduce_motion() {
+                                let g = launch_pulse_gen.get().wrapping_add(1);
+                                launch_pulse_gen.replace(g);
+                                launch_pulse.set(Some((g, clicked_row)));
+                                set_timeout(Duration::from_millis(260), move || {
+                                    if launch_pulse.try_get().flatten().is_some_and(|(cur, _)| cur == g)
+                                    {
+                                        launch_pulse.set(None);
+                                    }
+                                });
+                            }
                             cx.emit(StartScreenEvent::Launch(item.id));
                         }
                     })
@@ -6225,5 +6281,81 @@ mod tests {
             .unwrap();
         app.press("label:All apps").unwrap();
         app.wait_for("text:Alarms").unwrap();
+    }
+
+    #[component]
+    fn StartScreenUpgradesHarness() -> impl IntoElement {
+        crate::init();
+        let editing = signal(false);
+        let saver = signal(true);
+        let launched = signal(SharedString::from("none"));
+        let tiles = vec![
+            StartTileItem::new("mail", "Mail")
+                .icon(IconName::Mail)
+                .subtitle("3 unread")
+                .size(StartTileSize::Medium),
+            StartTileItem::new("photos", "Photos")
+                .icon(IconName::Camera)
+                .size(StartTileSize::Medium),
+        ];
+
+        view()
+            .size_full()
+            .flex_col()
+            .child(
+                view()
+                    .flex_row()
+                    .gap(px(8.0))
+                    .child(text(move || format!("launched={}", launched.get())))
+                    .child(
+                        crate::button("ToggleEdit")
+                            .on_press(move || editing.set(!editing.get_untracked())),
+                    )
+                    .child(
+                        crate::button("ToggleSaver")
+                            .on_press(move || saver.set(!saver.get_untracked())),
+                    ),
+            )
+            .child(
+                view().flex_1().child(
+                    start_screen()
+                        .editing(move || Some(editing.get()))
+                        .battery_saver(move || saver.get())
+                        .launch_wave(true)
+                        .tiles(tiles)
+                        .on_launch(move |id: &SharedString| launched.set(id.clone())),
+                ),
+            )
+    }
+
+    #[test]
+    fn start_screen_battery_saver_launch_wave_and_editing_selection() {
+        let mut config = EngineConfig {
+            viewport: Viewport::new(px(390.0), px(800.0)),
+            clock: nsh_engine::Clock::manual(std::time::SystemTime::now()),
+            ..EngineConfig::new(nsh_testing::windowed_root::<StartScreenUpgradesHarness>())
+        };
+        config.environment.os = nsh_core::platform::Os::Linux;
+        let mut app = Headless::start(config).unwrap();
+        app.first_render().unwrap();
+        app.pause_clock().unwrap();
+
+        // Tapping tile fires Launch immediately even with launch_wave enabled
+        app.press("text:Mail").unwrap();
+        app.wait_for("text:launched=mail").unwrap();
+        app.run_for(Duration::from_millis(300)).unwrap();
+
+        // Battery saver toggle does not disrupt tile interaction
+        app.press("role:button[ToggleSaver]").unwrap();
+        app.press("text:Photos").unwrap();
+        app.wait_for("text:launched=photos").unwrap();
+
+        // Entering editing mode selects first tile and lets tapping switch selection
+        app.press("role:button[ToggleEdit]").unwrap();
+        app.wait_for("label:Unpin tile").unwrap();
+        app.press("text:Photos").unwrap();
+        app.run_for(Duration::from_millis(120)).unwrap();
+        // Still does not launch while editing
+        assert!(app.shows("launched=photos"));
     }
 }

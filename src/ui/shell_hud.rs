@@ -1621,28 +1621,6 @@ pub fn CortanaOverlay(
         cx.emit(CortanaOverlayEvent::OpenChange(next));
     });
 
-    let pulse_motion = motion();
-    let pulse_active = computed(move || is_open.get() && !loops_paused());
-    effect(move || {
-        if pulse_active.get() && !reduce_motion() {
-            let dur = match active_state.get() {
-                CortanaState::Listening => 900.0,
-                CortanaState::Thinking => 650.0,
-                _ => 1800.0,
-            };
-            let _ = pulse_motion.play_ignoring_reduce_motion(
-                MotionSpec::new(
-                    KeyframeTiming::new(dur)
-                        .easing(wp_ease_out())
-                        .infinite(),
-                )
-                .values(MotionChannel::Scale, [0.92, 1.08, 0.92]),
-            );
-        } else {
-            pulse_motion.stop();
-        }
-    });
-
     let submit_query = Rc::new(move |q: SharedString| {
         let trimmed = q.trim();
         if trimmed.is_empty() {
@@ -1664,6 +1642,122 @@ pub fn CortanaOverlay(
             let submit_btn = submit_query.clone();
             let submit_chip = submit_query.clone();
 
+            let outer_motion = motion();
+            let inner_motion = motion();
+            let ripple_motion = motion();
+            let band_motion = motion();
+            let anim_active =
+                computed(move || is_open.get() && !loops_paused() && !reduce_motion());
+
+            effect(move || {
+                outer_motion.reset();
+                inner_motion.reset();
+                ripple_motion.reset();
+                band_motion.reset();
+                if !anim_active.get() {
+                    return;
+                }
+                match active_state.get() {
+                    CortanaState::Idle => {
+                        let _ = outer_motion.play_ignoring_reduce_motion(
+                            MotionSpec::new(
+                                KeyframeTiming::new(2200.0)
+                                    .easing(wp_ease_out())
+                                    .infinite(),
+                            )
+                            .values(MotionChannel::Scale, [1.0, 1.08, 1.0]),
+                        );
+                        let _ = inner_motion.play_ignoring_reduce_motion(
+                            MotionSpec::new(
+                                KeyframeTiming::new(2200.0)
+                                    .easing(wp_ease_out())
+                                    .infinite(),
+                            )
+                            .values(MotionChannel::Scale, [1.0, 0.88, 1.0]),
+                        );
+                    }
+                    CortanaState::Listening => {
+                        let _ = outer_motion.play_ignoring_reduce_motion(
+                            MotionSpec::new(
+                                KeyframeTiming::new(900.0)
+                                    .easing(wp_ease_out())
+                                    .infinite(),
+                            )
+                            .values(MotionChannel::Scale, [1.0, 1.12, 1.0]),
+                        );
+                        let _ = inner_motion.play_ignoring_reduce_motion(
+                            MotionSpec::new(
+                                KeyframeTiming::new(900.0)
+                                    .easing(wp_ease_out())
+                                    .infinite(),
+                            )
+                            .values(MotionChannel::Scale, [1.0, 0.82, 1.0]),
+                        );
+                        let _ = ripple_motion.play_ignoring_reduce_motion(
+                            MotionSpec::new(
+                                KeyframeTiming::new(1300.0)
+                                    .easing(wp_ease_out())
+                                    .infinite(),
+                            )
+                            .values(MotionChannel::Scale, [1.0, 1.65])
+                            .values(MotionChannel::Opacity, [0.55, 0.0]),
+                        );
+                        let _ = band_motion.play_ignoring_reduce_motion(
+                            MotionSpec::new(
+                                KeyframeTiming::new(900.0)
+                                    .easing(wp_ease_out())
+                                    .infinite(),
+                            )
+                            .values(MotionChannel::Opacity, [0.45, 1.0, 0.45]),
+                        );
+                    }
+                    CortanaState::Thinking => {
+                        let _ = outer_motion.play_ignoring_reduce_motion(
+                            MotionSpec::new(
+                                KeyframeTiming::new(1100.0)
+                                    .easing(Easing::Linear)
+                                    .infinite(),
+                            )
+                            .values(MotionChannel::Rotate, [0.0, 360.0]),
+                        );
+                        let _ = inner_motion.play_ignoring_reduce_motion(
+                            MotionSpec::new(
+                                KeyframeTiming::new(1100.0)
+                                    .easing(wp_ease_out())
+                                    .infinite(),
+                            )
+                            .values(MotionChannel::Scale, [0.92, 1.06, 0.92]),
+                        );
+                        let _ = band_motion.play_ignoring_reduce_motion(
+                            MotionSpec::new(
+                                KeyframeTiming::new(1100.0)
+                                    .easing(Easing::Linear)
+                                    .infinite(),
+                            )
+                            .values(MotionChannel::Opacity, [0.35, 1.0, 0.35]),
+                        );
+                    }
+                    CortanaState::Speaking => {
+                        let _ = outer_motion.play_ignoring_reduce_motion(
+                            MotionSpec::new(
+                                KeyframeTiming::new(600.0)
+                                    .easing(wp_ease_out())
+                                    .infinite(),
+                            )
+                            .values(MotionChannel::Scale, [0.96, 1.08, 0.96]),
+                        );
+                        let _ = inner_motion.play_ignoring_reduce_motion(
+                            MotionSpec::new(
+                                KeyframeTiming::new(750.0)
+                                    .easing(wp_ease_out())
+                                    .infinite(),
+                            )
+                            .values(MotionChannel::Scale, [0.86, 1.12, 0.86]),
+                        );
+                    }
+                }
+            });
+
             overlay()
                 .absolute()
                 .inset_0()
@@ -1675,6 +1769,7 @@ pub fn CortanaOverlay(
                 })
                 .child(
                     view()
+                        .relative()
                         .size_full()
                         .pointer_events(move || presence.pointer_events())
                         .bind_opacity(&presence.progress)
@@ -1687,6 +1782,28 @@ pub fn CortanaOverlay(
                         .pr(move || safe_right(tokens::SPACE_6))
                         .flex_col()
                         .gap(px(tokens::SPACE_4))
+                // Signature WP8.1 full-width 3pt top Accent band (pulses in Listening/Thinking)
+                .child(
+                    view()
+                        .absolute()
+                        .top_0()
+                        .left_0()
+                        .right_0()
+                        .h(px(3.0))
+                        .pointer_events(PointerEvents::None)
+                        .bg(move || t.accent().opacity(0.35))
+                        .child(
+                            view()
+                                .size_full()
+                                .bg(move || match active_state.get() {
+                                    CortanaState::Listening | CortanaState::Thinking => {
+                                        t.accent_light()
+                                    }
+                                    _ => t.accent(),
+                                })
+                                .bind_motion(&band_motion),
+                        ),
+                )
                 // Top minimal header + right Notebook / Close buttons
                 .child(
                     view()
@@ -1766,20 +1883,68 @@ pub fn CortanaOverlay(
                                 })
                                 .child(
                                     view()
+                                        .relative()
                                         .size(px(88.0))
-                                        .rounded_full()
-                                        .border(px(5.0))
-                                        .border_color(move || t.accent())
                                         .items_center()
                                         .justify_center()
-                                        .bind_motion(&pulse_motion)
+                                        // Expanding ripple ring (Listening state)
+                                        .child(when(
+                                            move || active_state.get() == CortanaState::Listening,
+                                            move || {
+                                                view()
+                                                    .absolute()
+                                                    .inset_0()
+                                                    .rounded_full()
+                                                    .border(px(2.0))
+                                                    .border_color(move || t.accent_light())
+                                                    .pointer_events(PointerEvents::None)
+                                                    .bind_motion(&ripple_motion)
+                                            },
+                                        ))
+                                        // Faint guide halo visible during Thinking gapped spin
+                                        .child(when(
+                                            move || active_state.get() == CortanaState::Thinking,
+                                            move || {
+                                                view()
+                                                    .absolute()
+                                                    .inset_0()
+                                                    .rounded_full()
+                                                    .border(px(5.0))
+                                                    .border_color(move || t.accent().opacity(0.22))
+                                                    .pointer_events(PointerEvents::None)
+                                            },
+                                        ))
+                                        // Independent outer ring (gapped dual-arc when Thinking)
                                         .child(
                                             view()
-                                                .size(px(64.0))
+                                                .absolute()
+                                                .inset_0()
+                                                .rounded_full()
+                                                .style_with(move |s| {
+                                                    if active_state.get() == CortanaState::Thinking {
+                                                        s.border_t(px(5.0))
+                                                            .border_b(px(5.0))
+                                                            .border_l(px(0.0))
+                                                            .border_r(px(0.0))
+                                                            .border_color(move || t.accent())
+                                                    } else {
+                                                        s.border(px(5.0))
+                                                            .border_color(move || t.accent())
+                                                    }
+                                                })
+                                                .pointer_events(PointerEvents::None)
+                                                .bind_motion(&outer_motion),
+                                        )
+                                        // Independent inner ring (counter-phase pulse / speech cadence)
+                                        .child(
+                                            view()
+                                                .size(px(60.0))
                                                 .rounded_full()
                                                 .border(px(5.0))
                                                 .border_color(move || t.accent_light())
-                                                .bg(move || t.accent().opacity(0.18)),
+                                                .bg(move || t.accent().opacity(0.18))
+                                                .pointer_events(PointerEvents::None)
+                                                .bind_motion(&inner_motion),
                                         ),
                                 ),
                         )
@@ -2767,5 +2932,75 @@ mod tests {
         app.press_key("Escape").unwrap();
         app.run_for(Duration::from_millis(220)).unwrap();
         assert!(!app.shows("cortana"));
+    }
+
+    #[component]
+    fn CortanaFourStatesHarness() -> impl IntoElement {
+        crate::init();
+        let open = signal(true);
+        let state = signal(CortanaState::Idle);
+        view()
+            .size_full()
+            .flex_col()
+            .child(crate::button("OpenCortana").on_press(move || open.set(true)))
+            .child(crate::button("StateIdle").on_press(move || state.set(CortanaState::Idle)))
+            .child(
+                crate::button("StateListen")
+                    .on_press(move || state.set(CortanaState::Listening)),
+            )
+            .child(
+                crate::button("StateThink")
+                    .on_press(move || state.set(CortanaState::Thinking)),
+            )
+            .child(
+                crate::button("StateSpeak")
+                    .on_press(move || state.set(CortanaState::Speaking)),
+            )
+            .child(
+                cortana_overlay()
+                    .open(move || Some(open.get()))
+                    .state(move || Some(state.get()))
+                    .on_open_change(move |v: &bool| open.set(*v)),
+            )
+    }
+
+    #[test]
+    fn cortana_overlay_cycles_four_ring_states_and_reopens_cleanly() {
+        let mut config = EngineConfig {
+            viewport: Viewport::new(px(390.0), px(800.0)),
+            clock: nsh_engine::Clock::manual(std::time::SystemTime::now()),
+            ..EngineConfig::new(nsh_testing::windowed_root::<CortanaFourStatesHarness>())
+        };
+        config.environment.os = nsh_core::platform::Os::Linux;
+        let mut app = Headless::start(config).unwrap();
+        app.first_render().unwrap();
+        app.pause_clock().unwrap();
+
+        app.wait_for("text:what can i help with?").unwrap();
+        app.run_for(Duration::from_millis(120)).unwrap();
+
+        // Close and reopen twice (including mid-exit) without locking invisible
+        app.press_key("Escape").unwrap();
+        app.run_for(Duration::from_millis(220)).unwrap();
+        assert!(!app.shows("what can i help with?"));
+
+        app.press("role:button[StateListen]").unwrap();
+        app.press("role:button[OpenCortana]").unwrap();
+        app.wait_for("text:listening...").unwrap();
+        app.run_for(Duration::from_millis(150)).unwrap();
+
+        app.press_key("Escape").unwrap();
+        app.run_for(Duration::from_millis(220)).unwrap();
+        app.press("role:button[StateThink]").unwrap();
+        app.press("role:button[OpenCortana]").unwrap();
+        app.wait_for("text:thinking...").unwrap();
+        app.run_for(Duration::from_millis(150)).unwrap();
+
+        app.press_key("Escape").unwrap();
+        app.run_for(Duration::from_millis(220)).unwrap();
+        app.press("role:button[StateSpeak]").unwrap();
+        app.press("role:button[OpenCortana]").unwrap();
+        app.wait_for("text:speaking...").unwrap();
+        app.run_for(Duration::from_millis(150)).unwrap();
     }
 }

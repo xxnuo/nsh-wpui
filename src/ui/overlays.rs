@@ -4142,6 +4142,7 @@ pub fn ActionCenter(props: ActionCenterProps, cx: Scope<ActionCenterEvent>) -> i
         cx.emit(ActionCenterEvent::OpenChange(open));
     });
     let own_toggles = signal(HashMap::<SharedString, bool>::new());
+    let saved_radios = signal(None::<HashMap<SharedString, bool>>);
     let shown = state.clone();
     let close_sheet = state.clone();
     let close_handle = state.clone();
@@ -4180,6 +4181,13 @@ pub fn ActionCenter(props: ActionCenterProps, cx: Scope<ActionCenterEvent>) -> i
             let qa_opt = props.quick_actions.get();
             let is_controlled_qa = qa_opt.is_some();
             let actions = qa_opt.unwrap_or_else(default_quick_actions);
+            let radio_defaults: Rc<Vec<(SharedString, bool)>> = Rc::new(
+                actions
+                    .iter()
+                    .filter(|qa| matches!(qa.id.as_ref(), "wifi" | "bluetooth" | "cellular"))
+                    .map(|qa| (qa.id.clone(), qa.active))
+                    .collect(),
+            );
 
             let notifs = props.notifications.get();
             let mut groups: Vec<(SharedString, Vec<NotificationItem>)> = Vec::new();
@@ -4269,6 +4277,7 @@ pub fn ActionCenter(props: ActionCenterProps, cx: Scope<ActionCenterEvent>) -> i
                             let id = qa.id.clone();
                             let id_click = qa.id.clone();
                             let controlled_active = qa.active;
+                            let radio_defaults = radio_defaults.clone();
                             let active = move || {
                                 if is_controlled_qa {
                                     controlled_active
@@ -4287,9 +4296,38 @@ pub fn ActionCenter(props: ActionCenterProps, cx: Scope<ActionCenterEvent>) -> i
                                     let next = *next;
                                     trigger_haptic(WpHaptic::Selection);
                                     if !is_controlled_qa {
-                                        own_toggles.update(|m| {
-                                            m.insert(id_click.clone(), next);
-                                        });
+                                        if id_click == "airplane" {
+                                            if next {
+                                                let mut snapshot = HashMap::new();
+                                                own_toggles.update(|m| {
+                                                    m.insert(id_click.clone(), true);
+                                                    for (rk, rdef) in radio_defaults.iter() {
+                                                        let prev = m
+                                                            .get(rk)
+                                                            .copied()
+                                                            .unwrap_or(*rdef);
+                                                        snapshot.insert(rk.clone(), prev);
+                                                        m.insert(rk.clone(), false);
+                                                    }
+                                                });
+                                                saved_radios.set(Some(snapshot));
+                                            } else {
+                                                let restored = saved_radios.get_untracked();
+                                                saved_radios.set(None);
+                                                own_toggles.update(|m| {
+                                                    m.insert(id_click.clone(), false);
+                                                    if let Some(prev_map) = restored {
+                                                        for (rk, was_on) in prev_map {
+                                                            m.insert(rk, was_on);
+                                                        }
+                                                    }
+                                                });
+                                            }
+                                        } else {
+                                            own_toggles.update(|m| {
+                                                m.insert(id_click.clone(), next);
+                                            });
+                                        }
                                     }
                                     if id_click == "theme" {
                                         let next_mode = match t.mode() {
@@ -4598,6 +4636,8 @@ pub struct LockScreenProps {
     /// Whether media playback is currently active.
     #[prop(default)]
     pub media_playing: Prop<bool>,
+    /// Optional album artwork URI/path displayed as the lock screen wallpaper while `media_playing` is `true`.
+    pub media_artwork: Prop<Option<SharedString>>,
     /// Uses an accent-tinted backdrop instead of pure `background` (default `false`).
     #[prop(default)]
     pub wallpaper_accent: Prop<bool>,
@@ -4698,7 +4738,10 @@ pub fn LockScreen(props: LockScreenProps, cx: Scope<LockScreenEvent>) -> impl In
     let tracker = VelocityTracker::new();
     let unlocking = stored(false);
     let unlock_gen = stored(0_u64);
+    let bounce_gen = stored(0_u64);
     let touch_swipe_start = stored(None::<(f32, f32)>);
+    let canvas_mouse_down = stored(None::<(f32, f32)>);
+    let sub_control_hit = stored(false);
     let pin_stage = signal(false);
     let pin_error = signal(None::<SharedString>);
     let kids_open = signal(false);
@@ -4719,6 +4762,7 @@ pub fn LockScreen(props: LockScreenProps, cx: Scope<LockScreenEvent>) -> impl In
             if now_locked {
                 unlocking.replace(false);
                 unlock_gen.replace(unlock_gen.get().wrapping_add(1));
+                bounce_gen.replace(bounce_gen.get().wrapping_add(1));
                 drag_y_val.replace(0.0);
                 drag_x_val.replace(0.0);
                 curtain_y.set(0.0);
@@ -4793,6 +4837,31 @@ pub fn LockScreen(props: LockScreenProps, cx: Scope<LockScreenEvent>) -> impl In
         };
 
         let wallpaper_layer = dynamic(move || {
+            if props.media_playing.get()
+                && let Some(artwork) = props
+                    .media_artwork
+                    .get()
+                    .filter(|s| !s.trim().is_empty())
+            {
+                return Some(
+                    view()
+                        .absolute()
+                        .inset_0()
+                        .pointer_events(PointerEvents::None)
+                        .child(
+                            image(ImageSrc::from(artwork))
+                                .size_full()
+                                .object_fit(ResizeMode::Cover),
+                        )
+                        .child(
+                            view()
+                                .absolute()
+                                .inset_0()
+                                .bg(move || t.scrim().opacity(0.35)),
+                        )
+                        .into_element(),
+                );
+            }
             let mode = props.wallpaper_mode.get();
             match mode {
                 LockWallpaperMode::Photo => {
@@ -4938,10 +5007,36 @@ pub fn LockScreen(props: LockScreenProps, cx: Scope<LockScreenEvent>) -> impl In
                 }
             })
         };
+        let trigger_hint_bounce: Rc<dyn Fn()> = Rc::new(move || {
+            if reduce_motion()
+                || presence.closing.get_untracked()
+                || unlocking.get()
+                || pin_stage.get_untracked()
+                || kids_open.get_untracked()
+            {
+                return;
+            }
+            let g = bounce_gen.get().wrapping_add(1);
+            bounce_gen.replace(g);
+            drag_y_val.replace(-48.0);
+            let _ = curtain_y.spring(-48.0, wp_spring_snappy());
+            set_timeout(Duration::from_millis(180), move || {
+                if bounce_gen.get() == g
+                    && !unlocking.get()
+                    && !presence.closing.get_untracked()
+                {
+                    drag_y_val.replace(0.0);
+                    let _ = curtain_y.spring(0.0, wp_spring_snappy());
+                }
+            });
+        });
+
         let finish_touch = finish_drag;
         let t_touch = tracker.clone();
         let req_unlock_key = request_unlock.clone();
         let req_unlock_wheel = request_unlock.clone();
+        let bounce_touch = trigger_hint_bounce.clone();
+        let bounce_mouse = trigger_hint_bounce;
 
         let curtain = attach_wheel_step(
             view()
@@ -5003,6 +5098,25 @@ pub fn LockScreen(props: LockScreenProps, cx: Scope<LockScreenEvent>) -> impl In
                         _ => {}
                     }
                 })
+                .on_press_down(move |e: &PressEvent| {
+                    if presence.closing.get_untracked()
+                        || unlocking.get()
+                        || pin_stage.get_untracked()
+                        || kids_open.get_untracked()
+                    {
+                        return;
+                    }
+                    canvas_mouse_down.replace(Some((e.page_position.x.0, e.page_position.y.0)));
+                })
+                .on_mouse_up(move |e: &MouseEvent| {
+                    let was_sub = sub_control_hit.replace(false);
+                    if let Some((sx, sy)) = canvas_mouse_down.replace(None)
+                        && !was_sub
+                        && (e.page_position.x.0 - sx).hypot(e.page_position.y.0 - sy) < 8.0
+                    {
+                        bounce_mouse();
+                    }
+                })
                 .on_touch(move |e: &TouchEvent| {
                     let Some(pt) = e.points.first() else {
                         return;
@@ -5014,6 +5128,7 @@ pub fn LockScreen(props: LockScreenProps, cx: Scope<LockScreenEvent>) -> impl In
                             if presence.closing.get_untracked() || unlocking.get() {
                                 return;
                             }
+                            bounce_gen.replace(bounce_gen.get().wrapping_add(1));
                             touch_swipe_start.replace(Some((x, y)));
                             t_touch.reset();
                             t_touch.push(x, y, e.timestamp);
@@ -5036,7 +5151,20 @@ pub fn LockScreen(props: LockScreenProps, cx: Scope<LockScreenEvent>) -> impl In
                                 t_touch.push(x, y, e.timestamp);
                             }
                         }
-                        TouchPhase::End | TouchPhase::Cancel => {
+                        TouchPhase::End => {
+                            let was_sub = sub_control_hit.replace(false);
+                            if let Some((sx, sy)) = touch_swipe_start.replace(None) {
+                                if !was_sub && (x - sx).hypot(y - sy) < 8.0 {
+                                    drag_x_val.replace(0.0);
+                                    curtain_x.set(0.0);
+                                    bounce_touch();
+                                } else {
+                                    finish_touch();
+                                }
+                            }
+                        }
+                        TouchPhase::Cancel => {
+                            sub_control_hit.replace(false);
                             if touch_swipe_start.replace(None).is_some() {
                                 finish_touch();
                             }
@@ -5100,7 +5228,18 @@ pub fn LockScreen(props: LockScreenProps, cx: Scope<LockScreenEvent>) -> impl In
                                             .cursor_pointer()
                                             .p(px(tokens::SPACE_2))
                                             .hit_slop(touch_hit_slop(34.0, 34.0))
-                                            .on_press(move || cx.emit(LockScreenEvent::MediaPrev))
+                                            .on_press_down(move |_: &PressEvent| {
+                                                sub_control_hit.replace(true);
+                                            })
+                                            .on_touch(move |e: &TouchEvent| {
+                                                if e.phase == TouchPhase::Start {
+                                                    sub_control_hit.replace(true);
+                                                }
+                                            })
+                                            .on_press(move || {
+                                                sub_control_hit.replace(true);
+                                                cx.emit(LockScreenEvent::MediaPrev);
+                                            })
                                             .child(icon(IconName::SkipPrev).size(px(18.0))),
                                     )
                                     .child(
@@ -5110,7 +5249,18 @@ pub fn LockScreen(props: LockScreenProps, cx: Scope<LockScreenEvent>) -> impl In
                                             .cursor_pointer()
                                             .p(px(tokens::SPACE_2))
                                             .hit_slop(touch_hit_slop(34.0, 34.0))
-                                            .on_press(move || cx.emit(LockScreenEvent::MediaToggle))
+                                            .on_press_down(move |_: &PressEvent| {
+                                                sub_control_hit.replace(true);
+                                            })
+                                            .on_touch(move |e: &TouchEvent| {
+                                                if e.phase == TouchPhase::Start {
+                                                    sub_control_hit.replace(true);
+                                                }
+                                            })
+                                            .on_press(move || {
+                                                sub_control_hit.replace(true);
+                                                cx.emit(LockScreenEvent::MediaToggle);
+                                            })
                                             .child(dynamic(move || {
                                                 icon(if props.media_playing.get() {
                                                     IconName::Pause
@@ -5126,7 +5276,18 @@ pub fn LockScreen(props: LockScreenProps, cx: Scope<LockScreenEvent>) -> impl In
                                             .label("Next track")
                                             .cursor_pointer()
                                             .p(px(tokens::SPACE_2))
-                                            .on_press(move || cx.emit(LockScreenEvent::MediaNext))
+                                            .on_press_down(move |_: &PressEvent| {
+                                                sub_control_hit.replace(true);
+                                            })
+                                            .on_touch(move |e: &TouchEvent| {
+                                                if e.phase == TouchPhase::Start {
+                                                    sub_control_hit.replace(true);
+                                                }
+                                            })
+                                            .on_press(move || {
+                                                sub_control_hit.replace(true);
+                                                cx.emit(LockScreenEvent::MediaNext);
+                                            })
                                             .child(icon(IconName::SkipNext).size(px(18.0))),
                                     ),
                             )
@@ -5160,7 +5321,18 @@ pub fn LockScreen(props: LockScreenProps, cx: Scope<LockScreenEvent>) -> impl In
                                     .flex_row()
                                     .items_center()
                                     .gap(px(tokens::SPACE_1))
-                                    .on_press(move || kids_open.set(true))
+                                    .on_press_down(move |_: &PressEvent| {
+                                        sub_control_hit.replace(true);
+                                    })
+                                    .on_touch(move |e: &TouchEvent| {
+                                        if e.phase == TouchPhase::Start {
+                                            sub_control_hit.replace(true);
+                                        }
+                                    })
+                                    .on_press(move || {
+                                        sub_control_hit.replace(true);
+                                        kids_open.set(true);
+                                    })
                                     .child(caption(text("kid's corner")))
                                     .child(icon(IconName::ChevronRight).size(px(12.0)))
                             },
@@ -5249,7 +5421,18 @@ pub fn LockScreen(props: LockScreenProps, cx: Scope<LockScreenEvent>) -> impl In
                 .cursor_pointer()
                 .w_full()
                 .h(px(tokens::TOUCH_TARGET))
-                .on_press(move || req_unlock_btn()),
+                .on_press_down(move |_: &PressEvent| {
+                    sub_control_hit.replace(true);
+                })
+                .on_touch(move |e: &TouchEvent| {
+                    if e.phase == TouchPhase::Start {
+                        sub_control_hit.replace(true);
+                    }
+                })
+                .on_press(move || {
+                    sub_control_hit.replace(true);
+                    req_unlock_btn();
+                }),
         );
 
         let pin_overlay = when(
@@ -5682,6 +5865,9 @@ pub fn TaskSwitcher(props: TaskSwitcherProps, cx: Scope<TaskSwitcherEvent>) -> i
                                                 let card_accent = card.accent;
                                                 let card_swipe = stored(None::<(f32, f32)>);
                                                 let card_swiped = stored(false);
+                                                let card_drag_y = animated_value(0.0_f32);
+                                                let card_opacity = card_drag_y
+                                                    .interpolate(&[0.0, 220.0], &[1.0, 0.15]);
                                                 let header_bg = move || match card_accent {
                                                     Some(a) => {
                                                         let c = t.theme().with_accent(a).accent();
@@ -5701,6 +5887,8 @@ pub fn TaskSwitcher(props: TaskSwitcherProps, cx: Scope<TaskSwitcherEvent>) -> i
                                                     .flex_shrink_0()
                                                     .w(px(220.0))
                                                     .h(px(320.0))
+                                                    .bind_translate_y(&card_drag_y)
+                                                    .bind_opacity(&card_opacity)
                                                     .flex_col()
                                                     .bg(move || t.background())
                                                     .rounded(px(tokens::RADIUS))
@@ -5722,6 +5910,17 @@ pub fn TaskSwitcher(props: TaskSwitcherProps, cx: Scope<TaskSwitcherEvent>) -> i
                                                                 card_swiped.replace(false);
                                                                 card_swipe.replace(Some((x, y)));
                                                             }
+                                                            TouchPhase::Move => {
+                                                                if let Some((sx, sy)) = card_swipe.get() {
+                                                                    let dx = x - sx;
+                                                                    let dy = y - sy;
+                                                                    if dy > 0.0 && dy > dx.abs() * 0.8 {
+                                                                        card_drag_y.set(dy.clamp(0.0, 240.0));
+                                                                    } else {
+                                                                        card_drag_y.set(0.0);
+                                                                    }
+                                                                }
+                                                            }
                                                             TouchPhase::End => {
                                                                 if let Some((sx, sy)) = card_swipe.replace(None) {
                                                                     let dx = x - sx;
@@ -5729,16 +5928,36 @@ pub fn TaskSwitcher(props: TaskSwitcherProps, cx: Scope<TaskSwitcherEvent>) -> i
                                                                     if dy > 64.0 && dy.abs() > dx.abs() * 1.3 {
                                                                         card_swiped.replace(true);
                                                                         trigger_haptic(WpHaptic::Medium);
+                                                                        if !reduce_motion() {
+                                                                            let _ = card_drag_y.spring(
+                                                                                220.0,
+                                                                                wp_spring_snappy(),
+                                                                            );
+                                                                        }
                                                                         cx.emit(TaskSwitcherEvent::CloseTask(
                                                                             id_swipe_close.clone(),
                                                                         ));
+                                                                    } else if reduce_motion() {
+                                                                        card_drag_y.set(0.0);
+                                                                    } else {
+                                                                        let _ = card_drag_y.spring(
+                                                                            0.0,
+                                                                            wp_spring_snappy(),
+                                                                        );
                                                                     }
                                                                 }
                                                             }
                                                             TouchPhase::Cancel => {
                                                                 card_swipe.replace(None);
+                                                                if reduce_motion() {
+                                                                    card_drag_y.set(0.0);
+                                                                } else {
+                                                                    let _ = card_drag_y.spring(
+                                                                        0.0,
+                                                                        wp_spring_snappy(),
+                                                                    );
+                                                                }
                                                             }
-                                                            TouchPhase::Move => {}
                                                         }
                                                     })
                                                     // Header strip + close button
@@ -6039,5 +6258,121 @@ mod tests {
         app.run_for(Duration::from_millis(220)).unwrap();
         app.wait_for_gone("text:Swivel Dialog", Duration::from_millis(500))
             .unwrap();
+    }
+
+    #[component]
+    fn StageOneOverlaysUpgradeHarness() -> impl IntoElement {
+        crate::init();
+        let ac_open = signal(true);
+        let lock_open = signal(false);
+        let switcher_open = signal(false);
+        let closed_task = signal(SharedString::from("none"));
+        let unlocked = signal(0_u32);
+        let tasks = vec![
+            TaskCard::new("mail", "Mail").subtitle("Inbox"),
+            TaskCard::new("music", "Music").subtitle("Now Playing"),
+        ];
+
+        view()
+            .size_full()
+            .flex_col()
+            .child(text(move || format!("unlocked={}", unlocked.get())))
+            .child(text(move || format!("closed={}", closed_task.get())))
+            .child(crate::button("ShowLock").on_press(move || lock_open.set(true)))
+            .child(crate::button("ShowSwitcher").on_press(move || switcher_open.set(true)))
+            .child(
+                action_center()
+                    .open(move || Some(ac_open.get()))
+                    .on_open_change(move |v: &bool| ac_open.set(*v)),
+            )
+            .child(
+                lock_screen()
+                    .locked(move || Some(lock_open.get()))
+                    .time(Some("09:41".into()))
+                    .media_title(Some("Midnight City".into()))
+                    .media_playing(true)
+                    .media_artwork(Some("data:image/png;base64,iVBORw0KGgo=".into()))
+                    .on_locked_change(move |v: &bool| lock_open.set(*v))
+                    .on_unlock(move || unlocked.update(|n| *n += 1)),
+            )
+            .child(
+                task_switcher()
+                    .open(move || Some(switcher_open.get()))
+                    .tasks(tasks)
+                    .on_open_change(move |v: &bool| switcher_open.set(*v))
+                    .on_close_task(move |id: &SharedString| closed_task.set(id.clone())),
+            )
+    }
+
+    #[test]
+    fn action_center_airplane_memory_lockscreen_bounce_and_task_switcher_swipe() {
+        let mut config = EngineConfig {
+            viewport: Viewport::new(px(360.0), px(720.0)),
+            clock: nsh_engine::Clock::manual(std::time::SystemTime::now()),
+            ..EngineConfig::new(nsh_testing::windowed_root::<StageOneOverlaysUpgradeHarness>())
+        };
+        config.environment.os = nsh_core::platform::Os::Linux;
+        let mut app = Headless::start(config).unwrap();
+        app.first_render().unwrap();
+        app.pause_clock().unwrap();
+
+        let pressed = |app: &Headless, name: &str| {
+            let sel = format!("role:button[{name}]");
+            app.screen()
+                .accessibility(Some(&sel))
+                .unwrap()
+                .unwrap()
+                .pressed
+        };
+
+        // ActionCenter default: wi-fi is active, bluetooth is inactive
+        assert_eq!(pressed(&app, "wi-fi"), Some(Checked::True));
+        assert_eq!(pressed(&app, "bluetooth"), Some(Checked::False));
+        // Enable bluetooth, then enable airplane mode -> both wi-fi & bluetooth turn off
+        app.press("role:button[bluetooth]").unwrap();
+        assert_eq!(pressed(&app, "bluetooth"), Some(Checked::True));
+        app.press("role:button[airplane mode]").unwrap();
+        assert_eq!(pressed(&app, "airplane mode"), Some(Checked::True));
+        assert_eq!(pressed(&app, "wi-fi"), Some(Checked::False));
+        assert_eq!(pressed(&app, "bluetooth"), Some(Checked::False));
+        // Disable airplane mode -> wi-fi & bluetooth restore to active
+        app.press("role:button[airplane mode]").unwrap();
+        assert_eq!(pressed(&app, "airplane mode"), Some(Checked::False));
+        assert_eq!(pressed(&app, "wi-fi"), Some(Checked::True));
+        assert_eq!(pressed(&app, "bluetooth"), Some(Checked::True));
+        app.press("label:Close Action Center").unwrap();
+        app.run_for(Duration::from_millis(250)).unwrap();
+
+        // LockScreen renders with media_artwork and tapping clock (<8pt) triggers hint bounce (stays locked)
+        app.press("role:button[ShowLock]").unwrap();
+        app.wait_for("text:09:41").unwrap();
+        app.drag(
+            "text:09:41",
+            Point::new(px(0.0), px(-2.0)),
+            DragOptions::default(),
+        )
+        .unwrap();
+        app.run_for(Duration::from_millis(80)).unwrap();
+        assert!(app.shows("unlocked=0"));
+        assert!(app.shows("09:41"));
+        app.run_for(Duration::from_millis(320)).unwrap();
+        assert!(app.shows("unlocked=0"));
+        assert!(app.shows("09:41"));
+        // Pressing Unlock still unlocks immediately
+        app.press("label:Unlock").unwrap();
+        app.run_for(Duration::from_millis(260)).unwrap();
+        app.wait_for("text:unlocked=1").unwrap();
+
+        // TaskSwitcher downward swipe closes task
+        app.press("role:button[ShowSwitcher]").unwrap();
+        app.wait_for("text:RUNNING APPS").unwrap();
+        app.drag(
+            "role:button[Mail]",
+            Point::new(px(0.0), px(120.0)),
+            DragOptions::default(),
+        )
+        .unwrap();
+        app.run_for(Duration::from_millis(200)).unwrap();
+        app.wait_for("text:closed=mail").unwrap();
     }
 }

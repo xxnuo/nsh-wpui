@@ -61,6 +61,52 @@ pub enum WpSound {
     DtmfHash,
     /// Classic Windows Phone chime ringtone motif.
     Ringtone,
+    /// Classic Nokia Tune ringtone (`180 BPM`, triangle wave).
+    NokiaTune,
+    /// Lumia Calling melodic ringtone (`140 BPM`, sine wave).
+    LumiaCalling,
+    /// Bright Xylophone triad ringtone (`200 BPM`, sine wave).
+    Xylophone,
+    /// Two-note Windows Ding notification chime (`120 BPM`, sine wave).
+    WindowsDing,
+    /// Classic Windows Phone Chimes ringtone (`160 BPM`, sine wave).
+    Chimes,
+    /// Crisp Digital pulse ringtone (`240 BPM`, square wave).
+    Digital,
+    /// Ascending Beacon arpeggio ringtone (`100 BPM`, sine wave).
+    Beacon,
+    /// Urgent Alarm Classic square-wave ringtone (`300 BPM`, square wave).
+    AlarmClassic,
+}
+
+const BUILTIN_RINGTONES: [WpSound; 8] = [
+    WpSound::NokiaTune,
+    WpSound::LumiaCalling,
+    WpSound::Xylophone,
+    WpSound::WindowsDing,
+    WpSound::Chimes,
+    WpSound::Digital,
+    WpSound::Beacon,
+    WpSound::AlarmClassic,
+];
+
+/// Returns the 8 built-in synthesized Windows Phone classic ringtones.
+pub fn builtin_ringtones() -> &'static [WpSound] {
+    &BUILTIN_RINGTONES
+}
+
+fn ringtone_name(sound: WpSound) -> &'static str {
+    match sound {
+        WpSound::NokiaTune => "nokia-tune",
+        WpSound::LumiaCalling => "lumia-calling",
+        WpSound::Xylophone => "xylophone",
+        WpSound::WindowsDing => "windows-ding",
+        WpSound::Chimes => "chimes",
+        WpSound::Digital => "digital",
+        WpSound::Beacon => "beacon",
+        WpSound::AlarmClassic => "alarm-classic",
+        _ => "ringtone",
+    }
 }
 
 /// Windows Phone tactile haptic feedback kind.
@@ -88,7 +134,7 @@ static VIBRATE_ENABLED: AtomicBool = AtomicBool::new(true);
 
 const SAMPLE_RATE: u32 = 22_050;
 
-static WAV_CACHE: [OnceLock<Vec<u8>>; 20] = [const { OnceLock::new() }; 20];
+static WAV_CACHE: [OnceLock<Vec<u8>>; 28] = [const { OnceLock::new() }; 28];
 
 #[derive(Clone, Default)]
 struct SoundCache(Rc<RefCell<HashMap<WpSound, Sound>>>);
@@ -185,6 +231,14 @@ impl WpFeedback {
     pub fn set_enabled(sounds: bool, vibrate: bool) {
         set_feedback_prefs(sounds, vibrate);
     }
+
+    /// Returns the kebab-case identifiers of all 8 built-in synthesized Windows Phone ringtones.
+    pub fn ringtones() -> Vec<SharedString> {
+        builtin_ringtones()
+            .iter()
+            .map(|&s| SharedString::from(ringtone_name(s)))
+            .collect()
+    }
 }
 
 /// Registers [`WpFeedback`] in the `nsh-wpui` native module registry.
@@ -239,7 +293,17 @@ fn volume_for(sound: WpSound) -> f32 {
         | WpSound::DtmfStar
         | WpSound::DtmfHash => 0.55,
         WpSound::Lock | WpSound::Unlock | WpSound::Shutter => 0.65,
-        WpSound::Notify | WpSound::Error | WpSound::Ringtone => 0.80,
+        WpSound::Notify
+        | WpSound::Error
+        | WpSound::Ringtone
+        | WpSound::NokiaTune
+        | WpSound::LumiaCalling
+        | WpSound::Xylophone
+        | WpSound::WindowsDing
+        | WpSound::Chimes
+        | WpSound::Digital
+        | WpSound::Beacon
+        | WpSound::AlarmClassic => 0.80,
     }
 }
 
@@ -265,6 +329,14 @@ fn sound_index(sound: WpSound) -> usize {
         WpSound::DtmfStar => 17,
         WpSound::DtmfHash => 18,
         WpSound::Ringtone => 19,
+        WpSound::NokiaTune => 20,
+        WpSound::LumiaCalling => 21,
+        WpSound::Xylophone => 22,
+        WpSound::WindowsDing => 23,
+        WpSound::Chimes => 24,
+        WpSound::Digital => 25,
+        WpSound::Beacon => 26,
+        WpSound::AlarmClassic => 27,
     }
 }
 
@@ -331,8 +403,207 @@ fn synthesize_wav(sound: WpSound) -> Vec<u8> {
                 (1046.50, 0.260, 0.75),
             ],
         ),
+        WpSound::NokiaTune => synth_melody(
+            sr,
+            180.0,
+            Waveform::Triangle,
+            &[
+                (Some("E5"), 0.5),
+                (Some("D5"), 0.5),
+                (Some("F#4"), 1.0),
+                (Some("G#4"), 1.0),
+                (Some("C#5"), 0.5),
+                (Some("B4"), 0.5),
+                (Some("D4"), 1.0),
+                (Some("E4"), 1.0),
+                (Some("B4"), 0.5),
+                (Some("A4"), 0.5),
+                (Some("C#4"), 1.0),
+                (Some("E4"), 1.0),
+                (Some("A4"), 3.0),
+            ],
+            0.72,
+        ),
+        WpSound::LumiaCalling => synth_melody(
+            sr,
+            140.0,
+            Waveform::Sine,
+            &[
+                (Some("E5"), 0.5),
+                (Some("G5"), 0.5),
+                (Some("B5"), 1.0),
+                (Some("A5"), 0.5),
+                (Some("G5"), 0.5),
+                (Some("E5"), 1.0),
+                (None, 0.5),
+                (Some("D5"), 0.5),
+                (Some("E5"), 0.5),
+                (Some("G5"), 1.5),
+            ],
+            0.70,
+        ),
+        WpSound::Xylophone => synth_melody(
+            sr,
+            200.0,
+            Waveform::Sine,
+            &[(Some("C6"), 0.5), (Some("E6"), 0.5), (Some("G6"), 1.0)],
+            0.72,
+        ),
+        WpSound::WindowsDing => synth_melody(
+            sr,
+            120.0,
+            Waveform::Sine,
+            &[(Some("G5"), 0.5), (Some("C6"), 1.5)],
+            0.72,
+        ),
+        WpSound::Chimes => synth_melody(
+            sr,
+            160.0,
+            Waveform::Sine,
+            &[
+                (Some("E6"), 0.5),
+                (Some("C6"), 0.5),
+                (Some("D6"), 0.5),
+                (Some("G5"), 1.5),
+                (None, 0.5),
+                (Some("G5"), 0.5),
+                (Some("D6"), 0.5),
+                (Some("E6"), 0.5),
+                (Some("C6"), 1.5),
+            ],
+            0.70,
+        ),
+        WpSound::Digital => synth_melody(
+            sr,
+            240.0,
+            Waveform::Square,
+            &[
+                (Some("A5"), 0.5),
+                (None, 0.25),
+                (Some("A5"), 0.5),
+                (None, 0.25),
+                (Some("A5"), 0.5),
+                (None, 1.0),
+            ],
+            0.55,
+        ),
+        WpSound::Beacon => synth_melody(
+            sr,
+            100.0,
+            Waveform::Sine,
+            &[(Some("C5"), 0.5), (Some("G5"), 0.5), (Some("C6"), 1.0)],
+            0.72,
+        ),
+        WpSound::AlarmClassic => synth_melody(
+            sr,
+            300.0,
+            Waveform::Square,
+            &[
+                (Some("C6"), 0.5),
+                (None, 0.25),
+                (Some("C6"), 0.5),
+                (None, 0.25),
+                (Some("C6"), 0.5),
+                (None, 0.25),
+                (Some("C6"), 0.5),
+                (None, 1.5),
+            ],
+            0.55,
+        ),
     };
     encode_wav(&samples)
+}
+
+#[derive(Clone, Copy)]
+enum Waveform {
+    Sine,
+    Triangle,
+    Square,
+}
+
+fn note_freq(note: &str) -> f32 {
+    let bytes = note.as_bytes();
+    if bytes.len() < 2 {
+        return 440.0;
+    }
+    let letter_semi: i32 = match bytes[0] {
+        b'C' => -9,
+        b'D' => -7,
+        b'E' => -5,
+        b'F' => -4,
+        b'G' => -2,
+        b'A' => 0,
+        b'B' => 2,
+        _ => 0,
+    };
+    let (accidental, oct_idx) = match bytes[1] {
+        b'#' => (1, 2),
+        b'b' => (-1, 2),
+        _ => (0, 1),
+    };
+    let octave = bytes
+        .get(oct_idx)
+        .and_then(|&b| b.is_ascii_digit().then_some((b - b'0') as i32))
+        .unwrap_or(4);
+    let semitones = (letter_semi + accidental + (octave - 4) * 12) as f32;
+    440.0 * 2.0_f32.powf(semitones / 12.0)
+}
+
+fn sample_wave(wave: Waveform, freq: f32, t: f32) -> f32 {
+    match wave {
+        Waveform::Sine => (TAU * freq * t).sin(),
+        Waveform::Triangle => {
+            let phase = (freq * t).fract();
+            4.0 * (phase - 0.5).abs() - 1.0
+        }
+        Waveform::Square => {
+            if (TAU * freq * t).sin() >= 0.0 {
+                1.0
+            } else {
+                -1.0
+            }
+        }
+    }
+}
+
+fn synth_melody(
+    sr: f32,
+    bpm: f32,
+    wave: Waveform,
+    seq: &[(Option<&str>, f32)],
+    amp: f32,
+) -> Vec<i16> {
+    let beat = 60.0 / bpm.max(1.0);
+    let decay_ln = 0.001_f32.ln();
+    let mut out = Vec::new();
+    for &(note_opt, beats) in seq {
+        let dur = (beats * beat).max(0.0);
+        let n = (sr * dur).round() as usize;
+        let Some(name) = note_opt else {
+            out.resize(out.len() + n, 0);
+            continue;
+        };
+        let freq = note_freq(name);
+        let attack_sec = 0.010_f32.min(dur * 0.5);
+        let release_end = (dur * 0.95).max(attack_sec + 0.001);
+        for i in 0..n {
+            let t = i as f32 / sr;
+            let env = if t < attack_sec {
+                if attack_sec > 0.0 {
+                    t / attack_sec
+                } else {
+                    1.0
+                }
+            } else if t < release_end {
+                let frac = (t - attack_sec) / (release_end - attack_sec);
+                (decay_ln * frac).exp()
+            } else {
+                0.0
+            };
+            out.push(to_i16(sample_wave(wave, freq, t) * env * amp));
+        }
+    }
+    out
 }
 
 fn to_i16(x: f32) -> i16 {
@@ -354,18 +625,18 @@ fn synth_click(sr: f32, dur: f32, f_start: f32, f_end: f32, amp: f32) -> Vec<i16
 }
 
 fn synth_shutter(sr: f32) -> Vec<i16> {
-    let n = (sr * 0.045) as usize;
-    let mut lfsr = 0xACE1u32;
+    let dur = 0.08_f32;
+    let n = (sr * dur).round() as usize;
+    let mut rng: u32 = 0x9E37_79B9;
     (0..n)
         .map(|i| {
-            let t = i as f32 / n.max(1) as f32;
-            lfsr ^= lfsr << 13;
-            lfsr ^= lfsr >> 17;
-            lfsr ^= lfsr << 5;
-            let noise = ((lfsr & 0xFFFF) as f32 / 32768.0) - 1.0;
-            let tone = (TAU * 1350.0 * (i as f32 / sr)).sin();
-            let env = (1.0 - t).powi(2);
-            to_i16((noise * 0.45 + tone * 0.55) * env * 0.70)
+            let t = i as f32 / sr;
+            rng ^= rng << 13;
+            rng ^= rng >> 17;
+            rng ^= rng << 5;
+            let white = ((rng >> 8) as f32 / ((1u32 << 24) as f32)) * 2.0 - 1.0;
+            let env = (1.0 - (t / dur).min(1.0)).powi(2);
+            to_i16(white * env * 0.72)
         })
         .collect()
 }
@@ -437,7 +708,16 @@ mod tests {
             WpSound::DtmfStar,
             WpSound::DtmfHash,
             WpSound::Ringtone,
+            WpSound::NokiaTune,
+            WpSound::LumiaCalling,
+            WpSound::Xylophone,
+            WpSound::WindowsDing,
+            WpSound::Chimes,
+            WpSound::Digital,
+            WpSound::Beacon,
+            WpSound::AlarmClassic,
         ];
+        assert_eq!(all.len(), 28);
         for sound in all {
             let bytes = wav_bytes(sound);
             assert!(bytes.len() > 44, "WAV too short for {sound:?}");
@@ -446,7 +726,33 @@ mod tests {
             assert_eq!(&bytes[36..40], b"data");
             let riff_len = u32::from_le_bytes(bytes[4..8].try_into().unwrap()) as usize;
             assert_eq!(riff_len + 8, bytes.len());
+            let sample_rate = u32::from_le_bytes(bytes[24..28].try_into().unwrap());
+            assert_eq!(sample_rate, SAMPLE_RATE);
         }
+
+        // Shutter should synthesize ~80ms deterministic white-noise burst.
+        let shutter = wav_bytes(WpSound::Shutter);
+        let expected_samples = (SAMPLE_RATE as f32 * 0.08).round() as usize;
+        assert_eq!(shutter.len(), 44 + expected_samples * 2);
+        let has_nonzero = shutter[44..]
+            .chunks_exact(2)
+            .any(|c| i16::from_le_bytes([c[0], c[1]]) != 0);
+        assert!(has_nonzero, "shutter WAV should contain non-zero samples");
+    }
+
+    #[test]
+    fn builtin_ringtones_lists_all_eight_classic_melodies() {
+        let ringtones = builtin_ringtones();
+        assert_eq!(ringtones.len(), 8);
+        let unique: std::collections::HashSet<_> = ringtones.iter().copied().collect();
+        assert_eq!(unique.len(), 8);
+        assert_eq!(ringtones[0], WpSound::NokiaTune);
+        assert_eq!(ringtones[7], WpSound::AlarmClassic);
+
+        let tsx_names = WpFeedback::ringtones();
+        assert_eq!(tsx_names.len(), 8);
+        assert_eq!(tsx_names[0].as_ref(), "nokia-tune");
+        assert_eq!(tsx_names[7].as_ref(), "alarm-classic");
     }
 
     #[test]

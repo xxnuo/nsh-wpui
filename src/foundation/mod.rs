@@ -27,8 +27,8 @@ pub use drag_scroll::{
     wp_scroll_x,
 };
 pub use feedback::{
-    WpFeedback, WpHaptic, WpSound, feedback_prefs, play_dtmf, play_sound, set_feedback_prefs,
-    trigger_haptic,
+    WpFeedback, WpHaptic, WpSound, builtin_ringtones, feedback_prefs, play_dtmf, play_sound,
+    set_feedback_prefs, trigger_haptic,
 };
 pub use i18n::{
     LocaleInfo, WpI18n, active_language, active_locale, builtin_wpui_translations, format_currency,
