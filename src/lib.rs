@@ -62,6 +62,7 @@ pub use ui::tiles_data::*;
 pub use ui::toolkit::*;
 pub use ui::toolkit_ext::*;
 pub use ui::wp_controls::*;
+pub use ui::wp_experience::*;
 pub use ui::wp_gadgets::*;
 #[cfg(feature = "chart")]
 pub use ui::charts::*;

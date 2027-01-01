@@ -23,6 +23,7 @@ pub mod tiles_data;
 pub mod toolkit;
 pub mod toolkit_ext;
 pub mod wp_controls;
+pub mod wp_experience;
 pub mod wp_gadgets;
 
 use nsh_core::prelude::*;
@@ -54,6 +55,7 @@ pub(crate) fn register(registry: &mut Registry) {
     metro_controls::register(registry);
     metro_shell::register(registry);
     wp_controls::register(registry);
+    wp_experience::register(registry);
     wp_gadgets::register(registry);
     soft_input::register(registry);
     contract_pickers::register(registry);
