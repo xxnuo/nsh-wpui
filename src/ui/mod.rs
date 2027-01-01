@@ -8,6 +8,7 @@ pub mod contract_pickers;
 pub mod display;
 pub mod feedback;
 pub mod fields;
+pub mod flyouts;
 pub mod media;
 pub mod menus;
 pub mod navigation;
@@ -44,6 +45,7 @@ pub(crate) fn register(registry: &mut Registry) {
     #[cfg(feature = "chart")]
     charts::register(registry);
     overlays::register(registry);
+    flyouts::register(registry);
     menus::register(registry);
     media::register(registry);
     wp_controls::register(registry);

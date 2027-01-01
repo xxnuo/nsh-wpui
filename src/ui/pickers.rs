@@ -57,7 +57,7 @@ fn today_naive() -> NaiveDate {
     }
 }
 
-fn days_in_month(year: i32, month: u32) -> u32 {
+pub(crate) fn days_in_month(year: i32, month: u32) -> u32 {
     let (ny, nm) = if month >= 12 {
         (year + 1, 1)
     } else {
@@ -80,7 +80,7 @@ fn effective_hour_cycle(hc: Option<HourCycle>) -> HourCycle {
 }
 
 /// Circular AppBar icon button used in full-screen Metro DatePicker / TimePicker / ListPicker.
-fn metro_appbar_circle_button(
+pub(crate) fn metro_appbar_circle_button(
     t: crate::theme::WpThemeHandle,
     icon_name: IconName,
     label_fn: impl Fn() -> SharedString + 'static,
@@ -1257,7 +1257,7 @@ pub enum DatePickerEvent {
 /// Renders one looping Metro drum column matching WPToolkit `LoopingSelector` /
 /// `DatePickerPage.xaml` & `TimePickerPage.xaml` (prev item, accent center tile
 /// with large Semibold value + subtle sub-label, next item).
-fn metro_loop_column(
+pub(crate) fn metro_loop_column(
     t: crate::theme::WpThemeHandle,
     prev_label: impl Fn() -> SharedString + Copy + 'static,
     curr_label: impl Fn() -> SharedString + Copy + 'static,

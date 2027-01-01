@@ -47,6 +47,7 @@ pub use ui::contract_pickers::*;
 pub use ui::display::*;
 pub use ui::feedback::*;
 pub use ui::fields::*;
+pub use ui::flyouts::*;
 pub use ui::media::*;
 pub use ui::menus::*;
 pub use ui::navigation::*;
