@@ -615,6 +615,48 @@ pub fn rotate_in(clockwise: bool) -> MotionSpec {
         .values(MotionChannel::Rotate, [from, 0.0])
 }
 
+/// WP8.1 / WinRT escalator-style Flyout and MenuFlyout entrance: crisp vertical
+/// slide (`±32pt -> 0pt`) paired with fast opacity fade-in (`180ms` [`wp_ease_out`]).
+pub fn escalator_in(from_bottom: bool) -> MotionSpec {
+    let from_y = if from_bottom { 32.0 } else { -32.0 };
+    MotionSpec::new(KeyframeTiming::new(180.0).easing(wp_ease_out()))
+        .values(MotionChannel::Opacity, [0.0, 1.0])
+        .values(MotionChannel::TranslateY, [from_y, 0.0])
+}
+
+/// WP8.1 / WinRT escalator-style Flyout and MenuFlyout exit: crisp vertical
+/// slide (`0pt -> ±24pt`) paired with fast opacity fade-out (`140ms` [`wp_ease_in`]).
+pub fn escalator_out(to_bottom: bool) -> MotionSpec {
+    let to_y = if to_bottom { 24.0 } else { -24.0 };
+    MotionSpec::new(KeyframeTiming::new(tokens::DURATION_FAST).easing(wp_ease_in()))
+        .values(MotionChannel::Opacity, [1.0, 0.0])
+        .values(MotionChannel::TranslateY, [0.0, to_y])
+}
+
+/// WinRT `PopupThemeTransition` entrance for ContentDialog and Flyout surfaces:
+/// subtle scale-in (`0.94 -> 1.0`) and opacity fade-in (`180ms` [`wp_ease_out`]).
+pub fn popup_in() -> MotionSpec {
+    MotionSpec::new(KeyframeTiming::new(180.0).easing(wp_ease_out()))
+        .values(MotionChannel::Opacity, [0.0, 1.0])
+        .values(MotionChannel::Scale, [0.94, 1.0])
+}
+
+/// WinRT `PopupThemeTransition` exit for ContentDialog and Flyout surfaces:
+/// subtle scale-out (`1.0 -> 0.94`) and opacity fade-out (`140ms` [`wp_ease_in`]).
+pub fn popup_out() -> MotionSpec {
+    MotionSpec::new(KeyframeTiming::new(tokens::DURATION_FAST).easing(wp_ease_in()))
+        .values(MotionChannel::Opacity, [1.0, 0.0])
+        .values(MotionChannel::Scale, [1.0, 0.94])
+}
+
+/// Windows Phone SplashScreen exit transition: gentle zoom-out scale (`1.0 -> 1.08`)
+/// paired with smooth opacity fade-out (`250ms` [`wp_ease_in`]).
+pub fn splash_out() -> MotionSpec {
+    MotionSpec::new(KeyframeTiming::new(tokens::DURATION_NORMAL).easing(wp_ease_in()))
+        .values(MotionChannel::Opacity, [1.0, 0.0])
+        .values(MotionChannel::Scale, [1.0, 1.08])
+}
+
 // ---- Tile Pointer Geometry -------------------------------------------------
 
 /// Converts local pointer coordinates `(x, y)` inside a box of size `(w, h)` into
@@ -732,6 +774,14 @@ mod tests {
         assert_eq!(f_out.timing.duration_ms, 250.0);
         assert_eq!(b_in.timing.duration_ms, 350.0);
         assert_eq!(b_out.timing.duration_ms, 250.0);
+
+        assert_eq!(escalator_in(true).timing.duration_ms, 180.0);
+        assert_eq!(escalator_in(false).timing.duration_ms, 180.0);
+        assert_eq!(escalator_out(true).timing.duration_ms, tokens::DURATION_FAST);
+        assert_eq!(escalator_out(false).timing.duration_ms, tokens::DURATION_FAST);
+        assert_eq!(popup_in().timing.duration_ms, 180.0);
+        assert_eq!(popup_out().timing.duration_ms, tokens::DURATION_FAST);
+        assert_eq!(splash_out().timing.duration_ms, tokens::DURATION_NORMAL);
 
         // Ensure perspective stage compiles and applies cleanly to elements.
         let _staged = wp_perspective_stage(view());

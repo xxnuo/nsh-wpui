@@ -1571,6 +1571,7 @@ fn fmt_temp(temp_f: i32, metric: bool) -> String {
     }
 }
 
+#[cfg(feature = "chart")]
 fn conv_temp_num(temp_f: f64, metric: bool) -> f64 {
     if metric {
         ((temp_f - 32.0) * 5.0 / 9.0).round()

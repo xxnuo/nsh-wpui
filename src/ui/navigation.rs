@@ -47,7 +47,7 @@ use crate::{
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default, PropEnum)]
 #[non_exhaustive]
 pub enum WpTransition {
-    /// WP Turnstile 3D Y-axis hinge entrance (`-28deg -> 0deg` forward, `24deg -> 0deg` back).
+    /// WP Turnstile 3D Y-axis hinge entrance (`-80deg -> 0deg` forward, `50deg -> 0deg` back).
     #[default]
     Turnstile,
     /// WP Continuum scale + vertical rise entrance.

@@ -34,6 +34,66 @@ pub enum ThemeMode {
     Light,
 }
 
+/// Windows Phone era preset controlling Start Screen density, tile capabilities,
+/// and classic Metro typography proportions.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default, PropEnum)]
+#[non_exhaustive]
+pub enum WpEra {
+    /// Windows Phone 7 / 7.5 Mango (2-column Start tiles, Medium/Wide only, 10 classic accents, solid tiles).
+    Wp7,
+    /// Windows Phone 8 (4-column Start tiles, Small/Medium/Wide, 20 accents, solid tiles).
+    Wp8,
+    /// Windows Phone 8.1 (6-column Start tiles, Small/Medium/Wide/Large, transparent tiles, Live Folders, Action Center).
+    #[default]
+    Wp81,
+}
+
+impl WpEra {
+    /// Default Start Screen tile column count for this era (`2` for WP7, `4` for WP8, `6` for WP8.1).
+    pub const fn start_columns(self) -> u8 {
+        match self {
+            Self::Wp7 => 2,
+            Self::Wp8 => 4,
+            Self::Wp81 => 6,
+        }
+    }
+
+    /// Whether wallpaper-passthrough transparent tiles are supported (`true` on WP8.1).
+    pub const fn supports_transparent_tiles(self) -> bool {
+        matches!(self, Self::Wp81)
+    }
+
+    /// Whether `1x1` Small tiles are supported (`true` on WP8 and WP8.1).
+    pub const fn supports_small_tiles(self) -> bool {
+        matches!(self, Self::Wp8 | Self::Wp81)
+    }
+
+    /// Whether `4x4` Large tiles are supported (`true` on WP8.1).
+    pub const fn supports_large_tiles(self) -> bool {
+        matches!(self, Self::Wp81)
+    }
+
+    /// Whether Start Screen Live Folders are supported (`true` on WP8.1).
+    pub const fn supports_live_folders(self) -> bool {
+        matches!(self, Self::Wp81)
+    }
+
+    /// Panorama hero title point size (`72.0` on WP7, `96.0` on WP8 / WP8.1).
+    pub const fn panorama_title_size(self) -> f32 {
+        match self {
+            Self::Wp7 => 72.0,
+            Self::Wp8 | Self::Wp81 => 96.0,
+        }
+    }
+
+    /// Default official accent preset for this era.
+    pub const fn default_accent(self) -> WpAccent {
+        match self {
+            Self::Wp7 | Self::Wp8 | Self::Wp81 => WpAccent::Cyan,
+        }
+    }
+}
+
 /// The 20 official Windows Phone 8 accent colors.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default, PropEnum)]
 #[non_exhaustive]
@@ -404,8 +464,11 @@ pub fn derive_accent_light(accent: Hsla) -> Hsla {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Theme {
     pub(crate) mode: ThemeMode,
+    pub(crate) high_contrast: bool,
+    pub(crate) era: WpEra,
     pub(crate) accent_name: SharedString,
     pub(crate) accent_preset: Option<WpAccent>,
+    pub(crate) source_accent: Hsla,
     pub(crate) background: Hsla,
     pub(crate) surface: Hsla,
     pub(crate) inset: Hsla,
@@ -442,6 +505,8 @@ impl Theme {
             accent.name().into(),
             Some(accent),
             accent.hsla(),
+            false,
+            WpEra::default(),
         )
     }
 
@@ -455,24 +520,130 @@ impl Theme {
         Self::new(ThemeMode::Light, accent)
     }
 
+    /// Creates a Windows Phone High Contrast Black theme (`Dark` + `high_contrast = true`).
+    pub fn high_contrast_black() -> Self {
+        Self::dark(WpAccent::Cyan).with_high_contrast(true)
+    }
+
+    /// Creates a Windows Phone High Contrast White theme (`Light` + `high_contrast = true`).
+    pub fn high_contrast_white() -> Self {
+        Self::light(WpAccent::Cyan).with_high_contrast(true)
+    }
+
     /// Creates a Windows Phone theme using one of the 10 classic WP7 accent presets.
     pub fn with_wp7_accent(mode: ThemeMode, accent: Wp7Accent) -> Self {
-        Self::build(mode, accent.name().into(), None, accent.hsla())
+        Self::build(
+            mode,
+            accent.name().into(),
+            None,
+            accent.hsla(),
+            false,
+            WpEra::default(),
+        )
     }
 
     /// Creates a Windows Phone theme using a custom `#RGB` or `#RRGGBB` hex accent.
     pub fn with_accent_hex(mode: ThemeMode, hex: &str) -> Result<Self, ThemeError> {
         let accent = parse_hex_color(hex)?;
         let normalized: SharedString = accent.to_hex().to_lowercase().into();
-        Ok(Self::build(mode, normalized, None, accent))
+        Ok(Self::build(
+            mode,
+            normalized,
+            None,
+            accent,
+            false,
+            WpEra::default(),
+        ))
     }
 
     fn build(
         mode: ThemeMode,
         accent_name: SharedString,
         accent_preset: Option<WpAccent>,
-        accent: Hsla,
+        source_accent: Hsla,
+        high_contrast: bool,
+        era: WpEra,
     ) -> Self {
+        if high_contrast {
+            return match mode {
+                ThemeMode::Dark => {
+                    let accent = c(0xFFFF00);
+                    Self {
+                        mode,
+                        high_contrast: true,
+                        era,
+                        accent_name,
+                        accent_preset,
+                        source_accent,
+                        background: c(0x000000),
+                        surface: c(0x000000),
+                        inset: c(0x000000),
+                        chrome: c(0x000000),
+                        foreground: c(0xFFFFFF),
+                        subtle: c(0xFFFFFF),
+                        dim: c(0x3FF23F),
+                        disabled: c(0x3FF23F),
+                        contrast_bg: c(0xFFFFFF),
+                        contrast_fg: c(0x000000),
+                        accent,
+                        accent_dark: derive_accent_dark(accent),
+                        accent_light: derive_accent_light(accent),
+                        on_accent: c(0x000000),
+                        border: c(0xFFFFFF),
+                        control_border: c(0xFFFFFF),
+                        input_bg: c(0x000000),
+                        input_idle: c(0x000000),
+                        input_idle_border: c(0xFFFFFF),
+                        input_fg: c(0xFFFFFF),
+                        danger: c(0xFF4040),
+                        warning: c(0xFFFF00),
+                        success: c(0x3FF23F),
+                        info: c(0x1AEBFF),
+                        scrim: ca(0x000000EB),
+                        chart: [accent, c(0x3FF23F), c(0x1AEBFF), c(0xFF4040), c(0xFFFFFF)],
+                    }
+                }
+                ThemeMode::Light => {
+                    let accent = c(0x00009F);
+                    Self {
+                        mode,
+                        high_contrast: true,
+                        era,
+                        accent_name,
+                        accent_preset,
+                        source_accent,
+                        background: c(0xFFFFFF),
+                        surface: c(0xFFFFFF),
+                        inset: c(0xFFFFFF),
+                        chrome: c(0xFFFFFF),
+                        foreground: c(0x000000),
+                        subtle: c(0x000000),
+                        dim: c(0x600000),
+                        disabled: c(0x600000),
+                        contrast_bg: c(0x000000),
+                        contrast_fg: c(0xFFFFFF),
+                        accent,
+                        accent_dark: derive_accent_dark(accent),
+                        accent_light: derive_accent_light(accent),
+                        on_accent: c(0xFFFFFF),
+                        border: c(0x000000),
+                        control_border: c(0x000000),
+                        input_bg: c(0xFFFFFF),
+                        input_idle: c(0xFFFFFF),
+                        input_idle_border: c(0x000000),
+                        input_fg: c(0x000000),
+                        danger: c(0xA00000),
+                        warning: c(0x604000),
+                        success: c(0x006000),
+                        info: c(0x00009F),
+                        scrim: ca(0xFFFFFFEB),
+                        chart: [accent, c(0x006000), c(0x604000), c(0xA00000), c(0x000000)],
+                    }
+                }
+            };
+        }
+
+        let accent = source_accent;
         let accent_dark = derive_accent_dark(accent);
         let accent_light = derive_accent_light(accent);
         let on_accent = on_accent_for(accent);
@@ -482,8 +653,11 @@ impl Theme {
                 let foreground = c(0xFFFFFF);
                 Self {
                     mode,
+                    high_contrast: false,
+                    era,
                     accent_name,
                     accent_preset,
+                    source_accent,
                     background: c(0x000000),
                     surface: c(0x1A1A1A),
                     inset: c(0x282828),
@@ -516,8 +690,11 @@ impl Theme {
                 let foreground = c(0x000000);
                 Self {
                     mode,
+                    high_contrast: false,
+                    era,
                     accent_name,
                     accent_preset,
+                    source_accent,
                     background: c(0xFFFFFF),
                     surface: c(0xF2F2F2),
                     inset: c(0xE2E2E2),
@@ -549,24 +726,69 @@ impl Theme {
         }
     }
 
-    /// Returns a clone of this theme with `mode` replaced while preserving the active accent.
+    /// Returns a clone of this theme with `mode` replaced while preserving the active
+    /// accent, high-contrast setting, and era preset.
     pub fn with_mode(&self, mode: ThemeMode) -> Self {
         Self::build(
             mode,
             self.accent_name.clone(),
             self.accent_preset,
-            self.accent,
+            self.source_accent,
+            self.high_contrast,
+            self.era,
         )
     }
 
-    /// Returns a clone of this theme with official WP8 `accent` replaced while preserving `mode`.
+    /// Returns a clone of this theme with official WP8 `accent` replaced while preserving
+    /// `mode`, high-contrast setting, and era preset.
     pub fn with_accent(&self, accent: WpAccent) -> Self {
-        Self::new(self.mode, accent)
+        Self::build(
+            self.mode,
+            accent.name().into(),
+            Some(accent),
+            accent.hsla(),
+            self.high_contrast,
+            self.era,
+        )
+    }
+
+    /// Returns a clone of this theme with high-contrast accessibility mode toggled.
+    pub fn with_high_contrast(&self, enabled: bool) -> Self {
+        Self::build(
+            self.mode,
+            self.accent_name.clone(),
+            self.accent_preset,
+            self.source_accent,
+            enabled,
+            self.era,
+        )
+    }
+
+    /// Returns a clone of this theme with the Windows Phone [`WpEra`] preset replaced.
+    pub fn with_era(&self, era: WpEra) -> Self {
+        Self::build(
+            self.mode,
+            self.accent_name.clone(),
+            self.accent_preset,
+            self.source_accent,
+            self.high_contrast,
+            era,
+        )
     }
 
     /// Active theme mode (`Dark` or `Light`).
     pub fn mode(&self) -> ThemeMode {
         self.mode
+    }
+
+    /// Returns `true` when Windows Phone high-contrast accessibility mode is active.
+    pub fn is_high_contrast(&self) -> bool {
+        self.high_contrast
+    }
+
+    /// Active Windows Phone era preset (`Wp7`, `Wp8`, or `Wp81`).
+    pub fn era(&self) -> WpEra {
+        self.era
     }
 
     /// Active accent name (preset name or lowercase hex).
@@ -855,11 +1077,36 @@ pub fn set_accent(accent: WpAccent) {
 }
 
 /// Switches the global accent to a custom `#RGB` or `#RRGGBB` hex color while
-/// preserving the active mode.
+/// preserving the active mode, high-contrast setting, and era preset.
 pub fn set_custom_accent(hex: &str) -> Result<(), ThemeError> {
-    let mode = active_theme().mode();
-    Theme::with_accent_hex(mode, hex)?.apply();
+    let cur = active_theme();
+    Theme::with_accent_hex(cur.mode(), hex)?
+        .with_high_contrast(cur.is_high_contrast())
+        .with_era(cur.era())
+        .apply();
     Ok(())
+}
+
+/// Enables or disables global Windows Phone high-contrast mode while preserving
+/// the active mode, accent, and era preset.
+pub fn set_high_contrast(enabled: bool) {
+    active_theme().with_high_contrast(enabled).apply();
+}
+
+/// Returns `true` when global Windows Phone high-contrast mode is active.
+pub fn high_contrast() -> bool {
+    active_theme().is_high_contrast()
+}
+
+/// Switches the global Windows Phone era preset (`Wp7`, `Wp8`, or `Wp81`) while
+/// preserving the active mode, accent, and high-contrast setting.
+pub fn set_era(era: WpEra) {
+    active_theme().with_era(era).apply();
+}
+
+/// Returns the currently active global Windows Phone [`WpEra`] preset.
+pub fn active_era() -> WpEra {
+    active_theme().era()
 }
 
 /// Converts HSV (`h_deg` in `0..360`, `s`/`v` in `0..=1`) into an [`AdaptiveColor`]
@@ -1052,6 +1299,8 @@ pub struct WpScope {
     pub(crate) mode: Option<ThemeMode>,
     pub(crate) accent: Option<WpAccent>,
     pub(crate) accent_hex: Option<Hsla>,
+    pub(crate) high_contrast: Option<bool>,
+    pub(crate) era: Option<WpEra>,
     pub(crate) layer: Arc<ScopedLayer>,
     pub(crate) parent: Option<Arc<WpScope>>,
 }
@@ -1065,10 +1314,26 @@ impl WpScope {
         accent_hex: Option<Hsla>,
         tokens: &ScopeTokens,
     ) -> Arc<Self> {
+        Self::over_with(parent, mode, accent, accent_hex, None, None, tokens)
+    }
+
+    /// Builds a new scope over an optional parent scope with optional high-contrast
+    /// and [`WpEra`] overrides.
+    pub fn over_with(
+        parent: Option<Arc<WpScope>>,
+        mode: Option<ThemeMode>,
+        accent: Option<WpAccent>,
+        accent_hex: Option<Hsla>,
+        high_contrast: Option<bool>,
+        era: Option<WpEra>,
+        tokens: &ScopeTokens,
+    ) -> Arc<Self> {
         Arc::new(Self {
             mode,
             accent,
             accent_hex,
+            high_contrast,
+            era,
             layer: tokens.parsed().clone(),
             parent,
         })
@@ -1077,6 +1342,16 @@ impl WpScope {
     fn effective_mode(&self) -> Option<ThemeMode> {
         self.mode
             .or_else(|| self.parent.as_deref().and_then(Self::effective_mode))
+    }
+
+    fn effective_high_contrast(&self) -> Option<bool> {
+        self.high_contrast
+            .or_else(|| self.parent.as_deref().and_then(Self::effective_high_contrast))
+    }
+
+    fn effective_era(&self) -> Option<WpEra> {
+        self.era
+            .or_else(|| self.parent.as_deref().and_then(Self::effective_era))
     }
 
     fn effective_accent_spec(&self) -> Option<(Option<WpAccent>, Hsla, SharedString)> {
@@ -1114,10 +1389,14 @@ impl WpScope {
     /// Resolves the effective [`Theme`] inside this scope given the global fallback `base`.
     pub fn resolve_theme(&self, base: &Theme) -> Theme {
         let mode = self.effective_mode().unwrap_or(base.mode);
-        let (preset, accent, accent_name) = self
-            .effective_accent_spec()
-            .unwrap_or((base.accent_preset, base.accent, base.accent_name.clone()));
-        Theme::build(mode, accent_name, preset, accent)
+        let high_contrast = self.effective_high_contrast().unwrap_or(base.high_contrast);
+        let era = self.effective_era().unwrap_or(base.era);
+        let (preset, source_accent, accent_name) = self.effective_accent_spec().unwrap_or((
+            base.accent_preset,
+            base.source_accent,
+            base.accent_name.clone(),
+        ));
+        Theme::build(mode, accent_name, preset, source_accent, high_contrast, era)
     }
 }
 
@@ -1364,6 +1643,16 @@ impl WpThemeHandle {
     /// Active [`ThemeMode`] for this scope or global app.
     pub fn mode(&self) -> ThemeMode {
         self.theme().mode
+    }
+
+    /// Returns `true` when high-contrast mode is active for this scope or global app.
+    pub fn is_high_contrast(&self) -> bool {
+        self.theme().high_contrast
+    }
+
+    /// Active [`WpEra`] preset for this scope or global app.
+    pub fn era(&self) -> WpEra {
+        self.theme().era
     }
 
     /// `PhoneBackgroundBrush`.

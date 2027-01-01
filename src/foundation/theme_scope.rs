@@ -16,8 +16,8 @@ use nsh_core::{
 };
 
 use crate::theme::{
-    ScopeTokens, Theme, ThemeMode, WpAccent, WpScope, WpScopeContext, WpThemeHandle, active_theme,
-    parse_hex_color,
+    ScopeTokens, Theme, ThemeMode, WpAccent, WpEra, WpScope, WpScopeContext, WpThemeHandle,
+    active_theme, parse_hex_color,
 };
 
 /// Provides a local Windows Phone theme scope to descendants of the current
@@ -39,9 +39,31 @@ pub fn provide_theme_scope_with<M1, M2, M3, M4>(
     accent_hex: impl IntoProp<Option<String>, M3>,
     tokens: impl IntoProp<ScopeTokens, M4>,
 ) -> WpThemeHandle {
+    provide_theme_scope_full(
+        mode,
+        accent,
+        accent_hex,
+        Reactive::Static(None),
+        Reactive::Static(None),
+        tokens,
+    )
+}
+
+/// Provides a local Windows Phone theme scope overriding `mode`, `accent`,
+/// `accent_hex`, `high_contrast`, `era`, and/or `tokens` for all descendants.
+pub fn provide_theme_scope_full<M1, M2, M3, M4, M5, M6>(
+    mode: impl IntoProp<Option<ThemeMode>, M1>,
+    accent: impl IntoProp<Option<WpAccent>, M2>,
+    accent_hex: impl IntoProp<Option<String>, M3>,
+    high_contrast: impl IntoProp<Option<bool>, M4>,
+    era: impl IntoProp<Option<WpEra>, M5>,
+    tokens: impl IntoProp<ScopeTokens, M6>,
+) -> WpThemeHandle {
     let mode = mode.into_prop();
     let accent = accent.into_prop();
     let accent_hex = accent_hex.into_prop();
+    let high_contrast = high_contrast.into_prop();
+    let era = era.into_prop();
     let tokens = tokens.into_prop();
     let parent_ctx = use_context::<WpScopeContext>();
     let merged = computed(move || {
@@ -53,11 +75,13 @@ pub fn provide_theme_scope_with<M1, M2, M3, M4>(
                 None
             }
         });
-        WpScope::over(
+        WpScope::over_with(
             parent,
             mode.get(),
             accent.get(),
             parsed_hex,
+            high_contrast.get(),
+            era.get(),
             &tokens.get(),
         )
     });
@@ -77,30 +101,43 @@ pub struct ThemeScopeProps {
     /// Overrides the accent with a custom `#RGB` or `#RRGGBB` hex string inside.
     #[prop(default)]
     pub accent_hex: Prop<Option<String>>,
+    /// Enables or disables Windows Phone high-contrast accessibility mode inside this subtree.
+    #[prop(default)]
+    pub high_contrast: Prop<Option<bool>>,
+    /// Overrides the Windows Phone era preset (`"wp7"`, `"wp8"`, or `"wp81"`) inside this subtree.
+    #[prop(default)]
+    pub era: Prop<Option<WpEra>>,
     /// Custom token overrides (`{ "wp-accent": "#008A00", "surface": "#121212" }`).
     #[prop(default)]
     pub tokens: Prop<ScopeTokens>,
     /// Whether the wrapper `view()` paints its own `background` and `foreground`
-    /// (`None` paints automatically when `mode` is set, or pass `true`/`false` explicitly).
+    /// (`None` paints automatically when `mode` or `high_contrast` is set, or pass `true`/`false` explicitly).
     #[prop(default)]
     pub surface: Prop<Option<bool>>,
     /// Descendant elements inheriting this scope.
     pub children: Prop<Children>,
 }
 
-/// Subtree theme container overriding `mode`, `accent`, `accentHex`, or `tokens`
-/// for all `nsh-wpui` components inside it without mutating global app tokens.
+/// Subtree theme container overriding `mode`, `accent`, `accentHex`, `highContrast`,
+/// `era`, or `tokens` for all `nsh-wpui` components inside it without mutating global app tokens.
 #[component]
 pub fn ThemeScope(props: ThemeScopeProps, _cx: Scope<NoEvent>) -> impl IntoElement {
     let mode_prop = props.mode;
+    let hc_prop = props.high_contrast;
     let surface_prop = props.surface;
-    let handle = provide_theme_scope_with(
+    let handle = provide_theme_scope_full(
         props.mode,
         props.accent,
         props.accent_hex,
+        props.high_contrast,
+        props.era,
         props.tokens,
     );
-    let paint_surface = move || surface_prop.get().unwrap_or_else(|| mode_prop.get().is_some());
+    let paint_surface = move || {
+        surface_prop
+            .get()
+            .unwrap_or_else(|| mode_prop.get().is_some() || hc_prop.get().is_some())
+    };
     view()
         .style_when(paint_surface, move |s| {
             s.bg(move || handle.background())
@@ -124,6 +161,10 @@ pub struct ThemeInfo {
     pub accent_hex: String,
     /// High-contrast foreground hex (`#FFFFFF` or `#000000`) on the active accent.
     pub on_accent_hex: String,
+    /// Whether Windows Phone high-contrast accessibility mode is active.
+    pub high_contrast: bool,
+    /// Active Windows Phone era preset (`"wp7"`, `"wp8"`, or `"wp81"`).
+    pub era: WpEra,
 }
 
 impl From<&Theme> for ThemeInfo {
@@ -133,6 +174,8 @@ impl From<&Theme> for ThemeInfo {
             accent_name: theme.accent_name().to_string(),
             accent_hex: theme.accent().to_hex(),
             on_accent_hex: theme.on_accent().to_hex(),
+            high_contrast: theme.is_high_contrast(),
+            era: theme.era(),
         }
     }
 }
@@ -212,7 +255,20 @@ impl WpTheme {
         crate::theme::set_custom_accent(&hex).map_err(|e| JsError::Type(e.to_string()))
     }
 
-    /// Returns the currently active theme snapshot (`mode`, `accentName`, `accentHex`, `onAccentHex`).
+    /// Enables or disables Windows Phone high-contrast accessibility mode while keeping
+    /// the current mode, accent, and era preset.
+    pub fn set_high_contrast(enabled: bool, _cx: &mut ModuleCx) {
+        crate::theme::set_high_contrast(enabled);
+    }
+
+    /// Switches the active Windows Phone era preset (`"wp7"`, `"wp8"`, or `"wp81"`)
+    /// while keeping the current mode, accent, and high-contrast setting.
+    pub fn set_era(era: WpEra, _cx: &mut ModuleCx) {
+        crate::theme::set_era(era);
+    }
+
+    /// Returns the currently active theme snapshot (`mode`, `accentName`, `accentHex`,
+    /// `onAccentHex`, `highContrast`, `era`).
     pub fn current() -> ThemeInfo {
         CURRENT_INFO
             .with_borrow(Clone::clone)

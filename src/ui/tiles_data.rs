@@ -66,6 +66,8 @@ pub enum TileSize {
     Medium,
     /// Wide `4x2` panoramic tile (`360x176pt`).
     Wide,
+    /// Large `4x4` hero square tile (`360x360pt`).
+    Large,
 }
 
 impl TileSize {
@@ -75,6 +77,7 @@ impl TileSize {
             Self::Small => (84.0, 84.0),
             Self::Medium => (176.0, 176.0),
             Self::Wide => (360.0, 176.0),
+            Self::Large => (360.0, 360.0),
         }
     }
 }
@@ -101,7 +104,7 @@ pub enum TileMode {
 pub struct TileProps {
     /// Primary label shown at the bottom-left corner (hidden on `Small` `1x1` unless flipped).
     pub title: Prop<Option<SharedString>>,
-    /// Tile footprint (`"small"` 1x1, `"medium"` 2x2, `"wide"` 4x2).
+    /// Tile footprint (`"small"` 1x1, `"medium"` 2x2, `"wide"` 4x2, `"large"` 4x4).
     #[prop(default)]
     pub size: Prop<TileSize>,
     /// Live tile mode (`"static"`, `"flip"`, `"peek"`, `"cycle"`, `"iconic"`).
@@ -124,9 +127,16 @@ pub struct TileProps {
     /// Initial flipped state when uncontrolled (default `false`).
     #[prop(default)]
     pub default_flipped: Prop<bool>,
-    /// Enables periodic front/back cycling for `Flip`/`Peek`/`Cycle` modes.
+    /// Enables periodic front/back or multi-frame cycling for `Flip`/`Peek`/`Cycle` modes.
     #[prop(default)]
     pub auto_cycle: Prop<bool>,
+    /// Enables WP8.1 transparent wallpaper-passthrough tile styling with a subtle border
+    /// (forces a `2px` high-contrast `control_border` in high-contrast mode).
+    #[prop(default)]
+    pub transparent: Prop<bool>,
+    /// Content frames cycled sequentially when `mode` is `TileMode::Cycle`.
+    #[prop(default)]
+    pub cycle_items: Prop<Vec<SharedString>>,
     /// Disables presses and tilt feedback when `true`.
     #[prop(default)]
     pub disabled: Prop<bool>,
@@ -162,14 +172,16 @@ fn tile_stagger_ms(title: Option<&str>, subtitle: Option<&str>, back: Option<&st
     2800 + (h % 1600)
 }
 
-/// Windows Phone Live Tile supporting `Small` (1x1), `Medium` (2x2), and `Wide` (4x2)
-/// sizes, `Flip`/`Peek`/`Cycle`/`Iconic` modes, `tabular_nums` count badge,
-/// accent override, and pointer-aware 2.5D [`tile_tilt`] feedback.
+/// Windows Phone Live Tile supporting `Small` (1x1), `Medium` (2x2), `Wide` (4x2),
+/// and `Large` (4x4) sizes, `Flip`/`Peek`/`Cycle`/`Iconic` modes, WP8.1 transparent
+/// wallpaper-passthrough styling, multi-frame `cycle_items`, `tabular_nums` count
+/// badge, accent override, and pointer-aware 2.5D [`tile_tilt`] feedback.
 #[component]
 pub fn Tile(props: TileProps, cx: Scope<TileEvent>) -> impl IntoElement {
     let t = scoped_theme();
     let grid_ctx = use_context::<TileGridContext>();
     let own_flipped = signal(props.default_flipped.get_untracked());
+    let cycle_index = signal(0usize);
     let is_flipped = computed(move || props.flipped.get().unwrap_or_else(|| own_flipped.get()));
     let norm = signal((0.0_f32, 0.0_f32));
     let measured_size = signal((0.0_f32, 0.0_f32));
@@ -177,13 +189,18 @@ pub fn Tile(props: TileProps, cx: Scope<TileEvent>) -> impl IntoElement {
     let tick_gen = signal(0u64);
     effect(move || {
         let _ = own_flipped.get();
+        let _ = cycle_index.get();
+        let mode = props.mode.get();
+        let has_cycle_frames =
+            mode == TileMode::Cycle && props.cycle_items.with(|items| items.len() > 1);
         let has_live_text = props.subtitle.with(|s| s.is_some())
             || props.back_content.with(|s| s.is_some())
-            || props.back_title.with(|s| s.is_some());
+            || props.back_title.with(|s| s.is_some())
+            || has_cycle_frames;
         let should_cycle = props.auto_cycle.get()
             && props.flipped.get().is_none()
             && has_live_text
-            && matches!(props.mode.get(), TileMode::Flip | TileMode::Peek | TileMode::Cycle)
+            && matches!(mode, TileMode::Flip | TileMode::Peek | TileMode::Cycle)
             && !loops_paused()
             && !reduce_motion();
         let generation = tick_gen.with_untracked(|g| g.wrapping_add(1));
@@ -200,6 +217,12 @@ pub fn Tile(props: TileProps, cx: Scope<TileEvent>) -> impl IntoElement {
                     && !loops_paused()
                     && !reduce_motion()
                 {
+                    if props.mode.get_untracked() == TileMode::Cycle {
+                        let len = props.cycle_items.with_untracked(Vec::len);
+                        if len > 1 {
+                            cycle_index.update(|i| *i = (*i + 1) % len);
+                        }
+                    }
                     let next = !own_flipped.get_untracked();
                     own_flipped.set(next);
                     cx.emit(TileEvent::FlipChange(next));
@@ -208,19 +231,39 @@ pub fn Tile(props: TileProps, cx: Scope<TileEvent>) -> impl IntoElement {
         }
     });
 
-    let tile_bg = move || match props.accent.get() {
-        Some(a) => {
-            let h = Theme::dark(a).accent;
-            AdaptiveColor::new(h, h)
+    let tile_bg = move || {
+        if props.transparent.get() {
+            if t.is_high_contrast() {
+                t.background().opacity(0.0)
+            } else {
+                t.contrast_bg().opacity(0.12)
+            }
+        } else if t.is_high_contrast() {
+            t.accent()
+        } else {
+            match props.accent.get() {
+                Some(a) => {
+                    let h = Theme::dark(a).accent;
+                    AdaptiveColor::new(h, h)
+                }
+                None => t.accent(),
+            }
         }
-        None => t.accent(),
     };
-    let tile_fg = move || match props.accent.get() {
-        Some(a) => {
-            let h = Theme::dark(a).on_accent;
-            AdaptiveColor::new(h, h)
+    let tile_fg = move || {
+        if props.transparent.get() {
+            t.foreground()
+        } else if t.is_high_contrast() {
+            t.on_accent()
+        } else {
+            match props.accent.get() {
+                Some(a) => {
+                    let h = Theme::dark(a).on_accent;
+                    AdaptiveColor::new(h, h)
+                }
+                None => t.on_accent(),
+            }
         }
-        None => t.on_accent(),
     };
 
     let dims = move || {
@@ -233,6 +276,7 @@ pub fn Tile(props: TileProps, cx: Scope<TileEvent>) -> impl IntoElement {
                 TileSize::Small => (1.0_f32, 1.0_f32),
                 TileSize::Medium => (2.0_f32, 2.0_f32),
                 TileSize::Wide => (4.0_f32, 2.0_f32),
+                TileSize::Large => (4.0_f32, 4.0_f32),
             };
             let span_cols = raw_cols.min(cols);
             let span_rows = raw_rows;
@@ -253,11 +297,15 @@ pub fn Tile(props: TileProps, cx: Scope<TileEvent>) -> impl IntoElement {
     };
     let face_motion = motion();
     let prev_flipped = signal(is_flipped.get_untracked());
+    let prev_cycle_index = signal(cycle_index.get_untracked());
     effect(move || {
         let flipped = is_flipped.get();
+        let cur_cycle = cycle_index.get();
         let prev = prev_flipped.get_untracked();
+        let prev_c = prev_cycle_index.get_untracked();
         prev_flipped.set(flipped);
-        if flipped == prev || reduce_motion() {
+        prev_cycle_index.set(cur_cycle);
+        if (flipped == prev && cur_cycle == prev_c) || reduce_motion() {
             return;
         }
         let mode = props.mode.get();
@@ -274,7 +322,11 @@ pub fn Tile(props: TileProps, cx: Scope<TileEvent>) -> impl IntoElement {
         } else if mode == TileMode::Cycle {
             let (_, h) = tile_wh();
             let dist = h.max(84.0);
-            let from_y = if flipped { dist } else { -dist };
+            let from_y = if cur_cycle != prev_c || flipped {
+                dist
+            } else {
+                -dist
+            };
             play_motion(
                 &face_motion,
                 MotionSpec::new(
@@ -332,7 +384,11 @@ pub fn Tile(props: TileProps, cx: Scope<TileEvent>) -> impl IntoElement {
                 .into_element()
         } else if mode == TileMode::Iconic {
             // WP8 official Iconic template: centered bold icon, prominent top-right count, bottom-left title.
-            let ic_sz = if sz == TileSize::Wide { 56.0 } else { 52.0 };
+            let ic_sz = match sz {
+                TileSize::Large => 72.0,
+                TileSize::Wide => 56.0,
+                _ => 52.0,
+            };
             view()
                 .relative()
                 .size_full()
@@ -386,7 +442,11 @@ pub fn Tile(props: TileProps, cx: Scope<TileEvent>) -> impl IntoElement {
                 )
                 .into_element()
         } else {
-            let ic_sz = if sz == TileSize::Wide { 44.0 } else { 40.0 };
+            let ic_sz = match sz {
+                TileSize::Large => 60.0,
+                TileSize::Wide => 44.0,
+                _ => 40.0,
+            };
             let has_live_sub = props.subtitle.get().is_some();
             if has_live_sub {
                 view()
@@ -554,6 +614,14 @@ pub fn Tile(props: TileProps, cx: Scope<TileEvent>) -> impl IntoElement {
         .h(move || px(dims().1))
         .bg(tile_bg)
         .text_color(tile_fg)
+        .style_when(
+            move || t.is_high_contrast(),
+            move |s| s.border_2().border_color(move || t.control_border()),
+        )
+        .style_when(
+            move || !t.is_high_contrast() && props.transparent.get(),
+            move |s| s.border_1().border_color(move || t.border()),
+        )
         .on_layout(move |b: &Bounds<Points>| {
             measured_size.set((b.size.width.0, b.size.height.0));
         })
@@ -591,10 +659,14 @@ pub fn Tile(props: TileProps, cx: Scope<TileEvent>) -> impl IntoElement {
             if props.disabled.get_untracked() {
                 return;
             }
-            if matches!(
-                props.mode.get_untracked(),
-                TileMode::Flip | TileMode::Peek | TileMode::Cycle
-            ) {
+            let mode = props.mode.get_untracked();
+            if matches!(mode, TileMode::Flip | TileMode::Peek | TileMode::Cycle) {
+                if mode == TileMode::Cycle {
+                    let len = props.cycle_items.with_untracked(Vec::len);
+                    if len > 1 {
+                        cycle_index.update(|i| *i = (*i + 1) % len);
+                    }
+                }
                 let next = !is_flipped.get_untracked();
                 if props.flipped.get_untracked().is_none() {
                     own_flipped.set(next);
@@ -608,11 +680,64 @@ pub fn Tile(props: TileProps, cx: Scope<TileEvent>) -> impl IntoElement {
                 .size_full()
                 .bind_motion(&face_motion)
                 .child(dynamic(move || {
+                    let mode = props.mode.get();
+                    if mode == TileMode::Cycle {
+                        let frame = props.cycle_items.with(|items| {
+                            if items.is_empty() {
+                                None
+                            } else {
+                                Some(items[cycle_index.get() % items.len()].clone())
+                            }
+                        });
+                        if let Some(frame_text) = frame {
+                            return view()
+                                .relative()
+                                .size_full()
+                                .p(px(tokens::SPACE_3))
+                                .flex_col()
+                                .justify_between()
+                                .child(
+                                    view()
+                                        .flex_row()
+                                        .items_start()
+                                        .justify_between()
+                                        .child(dynamic(move || {
+                                            props.icon.get().map(|ic| {
+                                                icon(ic)
+                                                    .size(px(24.0))
+                                                    .text_color(tile_fg)
+                                                    .into_element()
+                                            })
+                                        }))
+                                        .child(dynamic(move || {
+                                            props.count.get().map(|n| {
+                                                typography::caption(text(n.to_string()))
+                                                    .font_weight(FontWeight::BOLD)
+                                                    .tabular_nums()
+                                                    .text_color(tile_fg)
+                                                    .into_element()
+                                            })
+                                        })),
+                                )
+                                .child(
+                                    typography::body(text(frame_text))
+                                        .text_color(tile_fg)
+                                        .number_of_lines(3),
+                                )
+                                .child(dynamic(move || {
+                                    props.title.get().map(|lbl| {
+                                        typography::caption(text(lbl))
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .text_color(tile_fg)
+                                            .number_of_lines(1)
+                                            .into_element()
+                                    })
+                                }))
+                                .into_element();
+                        }
+                    }
                     let show_back = is_flipped.get()
-                        && matches!(
-                            props.mode.get(),
-                            TileMode::Flip | TileMode::Peek | TileMode::Cycle
-                        )
+                        && matches!(mode, TileMode::Flip | TileMode::Peek | TileMode::Cycle)
                         && (props.back_title.get().is_some() || props.back_content.get().is_some());
                     if show_back {
                         back_face.clone().into_element()
@@ -6470,5 +6595,124 @@ mod tests {
         assert!(app.screen().matches("text:#").unwrap());
         app.run_for(Duration::from_millis(200)).unwrap();
         assert!(!app.screen().matches("text:#").unwrap());
+    }
+
+    #[test]
+    fn tile_size_large_dimensions_match_4x4_spec() {
+        assert_eq!(TileSize::Small.dimensions(), (84.0, 84.0));
+        assert_eq!(TileSize::Medium.dimensions(), (176.0, 176.0));
+        assert_eq!(TileSize::Wide.dimensions(), (360.0, 176.0));
+        assert_eq!(TileSize::Large.dimensions(), (360.0, 360.0));
+    }
+
+    #[component]
+    fn LargeTransparentCycleTileHarness() -> impl IntoElement {
+        crate::init();
+        view()
+            .size_full()
+            .flex_col()
+            .gap(px(8.0))
+            .child(
+                live_tile()
+                    .title("HeroLarge")
+                    .size(TileSize::Large)
+                    .transparent(true)
+                    .icon(IconName::Camera),
+            )
+            .child(
+                crate::theme_scope()
+                    .high_contrast(Some(true))
+                    .child(
+                        live_tile()
+                            .title("HcTransparent")
+                            .size(TileSize::Medium)
+                            .transparent(true)
+                            .icon(IconName::Settings),
+                    ),
+            )
+            .child(
+                live_tile()
+                    .title("NewsCycle")
+                    .size(TileSize::Wide)
+                    .mode(TileMode::Cycle)
+                    .cycle_items(vec![
+                        "Frame Alpha".into(),
+                        "Frame Beta".into(),
+                        "Frame Gamma".into(),
+                    ]),
+            )
+    }
+
+    #[test]
+    fn large_transparent_and_cycle_items_tiles_work() {
+        let mut config = EngineConfig {
+            viewport: Viewport::new(px(420.0), px(900.0)),
+            clock: nsh_engine::Clock::manual(std::time::SystemTime::now()),
+            ..EngineConfig::new(nsh_testing::windowed_root::<LargeTransparentCycleTileHarness>())
+        };
+        config.environment.os = nsh_core::platform::Os::Linux;
+        let mut app = Headless::start(config).unwrap();
+        app.first_render().unwrap();
+
+        let large = app
+            .screen()
+            .layout("role:button[HeroLarge]")
+            .unwrap()
+            .unwrap()
+            .bounds;
+        assert!((large.size.width.0 - 360.0).abs() < 0.5);
+        assert!((large.size.height.0 - 360.0).abs() < 0.5);
+
+        let hc = app
+            .screen()
+            .layout("role:button[HcTransparent]")
+            .unwrap()
+            .unwrap()
+            .bounds;
+        assert!((hc.size.width.0 - 176.0).abs() < 0.5);
+        assert!((hc.size.height.0 - 176.0).abs() < 0.5);
+
+        // Cycle mode with cycle_items renders Frame Alpha, then advances on each press and wraps.
+        app.wait_for("text:Frame Alpha").unwrap();
+        app.press("role:button[NewsCycle]").unwrap();
+        app.wait_for("text:Frame Beta").unwrap();
+        app.press("role:button[NewsCycle]").unwrap();
+        app.wait_for("text:Frame Gamma").unwrap();
+        app.press("role:button[NewsCycle]").unwrap();
+        app.wait_for("text:Frame Alpha").unwrap();
+    }
+
+    #[component]
+    fn AutoCycleItemsHarness() -> impl IntoElement {
+        crate::init();
+        view().size_full().child(
+            live_tile()
+                .title("Gallery")
+                .size(TileSize::Medium)
+                .mode(TileMode::Cycle)
+                .auto_cycle(true)
+                .cycle_items(vec!["Slide 1".into(), "Slide 2".into(), "Slide 3".into()]),
+        )
+    }
+
+    #[test]
+    fn auto_cycle_advances_through_cycle_items() {
+        let mut config = EngineConfig {
+            viewport: Viewport::new(px(360.0), px(400.0)),
+            clock: nsh_engine::Clock::manual(std::time::SystemTime::now()),
+            ..EngineConfig::new(nsh_testing::windowed_root::<AutoCycleItemsHarness>())
+        };
+        config.environment.os = nsh_core::platform::Os::Linux;
+        let mut app = Headless::start(config).unwrap();
+        app.first_render().unwrap();
+        app.pause_clock().unwrap();
+
+        app.wait_for("text:Slide 1").unwrap();
+        app.run_for(Duration::from_millis(4500)).unwrap();
+        app.wait_for("text:Slide 2").unwrap();
+        app.run_for(Duration::from_millis(4500)).unwrap();
+        app.wait_for("text:Slide 3").unwrap();
+        app.run_for(Duration::from_millis(4500)).unwrap();
+        app.wait_for("text:Slide 1").unwrap();
     }
 }
