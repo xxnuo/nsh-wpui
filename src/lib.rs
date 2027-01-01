@@ -51,6 +51,7 @@ pub use ui::flyouts::*;
 pub use ui::media::*;
 pub use ui::menus::*;
 pub use ui::metro_controls::*;
+pub use ui::metro_shell::*;
 pub use ui::navigation::*;
 pub use ui::overlays::*;
 pub use ui::pickers::*;
