@@ -5,7 +5,7 @@ section: guides
 order: 1
 ---
 
-`nsh-wpui` is a Windows Phone 7/8 (Metro UI) component library and whole-system operating system shell built on [NSH](https://github.com/longbridge/nsh). It ships **105 control families** across standard UI primitives, Windows Phone Toolkit / Coding4Fun / Cimbalino controls, soft keyboards, system HUDs, 9 system contract pickers, and a drop-in 21-app `WpOsShell` backed by a runtime `AppKernel`.
+`nsh-wpui` is a Windows Phone 7/8/8.1 (Metro UI) component library and whole-system operating system shell built on [NSH](https://github.com/longbridge/nsh). It ships **142 control families** across standard UI primitives, Windows Phone Toolkit / Coding4Fun / Cimbalino controls, Win8/WP8.1 flyouts and system shells, sensor & micro-visualization gadgets, soft keyboards, system HUDs, 8 classic synthesized ringtones, 9 system contract pickers, and a drop-in 21-app `WpOsShell` backed by a runtime `AppKernel`.
 
 ## Design Language
 
@@ -15,7 +15,7 @@ Rather than skinning generic rounded cards, `nsh-wpui` enforces the core geometr
 - **Explicit border hierarchy**: Standard interactive outlines use `tokens::BORDER` (`2.0pt`); focus, accent, and validation error stripes use `tokens::ACCENT_BAR` (`3.0pt`); subtle dividers use `tokens::HAIRLINE` (`1.0pt`).
 - **True OLED Dark and pure Light polarity**: `ThemeMode::Dark` uses `#000000` background and `#FFFFFF` foreground; `ThemeMode::Light` inverts to `#FFFFFF` background and `#000000` foreground. High-contrast accents (`PhoneAccentBrush`) drive selection, live tiles, focus rings, and active headers. Dark-mode text inputs use WP7/8 solid light-gray idle blocks (`#FFFFFFD6`) transitioning to pure white (`#FFFFFF`) on focus with `#000000` text and a `3px` Accent focus border, paired with the official WP7/8 semantic palette (`danger #E51400`, `warning #F09609`, `success #339933`, `info #1BA1E2`).
 - **Typography-led hierarchy**: Oversized `Light` (`300`) display headers (`96pt` Panorama hero, `54pt` page/Pivot header, `34pt` section header) replace heavy chrome, paired with crisp `Regular` (`400`) body copy (`15pt`), uppercase `Semibold` (`600`) kickers (`16pt`), `Segoe WP` prioritized ahead of bundled `Open Sans`, and `tabular-nums` for counters, clocks, and tables.
-- **Authentic motion and feedback**: Reverse-video press inversion, 2.5D press `Tilt` (`±6°` on tiles, `±3.5°` on controls), `Turnstile` / `Continuum` / `Swivel` / `Slide` / `Roll` / `Rotate` transitions, and synthesized PCM WAV UI sounds plus haptics.
+- **Authentic motion and feedback**: Reverse-video press inversion, 2.5D press `Tilt` (`±6°` on tiles, `±3.5°` on controls), `Turnstile` / `Continuum` / `Swivel` / `Slide` / `Roll` / `Rotate` transitions, and synthesized PCM WAV UI sounds (including 8 classic synthesized Windows Phone ringtones via `WpSound` / `WpFeedback.ringtones()`) plus haptics.
 - **Monochrome `currentColor` icons**: `IconName` exposes **1,263** variants covering all **1,260** official `WindowsIcons` (`appbar.*.svg`) glyphs, normalized with optically centered square `viewBox`es and `fill="currentColor"`.
 
 ## Rust-First + TSX Dual-Language

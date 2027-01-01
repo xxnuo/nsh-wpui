@@ -5,7 +5,7 @@
 use std::{collections::HashSet, fs, path::Path};
 
 use nsh_core::element::PropEnum;
-use nsh_wpui::{IconName, WpAccent};
+use nsh_wpui::{IconName, WpAccent, WpFeedback, builtin_ringtones};
 
 fn declarations() -> String {
     nsh_core::element::declarations(&nsh_wpui::registry(), &[])
@@ -29,7 +29,7 @@ fn registry_has_no_undocumented_exports() {
 fn every_control_family_from_controls_md_is_exported_in_tsx() {
     let ts = declarations();
 
-    // Every component family #1–#130 in CONTROLS.md
+    // Every component family #1–#142 in CONTROLS.md
     let required_components = [
         // #1 Button
         "Button",
@@ -532,6 +532,19 @@ fn every_control_family_from_controls_md_is_exported_in_tsx() {
         "SplashScreen",
         "SnapView",
         "LiveFolder",
+        // #131–#142 R7 wphone.dev Absorbed Gadgets & Experience HUDs
+        "CompassDial",
+        "RulerPicker",
+        "BatteryGauge",
+        "SegmentedBar",
+        "Sparkline",
+        "RangeIndicatorBar",
+        "AlarmRingCurtain",
+        "ResetGearOverlay",
+        "BarcodeScannerViewfinder",
+        "AudioWaveform",
+        "VoiceRecorderHud",
+        "TypingIndicator",
     ];
 
     for name in required_components {
@@ -558,6 +571,11 @@ fn every_control_family_from_controls_md_is_exported_in_tsx() {
         "CharmKind",
         "GlanceNightColor",
         "SnapMode",
+        "SegmentedBarTone",
+        "SparklineTrend",
+        "ResetGearState",
+        "BarcodeScanStatus",
+        "RecordingState",
     ] {
         let decl = format!("export type {enum_name} =");
         assert!(ts.contains(&decl), "missing TSX enum declaration {decl:?}");
@@ -573,6 +591,11 @@ fn every_control_family_from_controls_md_is_exported_in_tsx() {
         "export type CharmKind = \"search\" | \"share\" | \"start\" | \"devices\" | \"settings\";",
         "export type GlanceNightColor = \"default\" | \"red\" | \"green\" | \"blue\" | \"accent\";",
         "export type SnapMode = \"full\" | \"snappedLeft\" | \"snappedRight\" | \"split50\";",
+        "export type SegmentedBarTone = \"accent\" | \"success\" | \"warning\" | \"destructive\" | \"info\" | \"muted\";",
+        "export type SparklineTrend = \"accent\" | \"positive\" | \"negative\" | \"auto\";",
+        "export type ResetGearState = \"spinning\" | \"completed\" | \"error\";",
+        "export type BarcodeScanStatus = \"scanning\" | \"detected\" | \"paused\" | \"error\";",
+        "export type RecordingState = \"idle\" | \"recording\" | \"paused\" | \"playback\";",
     ] {
         assert!(
             ts.contains(enum_decl),
@@ -586,6 +609,7 @@ fn every_control_family_from_controls_md_is_exported_in_tsx() {
         "CropRect",
         "GlanceNotification",
         "LiveFolderTile",
+        "SegmentedBarItem",
     ] {
         let decl = format!("export interface {iface_name} ");
         assert!(
@@ -628,6 +652,7 @@ fn wp_theme_icons_feedback_kernel_and_toasts_modules_are_exported() {
         "playDtmf(digit: string): void;",
         "haptic(kind: WpHaptic): void;",
         "setEnabled(sounds: boolean, vibrate: boolean): void;",
+        "ringtones(): (WpSound)[];",
         // WpKernel
         "export declare const WpKernel: WpKernelModule;",
         "apps(): (AppManifest)[];",
@@ -660,10 +685,31 @@ fn wp_theme_icons_feedback_kernel_and_toasts_modules_are_exported() {
             "missing WpAccent variant {quoted} in .d.ts"
         );
     }
+
+    assert!(
+        ts.contains("export type WpSound ="),
+        "missing WpSound type declaration in .d.ts"
+    );
+    for &ringtone in builtin_ringtones() {
+        let quoted = format!("\"{}\"", ringtone.js_name());
+        assert!(
+            ts.contains(&quoted),
+            "missing WpSound classic ringtone variant {quoted} in .d.ts"
+        );
+    }
+
+    assert_eq!(WpFeedback::ringtones().as_slice(), builtin_ringtones());
+    for tone in WpFeedback::ringtones() {
+        let quoted = format!("\"{}\"", tone.js_name());
+        assert!(
+            ts.contains(&quoted),
+            "ringtone {quoted} returned by WpFeedback::ringtones() missing from WpSound in .d.ts"
+        );
+    }
 }
 
 #[test]
-fn controls_md_rows_1_to_130_are_present_and_exported() {
+fn controls_md_rows_1_to_142_are_present_and_exported() {
     let ts = declarations();
     let md_path = Path::new(env!("CARGO_MANIFEST_DIR")).join("CONTROLS.md");
     let md = fs::read_to_string(&md_path).expect("failed to read CONTROLS.md");
@@ -731,7 +777,7 @@ fn controls_md_rows_1_to_130_are_present_and_exported() {
         }
     }
 
-    for n in 1..=130 {
+    for n in 1..=142 {
         assert!(
             seen_numbers.contains(&n),
             "CONTROLS.md is missing control row #{n}"

@@ -95,20 +95,6 @@ pub fn builtin_ringtones() -> &'static [WpSound] {
     &BUILTIN_RINGTONES
 }
 
-fn ringtone_name(sound: WpSound) -> &'static str {
-    match sound {
-        WpSound::NokiaTune => "nokia-tune",
-        WpSound::LumiaCalling => "lumia-calling",
-        WpSound::Xylophone => "xylophone",
-        WpSound::WindowsDing => "windows-ding",
-        WpSound::Chimes => "chimes",
-        WpSound::Digital => "digital",
-        WpSound::Beacon => "beacon",
-        WpSound::AlarmClassic => "alarm-classic",
-        _ => "ringtone",
-    }
-}
-
 /// Windows Phone tactile haptic feedback kind.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PropEnum)]
 #[non_exhaustive]
@@ -232,12 +218,9 @@ impl WpFeedback {
         set_feedback_prefs(sounds, vibrate);
     }
 
-    /// Returns the kebab-case identifiers of all 8 built-in synthesized Windows Phone ringtones.
-    pub fn ringtones() -> Vec<SharedString> {
-        builtin_ringtones()
-            .iter()
-            .map(|&s| SharedString::from(ringtone_name(s)))
-            .collect()
+    /// Returns all 8 built-in synthesized Windows Phone classic ringtones (`WpSound` values directly usable with `playSound`).
+    pub fn ringtones() -> Vec<WpSound> {
+        builtin_ringtones().to_vec()
     }
 }
 
@@ -749,10 +732,11 @@ mod tests {
         assert_eq!(ringtones[0], WpSound::NokiaTune);
         assert_eq!(ringtones[7], WpSound::AlarmClassic);
 
-        let tsx_names = WpFeedback::ringtones();
-        assert_eq!(tsx_names.len(), 8);
-        assert_eq!(tsx_names[0].as_ref(), "nokia-tune");
-        assert_eq!(tsx_names[7].as_ref(), "alarm-classic");
+        let tsx_tones = WpFeedback::ringtones();
+        assert_eq!(tsx_tones.len(), 8);
+        assert_eq!(tsx_tones[0], WpSound::NokiaTune);
+        assert_eq!(tsx_tones[7], WpSound::AlarmClassic);
+        assert_eq!(tsx_tones.as_slice(), ringtones);
     }
 
     #[test]

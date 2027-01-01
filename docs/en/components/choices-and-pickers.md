@@ -1,6 +1,6 @@
 ---
 title: "Choices & Pickers"
-description: "Switch (ToggleSwitch), Checkbox, RadioGroup, Slider, RangeSlider, SuperSlider, ColorSlider, ColorPicker, ColorSpectrumPicker, Rating, Select (ListPicker), DatePicker, TimePicker, DatePickerFlyout, TimePickerFlyout, CalendarDatePicker, TimeZonePicker, TimeSpanPicker, RecurringDaysPicker, Calendar, and LoopingSelector."
+description: "Switch (ToggleSwitch), Checkbox, RadioGroup, Slider, RangeSlider, SuperSlider, RulerPicker, ColorSlider, ColorPicker, ColorSpectrumPicker, Rating, Select (ListPicker), DatePicker, TimePicker, DatePickerFlyout, TimePickerFlyout, CalendarDatePicker, TimeZonePicker, TimeSpanPicker, RecurringDaysPicker, Calendar, and LoopingSelector."
 section: components
 order: 5
 galleryCategory: "toggles"
@@ -8,7 +8,7 @@ galleryCategory: "toggles"
 
 Choice and picker controls match Windows Phone Toolkit `Generic.xaml` metrics: `Switch` (`ToggleSwitch`) uses an `86x38` outer track with a sliding thumb and `"On"`/`"Off"` state label, `Select` (`ListPicker`) automatically promotes from inline dropdown (`<= 5` items) to a full-screen picker overlay (`> 5` items), and `DatePicker` / `TimePicker` / `TimeSpanPicker` open looping drum wheels with AppBar confirm/cancel rings.
 
-This page covers `Switch` (`ToggleSwitch`), `Checkbox`, `RadioGroup` (`Radio` / `RadioGroupItem`), `Slider`, `RangeSlider`, `SuperSlider`, `ColorSlider`, `ColorPicker`, `ColorSpectrumPicker` (plus `ColorHexagonPicker`), `Rating`, `Select` (`ListPicker`, plus `NativeSelect`), `DatePicker`, `TimePicker` (`TimeField`), `DatePickerFlyout`, `TimePickerFlyout`, `CalendarDatePicker`, `TimeZonePicker` (`TimeZoneOption`), `TimeSpanPicker`, `RecurringDaysPicker`, `Calendar`, and `LoopingSelector`.
+This page covers `Switch` (`ToggleSwitch`), `Checkbox`, `RadioGroup` (`Radio` / `RadioGroupItem`), `Slider`, `RangeSlider`, `SuperSlider`, `RulerPicker`, `ColorSlider`, `ColorPicker`, `ColorSpectrumPicker` (plus `ColorHexagonPicker`), `Rating`, `Select` (`ListPicker`, plus `NativeSelect`), `DatePicker`, `TimePicker` (`TimeField`), `DatePickerFlyout`, `TimePickerFlyout`, `CalendarDatePicker`, `TimeZonePicker` (`TimeZoneOption`), `TimeSpanPicker`, `RecurringDaysPicker`, `Calendar`, and `LoopingSelector`.
 
 ## Usage
 
@@ -195,6 +195,12 @@ Coding4Fun full-height bar slider (`src/ui/toolkit_ext.rs`).
 - Props: `title`, `value` (`0.0`), `min` (`0.0`), `max` (`100.0`), `step_frequency` (`0.0`), `bar_height` (`24.0`), `show_value` (`true`), `unit`, `disabled`.
 - Event: `Changed(f32)` (`onChanged(value)`).
 
+### RulerPicker
+
+Windows Phone 8.1 horizontal sliding vernier / FM Radio tuner scale (`src/ui/wp_gadgets.rs`, `wp::ruler_picker()`) with global-coordinate drag scrubbing, mouse wheel stepping, keyboard arrow navigation, and +/- step buttons.
+- Props: `value` (`Option<f32>`), `default_value` (`98.5`), `min` (`87.5`), `max` (`108.0`), `step` (`0.1`), `major_step` (`1.0`), `unit` (`SharedString`, e.g. `"MHz"`), `label` (`SharedString`), `precision` (`1`), `disabled` (`false`).
+- Event: `RulerPickerEvent::Change(f32)` (`onChange({ value })`).
+
 ### Rating
 
 WPToolkit Marketplace rating with fractional clip display and touch scrubbing. Supports `wp_sizable!`.
@@ -244,7 +250,7 @@ Events: `Change(Option<SharedString>)` (`onChange`), `OpenChange(bool)` (`onOpen
 ## Interaction Notes
 
 ### Mobile Touch
-- `Switch`, `Checkbox`, and `Radio` enforce `44pt` touch rows; `Slider`, `SuperSlider`, `ColorSlider`, `ColorSpectrumPicker`, and `Rating` support continuous drag scrubbing.
+- `Switch`, `Checkbox`, and `Radio` enforce `44pt` touch rows; `Slider`, `SuperSlider`, `RulerPicker`, `ColorSlider`, `ColorSpectrumPicker`, and `Rating` support continuous drag scrubbing (calling `claim_pointer` so parent scrollers do not hijack gestures).
 - `LoopingSelector`, `DatePicker`, `TimePicker`, and `TimeSpanPicker` spin vertically via touch drag and confirm/cancel with round bottom AppBar buttons.
 
 ### Desktop Keyboard & Mouse

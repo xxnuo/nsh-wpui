@@ -1,6 +1,6 @@
 ---
 title: "Feedback & Progress"
-description: "Progress, PerformanceProgressBar, ProgressRing (Spinner), Skeleton, Shimmer, Alert, ErrorBar, Empty, and ProgressOverlay."
+description: "Progress, PerformanceProgressBar, ProgressRing (Spinner), BatteryGauge, SegmentedBar, RangeIndicatorBar, Skeleton, Shimmer, Alert, ErrorBar, Empty, and ProgressOverlay."
 section: components
 order: 3
 galleryCategory: "dialogs"
@@ -8,7 +8,7 @@ galleryCategory: "dialogs"
 
 Windows Phone feedback primitives favor motion clarity over rounded spinners: the classic 5-dot `PerformanceProgressBar` glides smoothly across a `4px` band, `ProgressRing` (`Spinner` alias) orbits 5 Metro squares, inline `Alert` blocks mark severity with a `3px` left stripe, and `ErrorBar` provides a dismissible top banner.
 
-This page covers `Progress`, `PerformanceProgressBar`, `ProgressRing` (Rust alias: `Spinner`), `Skeleton`, `Shimmer`, `Alert` (`AlertTitle`, `AlertDescription`, `AlertAction`), `ErrorBar`, `Empty` (Rust alias: `EmptyState`; parts: `EmptyHeader`, `EmptyMedia`, `EmptyTitle`, `EmptyDescription`, `EmptyContent`), and `ProgressOverlay`.
+This page covers `Progress`, `PerformanceProgressBar`, `ProgressRing` (Rust alias: `Spinner`), `BatteryGauge`, `SegmentedBar` (`SegmentedBarItem`, `SegmentedBarTone`), `RangeIndicatorBar`, `Skeleton`, `Shimmer`, `Alert` (`AlertTitle`, `AlertDescription`, `AlertAction`), `ErrorBar`, `Empty` (Rust alias: `EmptyState`; parts: `EmptyHeader`, `EmptyMedia`, `EmptyTitle`, `EmptyDescription`, `EmptyContent`), and `ProgressOverlay`.
 
 ## Usage
 
@@ -157,6 +157,17 @@ Metro 5-dot orbital wait indicator. Rust type alias: `Spinner`.
 | `size` | `size` | `f32` | `36.0` | Bounding square size in points. |
 | `state` | `state` | `ProgressState` | `Normal` | Color state. |
 | `accessibility_label` | `accessibilityLabel` | `Option<SharedString>` | `None` | Screen reader label. |
+
+## BatteryGauge, SegmentedBar & RangeIndicatorBar (`src/ui/wp_gadgets.rs`)
+
+- `BatteryGauge`: horizontal WP8.1 Battery Saver gauge with positive terminal cap, low-charge danger state, motion-gated charging shimmer, and Battery Saver leaf indicator.
+  - Props: `level` (`50.0`, clamped `0..=100`), `charging` (`false`), `battery_saver` (`false`), `low_threshold` (`20.0`), `show_percentage` (`true`), `estimated_time` (`SharedString`), `width` (`140.0`), `height` (`56.0`).
+- `SegmentedBar`: Storage Sense style multi-category stacked proportional horizontal bar paired with a compact Metro swatch legend.
+  - `SegmentedBarTone`: `"accent"` (default) | `"success"` | `"warning"` | `"destructive"` | `"info"` | `"muted"`.
+  - `SegmentedBarItem`: `{ label, value, detail?, tone? }`.
+  - Props: `items` (`Vec<SegmentedBarItem>`), `total` (`Option<f32>`), `height` (`14.0`), `show_legend` (`true`), `title`, `summary`.
+- `RangeIndicatorBar`: Weather-style domain-relative min/max sub-range track with low/high labels and optional square current-value marker.
+  - Props: `min` (`0.0`), `max` (`100.0`), `domain_min` (`0.0`), `domain_max` (`100.0`), `current` (`Option<f32>`), `min_label`, `max_label`, `track_height` (`6.0`).
 
 ## Skeleton & Shimmer
 

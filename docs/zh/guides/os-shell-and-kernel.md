@@ -12,7 +12,7 @@ order: 7
 当你的应用需要原生的 Windows Phone 导航与底栏时，使用 `WpShell`（Rust 别名：`phone_shell()`）：
 
 - **`StatusBar`**：顶部 `32pt` `SystemTray`，含蜂窝网络类型（`NetworkType`）、信号格（`0..=5`）、Wi-Fi、飞行模式、漫游、蓝牙、省电模式、震动/静音、勿扰时段、驾驶模式、定位、媒体播放、电量/充电、`tabular_nums` 时钟、不确定态进度条，以及点击/下拉事件（`StatusBarEvent::{Tap, Pull}`）。
-- **`ApplicationBar`**（及 `CommandBar`）：底部 `PhoneChromeBrush` 操作栏（`AppBarMode::Default` `64pt` / `Mini` `29pt`），最多容纳 4 个圆形 `40pt` `2px` 描边 `AppBarButton`，并提供 `•••` 按钮展开 `AppBarMenuItem` 抽屉。
+- **`ApplicationBar`**（及 `CommandBar`）：底部 `PhoneChromeBrush` 操作栏（固定 `72pt` `APPBAR_H` / `Mini` `29pt`），最多容纳 4 个圆形 `40pt` `2px` 描边 `AppBarButton`（`10pt` 小写标签随抽屉进度平滑淡入淡出），并提供 `•••` 按钮展开 `AppBarMenuItem` 抽屉。
 - **`SystemNavBar`**：底部导航键栏（`48pt` 或紧凑 `40pt`），包含返回键、透视倾斜四格 Windows 开始键与搜索键。长按返回触发 `TaskSwitcher`，长按开始键触发 `OneHanded`（单手模式 `240pt` 下移）。
 - **`Panorama` 与 `PanoramaSection`**：杂志式中心页，配 `72pt` 细体主标题、三层差速视差（`backdrop` `0.18x`、`title` `0.42x`、`sections` `1.0x`）与循环吸附滑动。
 - **`Pivot` 与 `PivotItem`**（及 `lockable_pivot()`）：横向 `46pt` 细体标签页，支持当前页左移无限循环、方向性滑入转场与 `is_locked` 锁定。
@@ -119,12 +119,12 @@ export function PhoneOs() {
 
 `WpOsShell` 内置并串联了以下子系统：
 
-- **`StartScreen`**：Windows Phone 开始屏幕磁贴网格（`more_tiles` 为 `true` 时 6 小列 / 3 中列，为 `false` 时 4 小列 / 2 中列），支持 `StartTileSize`（`Small`、`Medium`、`Wide`、`Large`）、`WpWallpaperPreset`（`MetroLines`、`LumiaPrism`、`AcrylicWave`）或自定义图片 `0.35x` 视差壁纸、`transparent_tiles` 半透明磁贴，以及编辑模式缩放/拖拽重排。
+- **`StartScreen`**：Windows Phone 开始屏幕磁贴网格（`more_tiles` 为 `true` 时 6 小列 / 3 中列，为 `false` 时 4 小列 / 2 中列），支持 `StartTileSize`（`Small`、`Medium`、`Wide`、`Large`）、`WpWallpaperPreset`（`MetroLines`、`LumiaPrism`、`AcrylicWave`）或自定义图片 `0.35x` 视差壁纸、`transparent_tiles` 半透明磁贴、`battery_saver` 省电模式下动态磁贴翻面间隔加倍、`launch_wave` 点击错峰启动脉冲，以及编辑模式缩放（`0.88` 缩放 / `0.75` 透明度）/拖拽重排。
 - **`AppList`**：带 `"new"` 分组的 A–Z 应用列表，支持搜索过滤（`searchable`、`collapsible_search`）与固定按钮/长按菜单。
-- **`ActionCenter`**：下拉抽屉，内置快捷开关（`wifi`、`bluetooth`、`airplane`、`rotation_lock`、`brightness`、`battery_saver`、`quiet_hours`、`location`、`camera`、`theme`）与按应用分组的可滑动清除通知流。
-- **`LockScreen`**：`72pt` 细体时钟、日期、日历下一日程槽位（读取 `/Documents/CalendarNext.json` 或 `calendar` 磁贴）、`LockWallpaperMode`（`BingDaily`、`Accent`、`Photo`）、角标计数、媒体控制、上滑解锁、`PinPad` 与儿童角。
-- **`TaskSwitcher`**：横向多任务卡片切换器，支持点击切换与 `×` 关闭。
-- **全局 HUD 浮层**：`VolumeOverlay`、`PowerOffCurtain`、`CortanaOverlay`、`IncomingCallBanner`、`PhoneCallScreen`、`OobeWizard` 与可选的 `MetroGridHelper`。
+- **`ActionCenter`**：下拉抽屉，内置快捷开关（`wifi`、`bluetooth`、非受控模式下自动记忆并恢复无线电状态的 `airplane`、`rotation_lock`、`brightness`、`battery_saver`、`quiet_hours`、`location`、`camera`、`theme`）与按应用分组的可滑动清除通知流。
+- **`LockScreen`**：`72pt` 细体时钟、日期、日历下一日程槽位（读取 `/Documents/CalendarNext.json` 或 `calendar` 磁贴）、`LockWallpaperMode`（`BingDaily`、`Accent`、`Photo`）、播放媒体时展示 `media_artwork` 专辑封面壁纸、轻触背景 `-48pt` 弹性上跳提示、角标计数、媒体控制、上滑解锁、`PinPad` 与儿童角。
+- **`TaskSwitcher`**：横向多任务卡片切换器，支持点击切换、实时纵向拖滑下滑关闭（跟随位移与透明度渐变及回弹）与 `×` 关闭。
+- **全局 HUD 浮层**：`VolumeOverlay`、`PowerOffCurtain`、`CortanaOverlay`（四态同心圆环与顶部 `3pt` Accent 状态带）、`IncomingCallBanner`、`PhoneCallScreen`、`AlarmRingCurtain`、`ResetGearOverlay`、`OobeWizard` 与可选的 `MetroGridHelper`。
 - **9 个系统契约选择器**：`FileOpenPicker`、`FileSavePicker`、`FolderPicker`、`SharePicker`、`OpenWithPicker`、`PhotoChooser`、`ContactPicker`、`PhoneNumberChooser` 与 `RingtoneChooser`。
 - **21 个内置 Windows Phone 应用**：`SettingsApp`、`PeopleApp`、`PhoneApp`、`MessagingApp`、`OutlookMailApp`、`CalendarApp`、`MusicVideoApp`、`FmRadioApp`、`PhotosApp`、`CameraApp`、`AlarmsApp`、`StoreApp`、`GamesApp`、`FilesApp`、`StorageSenseApp`、`BatterySaverApp`、`CalculatorApp`、`WeatherApp`、`MapsApp`、`BrowserApp` 与 `OfficeApp`。
 - **可选 `gallery_slot` 与 `exit_label`**：可将自定义控件目录挂载为开始屏幕上的内置应用，并通过硬件条上的退出按钮触发 `WpOsShellEvent::Exit`。

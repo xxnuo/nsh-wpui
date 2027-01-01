@@ -202,7 +202,7 @@ Rust 别名：`LiveTile`。`TileSize`：`"small"`（1×1，`84×84pt`）| `"medi
 
 ## 列表、网格与语义缩放
 
-- `JumpList`（别名 `LongListSelector`）与 `JumpListGroup`（别名 `LongListSelectorGroup`）：`alphabet`、`active_key`、`overlay_open`、`children`；事件 `Jump(SharedString)`、`OverlayOpenChange(bool)`。分组接收 `letter`、`title`、`children`。
+- `JumpList`（别名 `LongListSelector`）与 `JumpListGroup`（别名 `LongListSelectorGroup`）：`alphabet`、`active_key`、`overlay_open`、`children`；事件 `Jump(SharedString)`、`OverlayOpenChange(bool)`。分组接收 `letter`、`title`、`children`。A–Z 索引网格浮层采用 WP8.1 缩放过渡（入场 `1.28 -> 1.0`，退场 `1.0 -> 1.18`）并在每次挂载时复位动效，确保快速重开不卡顿。
 - `SemanticZoom`：`zoomed_out`/`default_zoomed_out`、`zoomed_out_view`（`Option<Slot>`）、`can_change_views`（`true`）、`toggle_label`、`children`；事件 `ViewChange(bool)`（`zoomed_out`）。
 - `ListItem`：`title`、`subtitle`、`icon`、`meta`、`selected`（`false`）、`disabled`（`false`）、`accessibility_label`、`children`；事件 `Press`。
 - `ListView`：`items`（`Vec<ListViewItem>`）、`reorder_mode`/`default_reorder_mode`、`selection_mode`（`ListViewSelectionMode`：`"none"` | `"single"` | `"multiple"`）、`selected_ids`/`default_selected_ids`、`show_reorder_toggle`（`false`）、`empty_label`。事件：`Press(SharedString)`、`SelectionChange(Vec<SharedString>)`、`ReorderModeChange(bool)`、`Reorder(ListViewReorderEvent)`。

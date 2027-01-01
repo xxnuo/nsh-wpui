@@ -192,7 +192,7 @@ export function OverlaysExample() {
   - `MenuFlyoutSeparator`: zero-prop hairline divider.
   - `MenuFlyoutSubItem`: expandable inline submenu — `label`, `icon`, `disabled` (`false`), `default_expanded` (`false`), `children`.
 - `DropdownMenu`: `open`/`default_open`, `side`, `align` (`Align::Start`), `side_offset` (`4.0`), `content_class`, `trigger`, `children`. Event: `OpenChange(bool)`. Parts: `DropdownMenuTrigger`, `DropdownMenuContent`, `DropdownMenuItem`, `DropdownMenuCheckboxItem`, `DropdownMenuRadioGroup`, `DropdownMenuRadioItem`, `DropdownMenuLabel`, `DropdownMenuSeparator`, `DropdownMenuShortcut`, `DropdownMenuSub*`.
-- `ContextMenu`: `open`/`default_open`, `disabled`, `is_zoom_enabled` (`true`, scales target to `0.94`), `trigger`, `menu`, `content_class`, `children`. Event: `OpenChange(bool)`. Parts: `ContextMenuTrigger`, `ContextMenuContent`, `ContextMenuItem`, `ContextMenuCheckboxItem`, `ContextMenuRadioGroup`, `ContextMenuRadioItem`, `ContextMenuLabel`, `ContextMenuSeparator`, `ContextMenuShortcut`, `ContextMenuSub*`.
+- `ContextMenu`: `open`/`default_open`, `disabled`, `is_zoom_enabled` (`true`, scales target to `0.94` with a `2px` Accent trigger outline while open), `trigger`, `menu`, `content_class`, `children`. Contrast menu surface renders top and bottom `2px` Accent borders. Event: `OpenChange(bool)`. Parts: `ContextMenuTrigger`, `ContextMenuContent`, `ContextMenuItem`, `ContextMenuCheckboxItem`, `ContextMenuRadioGroup`, `ContextMenuRadioItem`, `ContextMenuLabel`, `ContextMenuSeparator`, `ContextMenuShortcut`, `ContextMenuSub*`.
 
 ## Interaction Notes
 

@@ -1,6 +1,6 @@
 ---
 title: "选择与选择器"
-description: "Switch（ToggleSwitch）、Checkbox、RadioGroup、Slider、RangeSlider、SuperSlider、ColorSlider、ColorPicker、ColorSpectrumPicker、Rating、Select（ListPicker）、DatePicker、TimePicker、DatePickerFlyout、TimePickerFlyout、CalendarDatePicker、TimeZonePicker、TimeSpanPicker、RecurringDaysPicker、Calendar 与 LoopingSelector。"
+description: "Switch（ToggleSwitch）、Checkbox、RadioGroup、Slider、RangeSlider、SuperSlider、RulerPicker、ColorSlider、ColorPicker、ColorSpectrumPicker、Rating、Select（ListPicker）、DatePicker、TimePicker、DatePickerFlyout、TimePickerFlyout、CalendarDatePicker、TimeZonePicker、TimeSpanPicker、RecurringDaysPicker、Calendar 与 LoopingSelector。"
 section: components
 order: 5
 galleryCategory: "toggles"
@@ -8,7 +8,7 @@ galleryCategory: "toggles"
 
 选择与选择器控件严格对齐 Windows Phone Toolkit `Generic.xaml` 指标：`Switch`（`ToggleSwitch`）使用 `86x38` 外框轨道配合滑动滑块与 `"On"`/`"Off"` 状态标签，`Select`（`ListPicker`）在选项 `<= 5` 项时内联展开、超过 `5` 项时自动切换为全屏选择页，`DatePicker` / `TimePicker` / `TimeSpanPicker` 均打开带底部 AppBar 确认/取消圆钮的循环滚轮。
 
-本页覆盖 `Switch`（`ToggleSwitch`）、`Checkbox`、`RadioGroup`（`Radio` / `RadioGroupItem`）、`Slider`、`RangeSlider`、`SuperSlider`、`ColorSlider`、`ColorPicker`、`ColorSpectrumPicker`（含 `ColorHexagonPicker`）、`Rating`、`Select`（`ListPicker`，含 `NativeSelect`）、`DatePicker`、`TimePicker`（`TimeField`）、`DatePickerFlyout`、`TimePickerFlyout`、`CalendarDatePicker`、`TimeZonePicker`（`TimeZoneOption`）、`TimeSpanPicker`、`RecurringDaysPicker`、`Calendar` 和 `LoopingSelector`。
+本页覆盖 `Switch`（`ToggleSwitch`）、`Checkbox`、`RadioGroup`（`Radio` / `RadioGroupItem`）、`Slider`、`RangeSlider`、`SuperSlider`、`RulerPicker`、`ColorSlider`、`ColorPicker`、`ColorSpectrumPicker`（含 `ColorHexagonPicker`）、`Rating`、`Select`（`ListPicker`，含 `NativeSelect`）、`DatePicker`、`TimePicker`（`TimeField`）、`DatePickerFlyout`、`TimePickerFlyout`、`CalendarDatePicker`、`TimeZonePicker`（`TimeZoneOption`）、`TimeSpanPicker`、`RecurringDaysPicker`、`Calendar` 和 `LoopingSelector`。
 
 ## 用法
 
@@ -195,6 +195,12 @@ Coding4Fun 增强条形滑块（`src/ui/toolkit_ext.rs`）。
 - Props：`title`、`value`（`0.0`）、`min`（`0.0`）、`max`（`100.0`）、`step_frequency`（`0.0`）、`bar_height`（`24.0`）、`show_value`（`true`）、`unit`、`disabled`。
 - 事件：`Changed(f32)`（`onChanged(value)`）。
 
+### RulerPicker
+
+Windows Phone 8.1 水平游标/FM 调频刻度尺选择器（`src/ui/wp_gadgets.rs`，`wp::ruler_picker()`），支持全局坐标连续拖拽、鼠标滚轮步进、方向键微调与步进按钮。
+- Props：`value`（`Option<f32>`）、`default_value`（`98.5`）、`min`（`87.5`）、`max`（`108.0`）、`step`（`0.1`）、`major_step`（`1.0`）、`unit`（`SharedString`，如 `"MHz"`）、`label`（`SharedString`）、`precision`（`1`）、`disabled`（`false`）。
+- 事件：`RulerPickerEvent::Change(f32)`（`onChange({ value })`）。
+
 ### Rating
 
 WPToolkit 商店五星评分，支持小数裁剪显示、`allow_half_item` 半星步进和触控滑动打分。支持 `wp_sizable!`。
@@ -244,7 +250,7 @@ Rust 别名：`ListPicker`。`SelectMode`：`"auto"`（默认）| `"inline"` | `
 ## 交互说明
 
 ### 移动端触控
-- `Switch`、`Checkbox` 和 `Radio` 保证 `44pt` 触控行高；`Slider`、`SuperSlider`、`ColorSlider`、`ColorSpectrumPicker` 和 `Rating` 支持连续拖拽滑动。
+- `Switch`、`Checkbox` 和 `Radio` 保证 `44pt` 触控行高；`Slider`、`SuperSlider`、`RulerPicker`、`ColorSlider`、`ColorSpectrumPicker` 和 `Rating` 支持连续拖拽滑动（通过 `claim_pointer` 防止外层滚动容器抢占手势）。
 - `LoopingSelector`、`DatePicker`、`TimePicker` 与 `TimeSpanPicker` 支持垂直拖拽滚动，并通过底部圆形 AppBar 按钮确认或取消。
 
 ### 桌面端键盘与鼠标

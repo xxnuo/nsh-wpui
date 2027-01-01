@@ -5,7 +5,7 @@ section: guides
 order: 1
 ---
 
-`nsh-wpui` 是基于 [NSH](https://github.com/longbridge/nsh) 构建的 Windows Phone 7/8（Metro UI）组件库与整机操作系统壳。项目提供 **105 个控件家族**，涵盖基础 UI 原语、Windows Phone Toolkit / Coding4Fun / Cimbalino 控件、软键盘、系统 HUD、9 个系统契约选择器，以及由运行时 `AppKernel` 驱动的 21 应用整机 `WpOsShell`。
+`nsh-wpui` 是基于 [NSH](https://github.com/longbridge/nsh) 构建的 Windows Phone 7/8/8.1（Metro UI）组件库与整机操作系统壳。项目提供 **142 个控件家族**，涵盖基础 UI 原语、Windows Phone Toolkit / Coding4Fun / Cimbalino 控件、Win8/WP8.1 浮层与系统壳、传感器与微图表小组件、软键盘、系统 HUD、8 首经典合成铃声、9 个系统契约选择器，以及由运行时 `AppKernel` 驱动的 21 应用整机 `WpOsShell`。
 
 ## 设计语言
 
@@ -15,7 +15,7 @@ order: 1
 - **明确边框层级**：标准交互描边为 `tokens::BORDER`（`2.0pt`）；焦点、强调色与校验错误竖条为 `tokens::ACCENT_BAR`（`3.0pt`）；弱分隔线为 `tokens::HAIRLINE`（`1.0pt`）。
 - **真 OLED 深色与纯白浅色极性**：`ThemeMode::Dark` 使用 `#000000` 背景与 `#FFFFFF` 前景；`ThemeMode::Light` 反转为 `#FFFFFF` 背景与 `#000000` 前景。高对比度强调色（`PhoneAccentBrush`）贯穿选中态、动态磁贴、焦点框与激活标题。Dark 模式输入框遵循 WP7/8 原生浅灰实心闲置块（`#FFFFFFD6`）/ 聚焦纯白底（`#FFFFFF`）+ 纯黑字（`#000000`）+ `3px` Accent 聚焦框，并统一采用官方 WP7/8 语义色板（`danger #E51400`、`warning #F09609`、`success #339933`、`info #1BA1E2`）。
 - **排版主导层级**：超大 `Light`（`300`）显示标题（`96pt` Panorama 主标题、`54pt` 页面/Pivot 标题、`34pt` 分区标题）取代厚重边框，搭配 `Regular`（`400`）正文（`15pt`）、大写 `Semibold`（`600`）导语（`16pt`）、`Segoe WP` 优先于内置 `Open Sans` 的字体栈，以及用于计数器、时钟与表格的 `tabular-nums`。
-- **原生动效与反馈**：反色按压反馈、2.5D 按压倾角 `Tilt`（磁贴 `±6°`，控件 `±3.5°`）、`Turnstile` / `Continuum` / `Swivel` / `Slide` / `Roll` / `Rotate` 转场，以及内置 PCM WAV 合成音效与触觉反馈。
+- **原生动效与反馈**：反色按压反馈、2.5D 按压倾角 `Tilt`（磁贴 `±6°`，控件 `±3.5°`）、`Turnstile` / `Continuum` / `Swivel` / `Slide` / `Roll` / `Rotate` 转场，以及内置 PCM WAV 合成音效（含 `WpSound` / `WpFeedback.ringtones()` 8 首经典 Windows Phone 合成铃声）与触觉反馈。
 - **单色 `currentColor` 图标**：`IconName` 暴露 **1,263** 个枚举变体，完整覆盖全部 **1,260** 个官方 `WindowsIcons`（`appbar.*.svg`）字形，并统一采用光学居中的正方形 `viewBox` 与 `fill="currentColor"`。
 
 ## Rust 优先 + TSX 双语言

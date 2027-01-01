@@ -117,14 +117,14 @@ export function NavigationExample() {
 
 ### ApplicationBar 与 SystemNavBar
 
-- `ApplicationBar`：`mode`（`AppBarMode`，标准 `72pt` `APPBAR_H` / 迷你 `29pt` `APPBAR_MINI_H`）、`open`/`default_open`、`children`。事件：`OpenChange(bool)`。子组件：`AppBarButton`（`icon`、`label`、`disabled`、`accessibility_label`；事件 `Press`）、`AppBarMenuItem`（`label`、`disabled`；事件 `Press`）。另导出 `AppBarToggleButton`、`AppBarSeparator` 与 `CommandBar`（跨端/WinRT 扩展）。
+- `ApplicationBar`：`mode`（`AppBarMode`，标准固定 `72pt` `APPBAR_H` / 迷你 `29pt` `APPBAR_MINI_H`）、`open`/`default_open`、`children`。展开菜单抽屉时保持固定 `APPBAR_H` 高度，并通过抽屉进度平滑淡入淡出 `10pt` 小写按钮标签，避免布局抖动。事件：`OpenChange(bool)`。子组件：`AppBarButton`（`icon`、`label`、`disabled`、`accessibility_label`；事件 `Press`）、`AppBarMenuItem`（`label`、`disabled`；事件 `Press`）。另导出 `AppBarToggleButton`、`AppBarSeparator` 与 `CommandBar`（跨端/WinRT 扩展）。
 - `SystemNavBar`：`compact`（`false`）、`can_go_back`（`true`）。事件：`Back`、`TaskSwitcher`（长按返回键）、`Start`、`OneHanded`（长按 Start 键）、`Search`。
 
 ## WP7/8 原生 Hub 与启动器
 
 - `Panorama`：三层视差滚动（背景 `0.18x`、`96pt` `TYPE_PANORAMA` 大标题 `0.42x`、分区 `1.0x`）与循环吸附。Props：`title`、`active`/`default_active`、`preserve_case`、`backdrop`（`Option<Slot>`）、`children`。事件：`Change(u32)`（`index`）。子组件 `PanoramaSection`：`header`、`preserve_case`、`width`（`312.0`）、`children`。
 - `Pivot`（别名 `LockablePivot`）：`title`、`active`/`default_active`、`preserve_case`、`is_locked`（`false`）、`children`。事件：`Change(SharedString)`（`active`）。子组件 `PivotItem`：`header`、`value`、`disabled`、`children`。
-- `StartScreen`：4/6 列动态磁贴网格，右滑进入 `AppList`。Props：`view`/`default_view`（`StartScreenView`）、`editing`、`more_tiles`（`true`）、`wallpaper`、`wallpaper_preset`（`Option<WpWallpaperPreset>`）、`transparent_tiles`、`show_header`、`tiles`、`apps`、`app_list`（`Option<Slot>`）、`children`。事件：`ViewChange(StartScreenView)`、`Launch(SharedString)`、`Unpin(SharedString)`、`Resize(SharedString, StartTileSize)`、`Reorder { id, to_index }`、`FolderToggle(SharedString)`、`Pin(SharedString)`、`EditingChange(bool)`。
+- `StartScreen`：4/6 列动态磁贴网格，右滑进入 `AppList`。Props：`view`/`default_view`（`StartScreenView`）、`editing`、`more_tiles`（`true`）、`wallpaper`、`wallpaper_preset`（`Option<WpWallpaperPreset>`）、`transparent_tiles`、`battery_saver`（`false`，开启时将动态磁贴翻面间隔加倍以模拟 WP8.1 省电模式节流）、`launch_wave`（`true`，点击磁贴时触发错峰横向脉冲波并立即发射 `Launch`）、`show_header`、`tiles`、`apps`、`app_list`（`Option<Slot>`）、`children`。编辑模式下未选中磁贴缩放至 `0.88` 且透明度降至 `0.75`。事件：`ViewChange(StartScreenView)`、`Launch(SharedString)`、`Unpin(SharedString)`、`Resize(SharedString, StartTileSize)`、`Reorder { id, to_index }`、`FolderToggle(SharedString)`、`Pin(SharedString)`、`EditingChange(bool)`。
 - `AppList`：带 `"new"` 分组与 JumpList 的 A–Z 应用列表。Props：`apps`、`query`、`searchable`（`true`）、`collapsible_search`、`show_pin_button`（`true`）、`children`。事件：`Launch`、`PinToStart`、`Rate`、`Uninstall`、`QueryChange`、`Jump`。
 
 ## 路由与跨端桌面扩展层

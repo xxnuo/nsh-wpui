@@ -21,7 +21,7 @@ use nsh_core::{
 use nsh_wpui::{
     self as wp, AppBarMode, ButtonVariant, CharmKind, GlanceNightColor, GlanceNotification,
     IconName, LockBadge, NotificationItem, OobeWizardEvent, PhoneCallState, QuickActionItem,
-    TaskCard, ThemeMode, WpAccent, WpEra, active_theme, tokens,
+    ResetGearState, TaskCard, ThemeMode, WpAccent, WpEra, WpSound, active_theme, tokens,
 };
 
 use crate::{
@@ -290,6 +290,11 @@ fn gallery_body() -> impl IntoElement {
     let glance_open = signal(false);
     let glance_color = signal(GlanceNightColor::Default);
     let splash_open = signal(false);
+    let alarm_open = signal(false);
+    let alarm_last_action = signal(SharedString::from("none"));
+    let reset_gear_open = signal(false);
+    let reset_gear_state = signal(ResetGearState::Spinning);
+    let reset_gear_progress = signal(Some(68.0_f32));
     let grid_helper = signal(false);
     let last_hud_event = signal(SharedString::from("none"));
 
@@ -384,6 +389,17 @@ fn gallery_body() -> impl IntoElement {
             splash_open.set(true);
             last_hud_event.set("Opened SplashScreen".into());
         }),
+        open_alarm_curtain: Rc::new(move || {
+            alarm_open.set(true);
+            last_hud_event.set("Opened AlarmRingCurtain".into());
+        }),
+        open_reset_gear: Rc::new(move || {
+            reset_gear_open.set(true);
+            last_hud_event.set("Opened ResetGearOverlay".into());
+        }),
+        reset_gear_state,
+        reset_gear_progress,
+        alarm_last_action: alarm_last_action.read_only(),
         glance_color,
         open_os_shell: Rc::new(move || {
             navigate_to(RootMode::Os, None);
@@ -424,7 +440,16 @@ fn gallery_body() -> impl IntoElement {
     };
 
     let dismiss_open_hud = move || -> bool {
-        if splash_open.get_untracked() {
+        if reset_gear_open.get_untracked() {
+            reset_gear_open.set(false);
+            last_hud_event.set("ResetGearOverlay dismissed".into());
+            true
+        } else if alarm_open.get_untracked() {
+            alarm_open.set(false);
+            alarm_last_action.set("Dismissed".into());
+            last_hud_event.set("AlarmRingCurtain dismissed".into());
+            true
+        } else if splash_open.get_untracked() {
             splash_open.set(false);
             true
         } else if glance_open.get_untracked() {
@@ -469,7 +494,9 @@ fn gallery_body() -> impl IntoElement {
     };
 
     let can_any_back = move || {
-        splash_open.get_untracked()
+        reset_gear_open.get_untracked()
+            || alarm_open.get_untracked()
+            || splash_open.get_untracked()
             || glance_open.get_untracked()
             || charms_open.get_untracked()
             || power_open.get_untracked()
@@ -973,6 +1000,40 @@ fn gallery_body() -> impl IntoElement {
                                 last_hud_event.set("SplashScreen dismissed".into());
                             })
                             .on_open_change(move |v: &bool| splash_open.set(*v)),
+                    )
+                    .child(
+                        wp::alarm_ring_curtain()
+                            .open(move || Some(alarm_open.get()))
+                            .time("07:00")
+                            .label(move || SharedString::from(t!("overlay.alarm_label")))
+                            .ringtone(Some(WpSound::AlarmClassic))
+                            .snooze_options(vec![5, 10, 15, 30])
+                            .default_snooze_minutes(10)
+                            .on_open_change(move |v: &bool| alarm_open.set(*v))
+                            .on_dismiss(move || {
+                                alarm_last_action.set("Dismissed".into());
+                                last_hud_event.set("AlarmRingCurtain dismissed".into());
+                            })
+                            .on_snooze(move |mins: &u32| {
+                                alarm_last_action.set(format!("Snoozed {mins}m").into());
+                                last_hud_event
+                                    .set(format!("AlarmRingCurtain snoozed {mins}m").into());
+                            }),
+                    )
+                    .child(
+                        wp::reset_gear_overlay()
+                            .open(move || Some(reset_gear_open.get()))
+                            .state(move || reset_gear_state.get())
+                            .progress(move || reset_gear_progress.get())
+                            .title(move || SharedString::from(t!("overlay.reset_title")))
+                            .subtitle(move || SharedString::from(t!("overlay.reset_subtitle")))
+                            .dismissible(true)
+                            .on_open_change(move |v: &bool| {
+                                reset_gear_open.set(*v);
+                                if !*v {
+                                    last_hud_event.set("ResetGearOverlay dismissed".into());
+                                }
+                            }),
                     )
                     .child(wp::metro_grid_helper().visible(move || grid_helper.get()))
                     .child(

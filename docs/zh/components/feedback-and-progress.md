@@ -1,6 +1,6 @@
 ---
 title: "反馈与进度"
-description: "Progress、PerformanceProgressBar、ProgressRing（Spinner）、Skeleton、Shimmer、Alert、ErrorBar、Empty 与 ProgressOverlay。"
+description: "Progress、PerformanceProgressBar、ProgressRing（Spinner）、BatteryGauge、SegmentedBar、RangeIndicatorBar、Skeleton、Shimmer、Alert、ErrorBar、Empty 与 ProgressOverlay。"
 section: components
 order: 3
 galleryCategory: "dialogs"
@@ -8,7 +8,7 @@ galleryCategory: "dialogs"
 
 Windows Phone 反馈控件以简洁几何动效替代圆润旋转图标：经典的 5 点 `PerformanceProgressBar` 在 `4px` 高度带内平滑滑行，`ProgressRing`（别名 `Spinner`）让 5 个 Metro 方点绕轨运行，行内 `Alert` 使用左侧 `3px` 语义色条标记级别，`ErrorBar` 提供可手动关闭的顶部横幅。
 
-本页覆盖 `Progress`、`PerformanceProgressBar`、`ProgressRing`（Rust 别名：`Spinner`）、`Skeleton`、`Shimmer`、`Alert`（`AlertTitle`、`AlertDescription`、`AlertAction`）、`ErrorBar`、`Empty`（Rust 别名：`EmptyState`；子组件：`EmptyHeader`、`EmptyMedia`、`EmptyTitle`、`EmptyDescription`、`EmptyContent`）和 `ProgressOverlay`。
+本页覆盖 `Progress`、`PerformanceProgressBar`、`ProgressRing`（Rust 别名：`Spinner`）、`BatteryGauge`、`SegmentedBar`（`SegmentedBarItem`、`SegmentedBarTone`）、`RangeIndicatorBar`、`Skeleton`、`Shimmer`、`Alert`（`AlertTitle`、`AlertDescription`、`AlertAction`）、`ErrorBar`、`Empty`（Rust 别名：`EmptyState`；子组件：`EmptyHeader`、`EmptyMedia`、`EmptyTitle`、`EmptyDescription`、`EmptyContent`）和 `ProgressOverlay`。
 
 ## 用法
 
@@ -157,6 +157,17 @@ Metro 5 点绕轨等待环。Rust 类型别名：`Spinner`。
 | `size` | `size` | `f32` | `36.0` | 正方形尺寸（pt）。 |
 | `state` | `state` | `ProgressState` | `Normal` | 颜色状态。 |
 | `accessibility_label` | `accessibilityLabel` | `Option<SharedString>` | `None` | 读屏标签。 |
+
+## BatteryGauge、SegmentedBar 与 RangeIndicatorBar（`src/ui/wp_gadgets.rs`）
+
+- `BatteryGauge`：WP8.1 节电模式横向电池仪表，带正极端子凸头、低电量警告态、受动效开关控制的充电扫光以及省电叶片标识。
+  - Props：`level`（`50.0`，自动钳制在 `0..=100`）、`charging`（`false`）、`battery_saver`（`false`）、`low_threshold`（`20.0`）、`show_percentage`（`true`）、`estimated_time`（`SharedString`）、`width`（`140.0`）、`height`（`56.0`）。
+- `SegmentedBar`：存储感知（Storage Sense）风格多分类堆叠比例横条与紧凑 Metro 色块图例。
+  - `SegmentedBarTone`：`"accent"`（默认）| `"success"` | `"warning"` | `"destructive"` | `"info"` | `"muted"`。
+  - `SegmentedBarItem`：`{ label, value, detail?, tone? }`。
+  - Props：`items`（`Vec<SegmentedBarItem>`）、`total`（`Option<f32>`）、`height`（`14.0`）、`show_legend`（`true`）、`title`、`summary`。
+- `RangeIndicatorBar`：天气预报风格区间占比条，在全域轨道中标记子区间并可选显示高对比度当前值方点。
+  - Props：`min`（`0.0`）、`max`（`100.0`）、`domain_min`（`0.0`）、`domain_max`（`100.0`）、`current`（`Option<f32>`）、`min_label`、`max_label`、`track_height`（`6.0`）。
 
 ## Skeleton 与 Shimmer
 

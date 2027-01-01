@@ -1,6 +1,6 @@
 ---
 title: "表格与消息"
-description: "Table、DataTable、DescriptionList、Item、ResizablePanelGroup、ScrollArea、Scrollbar、Message、MessageGroup、MessageScroller、Bubble、Attachment、Marker 与 DirectionProvider。"
+description: "Table、DataTable、DescriptionList、Item、ResizablePanelGroup、ScrollArea、Scrollbar、Message、MessageGroup、MessageScroller、Bubble、Attachment、Marker、TypingIndicator 与 DirectionProvider。"
 section: components
 order: 7
 galleryCategory: "tiles"
@@ -8,7 +8,7 @@ galleryCategory: "tiles"
 
 数据表格与 WP8 消息组件延续一致的 `0px` 直角规范：`Table` 与 `DataTable` 省去外框线，采用细分隔线和等宽数字 `tabular_nums`；`ResizablePanelGroup` 与 `ScrollArea` 提供桌面端纤细滚动与分栏；消息组件套件还原 WP8 尖角气泡、时间线标记及 RTL 镜像排版。
 
-本页覆盖 `Table` 系列、`DataTable`、`DescriptionList` 系列、`Item` 系列、`ResizablePanelGroup` / `ResizablePanel`、`ScrollArea` / `Scrollbar`、`Message` 系列、`MessageGroup`、`MessageScroller` 系列、`Bubble` 系列、`Attachment` 系列、`Marker` 系列和 `DirectionProvider`。
+本页覆盖 `Table` 系列、`DataTable`、`DescriptionList` 系列、`Item` 系列、`ResizablePanelGroup` / `ResizablePanel`、`ScrollArea` / `Scrollbar`、`Message` 系列、`MessageGroup`、`MessageScroller` 系列、`Bubble` 系列、`Attachment` 系列、`Marker` 系列、`TypingIndicator` 和 `DirectionProvider`。
 
 ## 用法
 
@@ -220,6 +220,7 @@ export function TablesAndMessagingExample() {
 - `Bubble`：WP8 `0px` 直角尖角对话气泡。属性：`variant`（`BubbleVariant`）、`align`（`BubbleAlign`）、`children`。简写方法：`.secondary()`、`.muted()`、`.tinted()`、`.outline()`、`.ghost()`、`.destructive()`、`.end()`。子组件：`BubbleGroup`、`BubbleContent`、`BubbleReactions`。
 - `Attachment`：`state`（`AttachmentState`）、`size`（`AttachmentSize`）、`orientation`（`AttachmentOrientation`）、`children`。子组件：`AttachmentMedia`、`AttachmentContent`、`AttachmentTitle`、`AttachmentDescription`、`AttachmentActions`、`AttachmentAction`、`AttachmentTrigger`、`AttachmentGroup`。
 - `Marker`：`variant`（`MarkerVariant`）、`pressable`（`false`）、`link`（`false`）、`accessibility_label`、`children`。简写方法：`.separator()`、`.border()`。事件：`Press`。子组件：`MarkerIcon`、`MarkerContent`。
+- `TypingIndicator`（`src/ui/wp_experience.rs`）：错峰三点 Metro 正在输入脉冲指示器（`0ms` / `180ms` / `360ms`），适用于对话气泡或会话顶部状态行。Props：`active`（`true`）、`label`（`SharedString`，如 `"typing"`）、`dot_size`（`6.0`），自动遵守 `loops_paused()` 与 `reduce_motion()`。
 - `DirectionProvider`：`direction`（`Direction`，`ltr` / `rtl`）、`children`。
 
 ## 交互说明

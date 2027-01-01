@@ -1,6 +1,6 @@
 ---
 title: "媒体、地图与图表"
-description: "MediaPlayer、ImageViewer、SuperImage、ImageCropper、InkPresenter、Map（Pushpin、UserLocationMarker）、CameraViewfinder（Lens）、LineChart、AreaChart、BarChart、PieChart 与 ChartContainer。"
+description: "MediaPlayer、AudioWaveform、VoiceRecorderHud、ImageViewer、SuperImage、ImageCropper、InkPresenter、Map（Pushpin、UserLocationMarker）、CompassDial、CameraViewfinder（Lens）、BarcodeScannerViewfinder、LineChart、AreaChart、BarChart、PieChart、Sparkline 与 ChartContainer。"
 section: components
 order: 11
 galleryCategory: "media"
@@ -8,7 +8,7 @@ galleryCategory: "media"
 
 媒体、地图、相机与图表组件基于 NSH 硬件加速 `canvas` 与 `nsh-base/plot` 实现，默认复用当前 WP8 语义色与 5 色图表调色板。图表组件由默认启用的 `chart` Cargo feature 控制。
 
-本页覆盖 `MediaPlayer`、`ImageViewer`、`SuperImage`、`ImageCropper`（`CropAspectRatio`、`CropRect`）、`InkPresenter`、`Map`（含 `Pushpin` 与 `UserLocationMarker`）、`CameraViewfinder`（含 `Lens`）、`LineChart`、`AreaChart`、`BarChart`、`PieChart` 与 `ChartContainer`。
+本页覆盖 `MediaPlayer`、`AudioWaveform`、`VoiceRecorderHud`（`RecordingState`）、`ImageViewer`、`SuperImage`、`ImageCropper`（`CropAspectRatio`、`CropRect`）、`InkPresenter`、`Map`（含 `Pushpin` 与 `UserLocationMarker`）、`CompassDial`、`CameraViewfinder`（含 `Lens`）、`BarcodeScannerViewfinder`（`BarcodeScanStatus`）、`LineChart`、`AreaChart`、`BarChart`、`PieChart`、`Sparkline`（`SparklineTrend`）与 `ChartContainer`。
 
 ## 用法
 
@@ -111,6 +111,15 @@ Zune 风格音视频播放器，接入原生播放接口并在 `src` 为 `None` 
 - Props：`src`、`kind`（`MediaKind`）、`title`、`artist`、`album`、`artwork`、`playing`/`default_playing`、`position`/`default_position`、`duration`（`180.0`）、`volume`、`muted`/`default_muted`、`repeat`/`default_repeat`（`MediaRepeatMode`）、`shuffle`/`default_shuffle`、`compact`（`false`）、`show_visualizer`（`true`）。
 - 事件：`PlayChange(bool)`、`PositionChange(f64)`、`Next`、`Prev`、`VolumeChange(f64)`、`MutedChange(bool)`、`RepeatChange(MediaRepeatMode)`、`ShuffleChange(bool)`、`Ended`、`Error(SharedString)`。
 
+### AudioWaveform 与 VoiceRecorderHud（`src/ui/wp_experience.rs`）
+
+- `AudioWaveform`：对称横向 Metro 柱状波形，支持任意长度采样自动重采样（`1..=128` 柱）、实时脉冲与播放进度高亮。
+  - Props：`levels`（`Vec<f32>`，`0.0..=1.0`）、`bar_count`（`28`）、`progress`（`Option<f32>`）、`active`（`false`）、`height`（`56.0`）。
+- `VoiceRecorderHud`：WP 语音备忘录 HUD，集成闪烁 `REC` 指示灯、大号 Metro Light 等宽计时器（`MM:SS.d`）、内置 `AudioWaveform` 以及圆形描边播控按钮。
+  - `RecordingState`：`"idle"`（默认）| `"recording"` | `"paused"` | `"playback"`。
+  - Props：`state`（`Option<RecordingState>`）、`default_state`（`RecordingState::Idle`）、`elapsed_ms`（`0`）、`duration_ms`（`Option<u32>`）、`title`（`"voice memo"`）、`levels`（`Vec<f32>`）。
+  - 事件：`StateChange(RecordingState)`（`onStateChange({ state })`）、`Record`、`Pause`、`Resume`、`Stop`、`PlayToggle(bool)`（`onPlayToggle({ playing })`）。
+
 ### ImageViewer
 
 全屏照片灯箱，支持双指/滚轮缩放、拖拽平移、横滑切图、下滑关闭与四边 `safe_area()` 适配。
@@ -140,13 +149,20 @@ Zune 风格音视频播放器，接入原生播放接口并在 `src` 为 `None` 
   - 事件：`CenterChange(MapCoord)`、`ZoomChange(f32)`、`LayerChange(MapLayer)`、`PushpinPress(SharedString)`。
 - `Pushpin`（`src/ui/wp_controls.rs`）：独立 Metro 旗帜图钉，带左下 `12x12` 三角尖角（`label`、`sublabel`、`use_accent`、`children`；事件 `Clicked`）。
 - `UserLocationMarker`（`src/ui/wp_controls.rs`）：独立 GPS 定位精度光环与菱形边框中心点组件。
+- `CompassDial`（`src/ui/wp_gadgets.rs`）：可交互 360° Metro 指南针罗盘，支持最短弧连续旋转、90° 象限触觉刻度、等宽数字与 8 方位读数以及可选倾角气泡水平仪。
+  - Props：`heading`（`Option<f32>`）、`default_heading`（`0.0`）、`size`（`220.0`）、`interactive`（`true`）、`show_level`（`false`）、`tilt_x`（`0.0`）、`tilt_y`（`0.0`）、`show_readout`（`true`）。
+  - 事件：`CompassDialEvent::HeadingChange(f32)`（`onHeadingChange({ heading })`）。
 
-### CameraViewfinder 与 Lens
+### CameraViewfinder、Lens 与 BarcodeScannerViewfinder
 
 - `CameraViewfinder`：Lumia 专业相机取景器，带构图网格、点按对焦框与同心半圆 Pro 参数拨盘（`WB`、`Focus`、`ISO`、`Shutter`、`EV`）。
   - Props：`mode`/`default_mode`（`CameraMode`）、`facing`/`default_facing`（`CameraFacing`）、`flash`/`default_flash`（`CameraFlashMode`）、`grid`/`default_grid`（`CameraGridMode`）、`timer_seconds`、`lens`（`Option<CameraLensFilter>`）、`pro_mode`/`default_pro_mode`（`true`）、`recording`、`lenses`（`Vec<CameraLensItem>`）、`height`（`420.0`）。
   - 事件：`Capture(CameraCaptureResult)`、`RecordingChange(bool)`、`ModeChange(CameraMode)`、`LensChange(CameraLensFilter)`、`FocusPoint { x, y }`、`OpenRoll`。
 - `Lens`：横向镜头模式选择条（`items`、`selected`/`default_selected`；事件 `Select(CameraLensItem)`）。
+- `BarcodeScannerViewfinder`（`src/ui/wp_experience.rs`）：Bing Vision 风格条码/二维码扫描取景框，带四角 `3pt` 取景括号、强调色扫描激光线、闪光灯开关与上滑识别结果卡片。
+  - `BarcodeScanStatus`：`"scanning"`（默认）| `"detected"` | `"paused"` | `"error"`。
+  - Props：`status`（`BarcodeScanStatus`）、`title`（`"bing vision"`）、`hint`（`"align code inside the frame"`）、`result_title`、`result_value`、`result_action_label`（`"open"`）、`height`（`340.0`）、`show_torch`（`true`）、`torch_on`（`Option<bool>`）。
+  - 事件：`TorchChange(bool)`（`onTorchChange({ on })`）、`ResultAction(SharedString)`（`onResultAction({ value })`）、`DismissResult`、`Rescan`。
 
 ## 图表（`chart` Feature）
 
@@ -155,6 +171,9 @@ Zune 风格音视频播放器，接入原生播放接口并在 `src` 为 `None` 
 - `AreaChart` 增加 `curve`（`ChartCurve`）与 `stacked`（`false`）。
 - `BarChart` 增加 `stacked`（`false`）。
 - `PieChart`：`data`（`Vec<ChartPoint>`）、`accessibility_label`、`size`（`180.0`）、`donut`（`0.0`）、`legend`（`true`）、`interactive`（`true`）、`decimals`、`unit`。
+- `Sparkline`（`src/ui/wp_gadgets.rs`）：超轻量行内矢量迷你折线图，适用于金融/遥测列表行（不依赖 `chart` feature）。
+  - `SparklineTrend`：`"auto"`（默认：末值大于首值用 `success`，小于首值用 `danger`，其余用 `accent`）| `"accent"` | `"positive"` | `"negative"`。
+  - Props：`values`（`Vec<f32>`）、`width`（`72.0`）、`height`（`30.0`）、`trend`（`SparklineTrend`）、`show_end_dot`（`true`）、`filled`（`true`）。
 - `ChartContainer`：`nsh_base::plot` 组合宿主（`config`、`data`、`labels`、`x_axis_labels`、`x_scale`、`y_scale`、`grid`、`tooltip`、`tooltip_indicator`、`tooltip_hide_label`、`cursor`、`legend`、`margin_x`、`accessibility_label`、`children`）。事件：`HoverChange(Option<u32>)`。
 
 ## 交互说明

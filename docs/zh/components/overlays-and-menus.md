@@ -177,7 +177,7 @@ export function OverlaysExample() {
   - `MenuFlyoutSeparator`：无属性细分隔线。
   - `MenuFlyoutSubItem`：内联展开子菜单 —— `label`、`icon`、`disabled`（`false`）、`default_expanded`（`false`）、`children`。
 - `DropdownMenu`：`open`/`default_open`、`side`、`align`（`Align::Start`）、`side_offset`（`4.0`）、`content_class`、`trigger`、`children`。事件：`OpenChange(bool)`。子组件：`DropdownMenuTrigger`、`DropdownMenuContent`、`DropdownMenuItem`、`DropdownMenuCheckboxItem`、`DropdownMenuRadioGroup`、`DropdownMenuRadioItem`、`DropdownMenuLabel`、`DropdownMenuSeparator`、`DropdownMenuShortcut`、`DropdownMenuSub*`。
-- `ContextMenu`：`open`/`default_open`、`disabled`、`is_zoom_enabled`（`true`，将底层目标缩放至 `0.94`）、`trigger`、`menu`、`content_class`、`children`。事件：`OpenChange(bool)`。子组件：`ContextMenuTrigger`、`ContextMenuContent`、`ContextMenuItem`、`ContextMenuCheckboxItem`、`ContextMenuRadioGroup`、`ContextMenuRadioItem`、`ContextMenuLabel`、`ContextMenuSeparator`、`ContextMenuShortcut`、`ContextMenuSub*`。
+- `ContextMenu`：`open`/`default_open`、`disabled`、`is_zoom_enabled`（`true`，展开时将底层目标缩放至 `0.94` 并添加 `2px` Accent 触发框描边）、`trigger`、`menu`、`content_class`、`children`，菜单面板上下边缘带 `2px` Accent 边框。事件：`OpenChange(bool)`。子组件：`ContextMenuTrigger`、`ContextMenuContent`、`ContextMenuItem`、`ContextMenuCheckboxItem`、`ContextMenuRadioGroup`、`ContextMenuRadioItem`、`ContextMenuLabel`、`ContextMenuSeparator`、`ContextMenuShortcut`、`ContextMenuSub*`。
 
 ## 交互说明
 

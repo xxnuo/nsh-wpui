@@ -613,3 +613,199 @@ fn gallery_new_overlays_and_winrt_flyouts_open_close_cleanly() {
     app.press("role:button[Back to Gallery]").unwrap();
     app.wait_for("text:COMPONENT CATALOG").unwrap();
 }
+
+#[test]
+fn gallery_new_gadgets_ringtones_and_experience_controls() {
+    let mut app = start_gallery();
+    app.wait_for("text:COMPONENT CATALOG").unwrap();
+
+    // 1. inputs & keyboards: 8 classic synthesized ringtones
+    app.press("role:button[inputs & keyboards]").unwrap();
+    app.wait_for("text:classic synthesized ringtones (8)")
+        .unwrap();
+    app.wait_for("role:button[Nokia Tune]").unwrap();
+    app.wait_for("role:button[Alarm Classic]").unwrap();
+    app.press("role:button[Nokia Tune]").unwrap();
+    app.wait_for("text:Last ringtone: Nokia Tune").unwrap();
+    app.press("role:button[Lumia Calling]").unwrap();
+    app.wait_for("text:Last ringtone: Lumia Calling").unwrap();
+    app.press("role:button[Back to Gallery]").unwrap();
+    app.wait_for("text:COMPONENT CATALOG").unwrap();
+
+    // 2. toggles & pickers: CompassDial & RulerPicker
+    app.press("role:button[toggles & pickers]").unwrap();
+    app.wait_for("text:CompassDial & RulerPicker").unwrap();
+    app.wait_for("text:Heading: 45°").unwrap();
+    app.wait_for("text:Tuned frequency: 98.5 MHz").unwrap();
+    app.press("role:button[Increase]").unwrap();
+    app.wait_for("text:Tuned frequency: 98.6 MHz").unwrap();
+    app.press("role:button[Back to Gallery]").unwrap();
+    app.wait_for("text:COMPONENT CATALOG").unwrap();
+
+    // 3. dialogs & progress: BatteryGauge presets
+    app.press("role:button[dialogs & progress]").unwrap();
+    app.wait_for("text:BatteryGauge (WP8.1 Battery Saver)")
+        .unwrap();
+    app.wait_for("text:82%").unwrap();
+    app.press("role:button[Low (14%)]").unwrap();
+    app.wait_for("text:14%").unwrap();
+    app.wait_for("text:low battery").unwrap();
+    app.press("role:button[Charging (64%)]").unwrap();
+    app.wait_for("text:64%").unwrap();
+    app.wait_for("text:charging").unwrap();
+    app.press("role:button[Battery Saver (28%)]").unwrap();
+    app.wait_for("text:28%").unwrap();
+    app.wait_for("text:battery saver").unwrap();
+    app.press("role:button[Back to Gallery]").unwrap();
+    app.wait_for("text:COMPONENT CATALOG").unwrap();
+
+    // 4. media, maps & charts: VoiceRecorderHud, AudioWaveform, BarcodeScannerViewfinder,
+    //    SegmentedBar, Sparkline, RangeIndicatorBar
+    app.drag(
+        "role:button[toggles & pickers]",
+        point(px(0.0), px(-450.0)),
+        DragOptions::default(),
+    )
+    .unwrap();
+    app.wait(Duration::from_millis(80)).unwrap();
+    app.press("role:button[media, maps & charts]").unwrap();
+
+    // Tab 1: media & ink -> VoiceRecorderHud & standalone AudioWaveform
+    app.wait_for("text:VoiceRecorderHud & AudioWaveform")
+        .unwrap();
+    app.wait_for("text:Recorder state: Idle").unwrap();
+    app.press("role:button[Record] >> nth=0").unwrap();
+    app.wait_for("text:Recorder state: Recording").unwrap();
+    app.wait_for("text:REC").unwrap();
+    app.press("role:button[Playback]").unwrap();
+    app.wait_for("text:Recorder state: Playback").unwrap();
+    app.press("role:button[Stop]").unwrap();
+    app.wait_for("text:Recorder state: Idle").unwrap();
+    app.wait_for("text:Progress: 62%").unwrap();
+    app.press("role:button[+20%]").unwrap();
+    app.wait_for("text:Progress: 82%").unwrap();
+
+    // Tab 2: map & camera -> BarcodeScannerViewfinder
+    app.press("text:map & camera").unwrap();
+    app.wait(Duration::from_millis(120)).unwrap();
+    app.wait_for("text:BarcodeScannerViewfinder (Bing Vision)")
+        .unwrap();
+    app.wait_for("text:Scanner: Scanning · Torch: OFF").unwrap();
+    app.press("role:button[Toggle flashlight]").unwrap();
+    app.wait_for("text:Scanner: Scanning · Torch: ON").unwrap();
+    app.press("role:button[Simulate Detect]").unwrap();
+    app.wait(Duration::from_millis(260)).unwrap();
+    app.wait_for("text:https://windowsphone.example/lumia930")
+        .unwrap();
+    app.press("role:button[rescan]").unwrap();
+    app.wait(Duration::from_millis(260)).unwrap();
+    app.wait_for("text:Scanner: Rescan · Torch: ON").unwrap();
+
+    // Tab 3: charts -> SegmentedBar, Sparkline, RangeIndicatorBar
+    app.press("text:charts").unwrap();
+    app.wait(Duration::from_millis(120)).unwrap();
+    app.wait_for("text:SegmentedBar (Storage Sense)").unwrap();
+    app.wait_for("text:19.4 GB / 32.0 GB").unwrap();
+    app.wait_for("text:Sparkline (inline trends)").unwrap();
+    app.wait_for("text:MSFT · +2.4%").unwrap();
+    app.wait_for("text:NOK · -1.8%").unwrap();
+    app.wait_for("text:USD/EUR · 0.0%").unwrap();
+    app.wait_for("text:RangeIndicatorBar (Weather highs/lows)")
+        .unwrap();
+    app.wait_for("text:14°").unwrap();
+    app.wait_for("text:27°").unwrap();
+
+    app.press("role:button[Back to Gallery]").unwrap();
+    app.wait_for("text:COMPONENT CATALOG").unwrap();
+
+    // 5. wp toolkit & winrt: TypingIndicator next to ChatBubble
+    app.drag(
+        "role:button[toggles & pickers]",
+        point(px(0.0), px(-560.0)),
+        DragOptions::default(),
+    )
+    .unwrap();
+    app.wait(Duration::from_millis(80)).unwrap();
+    app.press("role:button[wp toolkit & winrt]").unwrap();
+    app.wait_for("text:Alex is typing...").unwrap();
+    app.press("role:button[Typing: ON]").unwrap();
+    app.wait_for("role:button[Typing: OFF]").unwrap();
+}
+
+#[test]
+fn gallery_alarm_curtain_and_reset_gear_overlays_open_close_cleanly() {
+    let mut app = start_gallery();
+    app.wait_for("text:COMPONENT CATALOG").unwrap();
+
+    // Navigate to `shell & overlays`
+    app.drag(
+        "role:button[toggles & pickers]",
+        point(px(0.0), px(-560.0)),
+        DragOptions::default(),
+    )
+    .unwrap();
+    app.wait(Duration::from_millis(80)).unwrap();
+    app.press("role:button[shell & overlays]").unwrap();
+    app.wait_for("text:AlarmRingCurtain & ResetGearOverlay")
+        .unwrap();
+
+    // 1. Open AlarmRingCurtain -> cycle snooze 10 -> 15 -> Snooze -> closes cleanly
+    app.press("role:button[AlarmRingCurtain]").unwrap();
+    app.wait(Duration::from_millis(380)).unwrap();
+    app.wait_for("text:07:00").unwrap();
+    app.wait_for("text:Morning standup").unwrap();
+    app.wait_for("text:snooze for 10 minutes").unwrap();
+    app.press("role:button[Next snooze duration]").unwrap();
+    app.wait_for("text:snooze for 15 minutes").unwrap();
+    app.press("role:button[snooze]").unwrap();
+    app.wait(Duration::from_millis(320)).unwrap();
+    app.wait_for("text:Last alarm action: Snoozed 15m").unwrap();
+    app.wait_for_gone("text:Morning standup", Duration::from_millis(400))
+        .unwrap();
+
+    // Reopen AlarmRingCurtain -> Dismiss -> closes cleanly
+    app.press("role:button[AlarmRingCurtain]").unwrap();
+    app.wait(Duration::from_millis(380)).unwrap();
+    app.wait_for("text:Morning standup").unwrap();
+    app.press("role:button[dismiss]").unwrap();
+    app.wait(Duration::from_millis(320)).unwrap();
+    app.wait_for("text:Last alarm action: Dismissed").unwrap();
+    app.wait_for_gone("text:Morning standup", Duration::from_millis(400))
+        .unwrap();
+
+    // 2. Open ResetGearOverlay (default Spinning + 68%) -> tap to dismiss
+    app.press("role:button[ResetGearOverlay]").unwrap();
+    app.wait(Duration::from_millis(280)).unwrap();
+    app.wait_for("text:Installing update").unwrap();
+    app.wait_for("role:progressbar[68%]").unwrap();
+    app.press("label:System update in progress").unwrap();
+    app.wait(Duration::from_millis(320)).unwrap();
+    app.wait_for_gone("text:Installing update", Duration::from_millis(400))
+        .unwrap();
+
+    // Switch to Completed -> reopen -> verify 100% -> dismiss
+    app.press("role:button[Completed]").unwrap();
+    app.press("role:button[ResetGearOverlay]").unwrap();
+    app.wait(Duration::from_millis(280)).unwrap();
+    app.wait_for("label:System update completed").unwrap();
+    app.wait_for("role:progressbar[100%]").unwrap();
+    app.press("label:System update completed").unwrap();
+    app.wait(Duration::from_millis(320)).unwrap();
+    app.wait_for_gone("text:Installing update", Duration::from_millis(400))
+        .unwrap();
+
+    // Switch to Error -> reopen -> verify 42% -> dismiss
+    app.press("role:button[Error]").unwrap();
+    app.press("role:button[ResetGearOverlay]").unwrap();
+    app.wait(Duration::from_millis(280)).unwrap();
+    app.wait_for("label:System update failed").unwrap();
+    app.wait_for("role:progressbar[42%]").unwrap();
+    app.press("label:System update failed").unwrap();
+    app.wait(Duration::from_millis(320)).unwrap();
+    app.wait_for_gone("text:Installing update", Duration::from_millis(400))
+        .unwrap();
+
+    // Underlying page remains fully interactive
+    app.press("role:button[Back to Gallery]").unwrap();
+    app.wait_for("text:COMPONENT CATALOG").unwrap();
+}

@@ -203,7 +203,7 @@ Events: `Press` (`onPress`), `FlipChange(bool)` (`onFlipChange`).
 
 ## Lists, Grids & Zoom
 
-- `JumpList` (alias `LongListSelector`) & `JumpListGroup` (alias `LongListSelectorGroup`): `alphabet`, `active_key`, `overlay_open`, `children`; events `Jump(SharedString)`, `OverlayOpenChange(bool)`. Group accepts `letter`, `title`, `children`.
+- `JumpList` (alias `LongListSelector`) & `JumpListGroup` (alias `LongListSelectorGroup`): `alphabet`, `active_key`, `overlay_open`, `children`; events `Jump(SharedString)`, `OverlayOpenChange(bool)`. Group accepts `letter`, `title`, `children`. The A–Z JumpList grid overlay uses authentic WP8.1 scale-zoom motion (`1.28 -> 1.0` in, `1.0 -> 1.18` out) with per-mount motion reset so rapid re-opening stays crisp.
 - `SemanticZoom`: `zoomed_out`/`default_zoomed_out`, `zoomed_out_view` (`Option<Slot>`), `can_change_views` (`true`), `toggle_label`, `children`; event `ViewChange(bool)` (`zoomed_out`).
 - `ListItem`: `title`, `subtitle`, `icon`, `meta`, `selected` (`false`), `disabled` (`false`), `accessibility_label`, `children`; event `Press`.
 - `ListView`: `items` (`Vec<ListViewItem>`), `reorder_mode`/`default_reorder_mode`, `selection_mode` (`ListViewSelectionMode`: `"none"` | `"single"` | `"multiple"`), `selected_ids`/`default_selected_ids`, `show_reorder_toggle` (`false`), `empty_label`. Events: `Press(SharedString)`, `SelectionChange(Vec<SharedString>)`, `ReorderModeChange(bool)`, `Reorder(ListViewReorderEvent)`.

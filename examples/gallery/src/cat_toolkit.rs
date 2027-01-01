@@ -70,6 +70,7 @@ pub fn cat_wp_toolkit_winrt() -> AnyElement {
     let pwd_prompt_status = signal(SharedString::from("none"));
     let toast_prompt_open = signal(false);
     let toast_prompt_status = signal(SharedString::from("idle"));
+    let typing_active = signal(true);
 
     let prop_entries = vec![
         PropertyGridEntry::bool("Appearance", "Live Tiles", true),
@@ -908,6 +909,32 @@ pub fn cat_wp_toolkit_winrt() -> AnyElement {
                                 .use_accent(true)
                                 .title("You")
                                 .text("Matches ChatBubble.xaml pixel for pixel."),
+                        )
+                        .child(
+                            view()
+                                .w_full()
+                                .flex_row()
+                                .items_center()
+                                .justify_between()
+                                .gap(px(tokens::SPACE_2))
+                                .child(
+                                    wp::typing_indicator()
+                                        .active(move || typing_active.get())
+                                        .label(move || {
+                                            SharedString::from(t!("toolkit.typing_label"))
+                                        }),
+                                )
+                                .child(
+                                    wp::button(move || {
+                                        if typing_active.get() {
+                                            t!("toolkit.typing_toggle_on")
+                                        } else {
+                                            t!("toolkit.typing_toggle_off")
+                                        }
+                                    })
+                                    .small()
+                                    .on_press(move || typing_active.update(|v| *v = !*v)),
+                                ),
                         )
                         .child(
                             wp::super_slider()

@@ -1,6 +1,6 @@
 ---
 title: "Tables & Messaging"
-description: "Table, DataTable, DescriptionList, Item, ResizablePanelGroup, ScrollArea, Scrollbar, Message, MessageGroup, MessageScroller, Bubble, Attachment, Marker, and DirectionProvider."
+description: "Table, DataTable, DescriptionList, Item, ResizablePanelGroup, ScrollArea, Scrollbar, Message, MessageGroup, MessageScroller, Bubble, Attachment, Marker, TypingIndicator, and DirectionProvider."
 section: components
 order: 7
 galleryCategory: "tiles"
@@ -8,7 +8,7 @@ galleryCategory: "tiles"
 
 Data presentation and WP8 messaging primitives share the same sharp `0px` discipline: `Table` and `DataTable` drop outer box borders in favor of hairline dividers and `tabular_nums`, `ResizablePanelGroup` and `ScrollArea` provide slim desktop workspace framing, and the messaging suite renders Windows Phone corner-tailed speech bubbles with timeline markers and RTL mirroring support.
 
-This page covers `Table` (`TableHeader`, `TableBody`, `TableFooter`, `TableRow`, `TableHead`, `TableCell`, `TableCaption`), `DataTable`, `DescriptionList` (`DescriptionItem`, `DescriptionTerm`, `DescriptionDetails`), `Item` (`ItemGroup`, `ItemSeparator`, `ItemMedia`, `ItemContent`, `ItemTitle`, `ItemDescription`, `ItemActions`, `ItemHeader`, `ItemFooter`), `ResizablePanelGroup` (`ResizablePanel`), `ScrollArea`, `Scrollbar`, `Message` (`MessageAvatar`, `MessageContent`, `MessageHeader`, `MessageFooter`), `MessageGroup`, `MessageScroller` (`MessageScrollerProvider`, `MessageScrollerViewport`, `MessageScrollerContent`, `MessageScrollerItem`, `MessageScrollerButton`), `Bubble` (`BubbleGroup`, `BubbleContent`, `BubbleReactions`), `Attachment` (`AttachmentMedia`, `AttachmentContent`, `AttachmentTitle`, `AttachmentDescription`, `AttachmentActions`, `AttachmentAction`, `AttachmentTrigger`, `AttachmentGroup`), `Marker` (`MarkerIcon`, `MarkerContent`), and `DirectionProvider`.
+This page covers `Table` (`TableHeader`, `TableBody`, `TableFooter`, `TableRow`, `TableHead`, `TableCell`, `TableCaption`), `DataTable`, `DescriptionList` (`DescriptionItem`, `DescriptionTerm`, `DescriptionDetails`), `Item` (`ItemGroup`, `ItemSeparator`, `ItemMedia`, `ItemContent`, `ItemTitle`, `ItemDescription`, `ItemActions`, `ItemHeader`, `ItemFooter`), `ResizablePanelGroup` (`ResizablePanel`), `ScrollArea`, `Scrollbar`, `Message` (`MessageAvatar`, `MessageContent`, `MessageHeader`, `MessageFooter`), `MessageGroup`, `MessageScroller` (`MessageScrollerProvider`, `MessageScrollerViewport`, `MessageScrollerContent`, `MessageScrollerItem`, `MessageScrollerButton`), `Bubble` (`BubbleGroup`, `BubbleContent`, `BubbleReactions`), `Attachment` (`AttachmentMedia`, `AttachmentContent`, `AttachmentTitle`, `AttachmentDescription`, `AttachmentActions`, `AttachmentAction`, `AttachmentTrigger`, `AttachmentGroup`), `Marker` (`MarkerIcon`, `MarkerContent`), `TypingIndicator`, and `DirectionProvider`.
 
 ## Usage
 
@@ -220,6 +220,7 @@ Events: `SelectedChange(SharedString)`, `SortChange(TableSort)`, `RowPress(Share
 - `Bubble`: WP8 sharp `0px` speech bubble with corner tail. Props: `variant` (`BubbleVariant`), `align` (`BubbleAlign`), `children`. Shorthands: `.secondary()`, `.muted()`, `.tinted()`, `.outline()`, `.ghost()`, `.destructive()`, `.end()`. Parts: `BubbleGroup`, `BubbleContent`, `BubbleReactions`.
 - `Attachment`: `state` (`AttachmentState`), `size` (`AttachmentSize`), `orientation` (`AttachmentOrientation`), `children`. Parts: `AttachmentMedia`, `AttachmentContent`, `AttachmentTitle`, `AttachmentDescription`, `AttachmentActions`, `AttachmentAction`, `AttachmentTrigger`, `AttachmentGroup`.
 - `Marker`: `variant` (`MarkerVariant`), `pressable` (`false`), `link` (`false`), `accessibility_label`, `children`. Shorthands: `.separator()`, `.border()`. Event: `Press`. Parts: `MarkerIcon`, `MarkerContent`.
+- `TypingIndicator` (`src/ui/wp_experience.rs`): staggered 3-dot Metro typing pulse (`0ms` / `180ms` / `360ms`) suitable for embedding inside chat bubbles or conversation headers. Props: `active` (`true`), `label` (`SharedString`, e.g. `"typing"`), `dot_size` (`6.0`). Honors `loops_paused()` and `reduce_motion()`.
 - `DirectionProvider`: `direction` (`Direction`, `ltr` / `rtl`), `children`.
 
 ## Interaction Notes

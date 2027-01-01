@@ -8,7 +8,7 @@ galleryCategory: "toolkit"
 
 本页收录 Windows Phone Toolkit 布局容器、转场协调器、声明式手势探测器、后台传输进度条目，以及内置 PCM WAV 合成音效与 ITU-T DTMF 拨号音的 `WpFeedback` 声触反馈模块。
 
-本页覆盖 `WrapPanel`、`HeaderedContentControl`、`HeaderedItemsControl`、`TurnstileFeather`（`TurnstileFeatherItem`）、`GestureListener`、`TransferControl` 与 `WpFeedback`（`WpSound`、`WpHaptic`、`play_sound` / `playSound`、`play_dtmf` / `playDtmf`、`trigger_haptic` / `haptic`、`set_feedback_prefs` / `setEnabled`），并简要说明 `MetroGridHelper`、`SlideInAnimationGroup` 与 `WindowsLogo`。
+本页覆盖 `WrapPanel`、`HeaderedContentControl`、`HeaderedItemsControl`、`TurnstileFeather`（`TurnstileFeatherItem`）、`GestureListener`、`TransferControl` 与 `WpFeedback`（`WpSound`、`WpHaptic`、`play_sound` / `playSound`、`play_dtmf` / `playDtmf`、`trigger_haptic` / `haptic`、`set_feedback_prefs` / `setEnabled`、`builtin_ringtones` / `ringtones`），并简要说明 `MetroGridHelper`、`SlideInAnimationGroup` 与 `WindowsLogo`。
 
 ## 用法
 
@@ -184,8 +184,11 @@ export function ToolkitExample() {
   - `WpFeedback.playDtmf(digit: string): void`（`"0"`–`"9"`、`*`、`#`）
   - `WpFeedback.haptic(kind: WpHaptic): void`
   - `WpFeedback.setEnabled(sounds: boolean, vibrate: boolean): void`
-- **Rust API**：`wp::play_sound(WpSound)`、`wp::play_dtmf(char)`、`wp::trigger_haptic(WpHaptic)`、`wp::set_feedback_prefs(sounds, vibrate)`、`wp::feedback_prefs() -> (bool, bool)`。
-- **`WpSound` 枚举**：`Tap`、`Key`、`Lock`、`Unlock`、`Shutter`、`Notify`、`Error`、`Dtmf0`–`Dtmf9`、`DtmfStar`、`DtmfHash`、`Ringtone`。
+  - `WpFeedback.ringtones(): WpSound[]`（返回 8 首内置经典合成铃声的 `WpSound` 值，可直接传给 `WpFeedback.playSound`：`"nokiaTune"`、`"lumiaCalling"`、`"xylophone"`、`"windowsDing"`、`"chimes"`、`"digital"`、`"beacon"`、`"alarmClassic"`）
+- **Rust API**：`wp::play_sound(WpSound)`、`wp::play_dtmf(char)`、`wp::trigger_haptic(WpHaptic)`、`wp::set_feedback_prefs(sounds, vibrate)`、`wp::feedback_prefs() -> (bool, bool)`、`wp::builtin_ringtones() -> &'static [WpSound]`。
+- **`WpSound` 枚举（共 28 项）**：
+  - 系统音效与 DTMF：`Tap`、`Key`、`Lock`、`Unlock`、`Shutter`（80ms 确定性白噪声快门声）、`Notify`、`Error`、`Dtmf0`–`Dtmf9`、`DtmfStar`、`DtmfHash`、`Ringtone`。
+  - 8 首经典合成铃声：`NokiaTune`（180 BPM 三角波）、`LumiaCalling`（140 BPM 正弦波）、`Xylophone`（200 BPM 正弦波）、`WindowsDing`（120 BPM 正弦波）、`Chimes`（160 BPM 正弦波）、`Digital`（240 BPM 方波）、`Beacon`（100 BPM 正弦波）、`AlarmClassic`（300 BPM 方波）。
 - **`WpHaptic` 枚举**：`Light`、`Medium`、`Heavy`、`Selection`、`Success`、`Warning`、`Error`。
 
 ## 辅助工具包组件

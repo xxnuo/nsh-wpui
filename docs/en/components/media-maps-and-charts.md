@@ -1,6 +1,6 @@
 ---
 title: "Media, Maps & Charts"
-description: "MediaPlayer, ImageViewer, SuperImage, ImageCropper, InkPresenter, Map (Pushpin, UserLocationMarker), CameraViewfinder (Lens), LineChart, AreaChart, BarChart, PieChart, and ChartContainer."
+description: "MediaPlayer, AudioWaveform, VoiceRecorderHud, ImageViewer, SuperImage, ImageCropper, InkPresenter, Map (Pushpin, UserLocationMarker), CompassDial, CameraViewfinder (Lens), BarcodeScannerViewfinder, LineChart, AreaChart, BarChart, PieChart, Sparkline, and ChartContainer."
 section: components
 order: 11
 galleryCategory: "media"
@@ -8,7 +8,7 @@ galleryCategory: "media"
 
 Media, mapping, camera, and charting components use NSH's hardware-accelerated `canvas` and `nsh-base/plot` primitives styled with semantic WP8 theme tokens (`PhoneAccentBrush` + the 5-color series palette). Charts are enabled via the default `chart` Cargo feature.
 
-This page covers `MediaPlayer`, `ImageViewer`, `SuperImage`, `ImageCropper` (`CropAspectRatio`, `CropRect`), `InkPresenter`, `Map` (plus `Pushpin` and `UserLocationMarker`), `CameraViewfinder` (plus `Lens`), `LineChart`, `AreaChart`, `BarChart`, `PieChart`, and `ChartContainer`.
+This page covers `MediaPlayer`, `AudioWaveform`, `VoiceRecorderHud` (`RecordingState`), `ImageViewer`, `SuperImage`, `ImageCropper` (`CropAspectRatio`, `CropRect`), `InkPresenter`, `Map` (plus `Pushpin` and `UserLocationMarker`), `CompassDial`, `CameraViewfinder` (plus `Lens`), `BarcodeScannerViewfinder` (`BarcodeScanStatus`), `LineChart`, `AreaChart`, `BarChart`, `PieChart`, `Sparkline` (`SparklineTrend`), and `ChartContainer`.
 
 ## Usage
 
@@ -111,6 +111,15 @@ Zune-styled audio/video player with native playback hooks and deterministic simu
 - Props: `src`, `kind` (`MediaKind`), `title`, `artist`, `album`, `artwork`, `playing`/`default_playing`, `position`/`default_position`, `duration` (`180.0`), `volume`, `muted`/`default_muted`, `repeat`/`default_repeat` (`MediaRepeatMode`), `shuffle`/`default_shuffle`, `compact` (`false`), `show_visualizer` (`true`).
 - Events: `PlayChange(bool)`, `PositionChange(f64)`, `Next`, `Prev`, `VolumeChange(f64)`, `MutedChange(bool)`, `RepeatChange(MediaRepeatMode)`, `ShuffleChange(bool)`, `Ended`, `Error(SharedString)`.
 
+### AudioWaveform & VoiceRecorderHud (`src/ui/wp_experience.rs`)
+
+- `AudioWaveform`: symmetric horizontal Metro bar waveform with automatic safe resampling (`1..=128` bars), live amplitude pulse, and playback progress highlighting.
+  - Props: `levels` (`Vec<f32>`, `0.0..=1.0`), `bar_count` (`28`), `progress` (`Option<f32>`), `active` (`false`), `height` (`56.0`).
+- `VoiceRecorderHud`: WP Voice Memo HUD combining a blinking `REC` badge, oversized Metro Light `tabular_nums` timer (`MM:SS.d`), embedded `AudioWaveform`, and circular outlined transport controls.
+  - `RecordingState`: `"idle"` (default) | `"recording"` | `"paused"` | `"playback"`.
+  - Props: `state` (`Option<RecordingState>`), `default_state` (`RecordingState::Idle`), `elapsed_ms` (`0`), `duration_ms` (`Option<u32>`), `title` (`"voice memo"`), `levels` (`Vec<f32>`).
+  - Events: `StateChange(RecordingState)` (`onStateChange({ state })`), `Record`, `Pause`, `Resume`, `Stop`, `PlayToggle(bool)` (`onPlayToggle({ playing })`).
+
 ### ImageViewer
 
 Full-screen photo lightbox supporting pinch/wheel zoom, panning, swipe navigation, swipe-down dismiss, and four-sided `safe_area()` insets.
@@ -140,13 +149,20 @@ Hardware-accelerated `canvas` drawing surface with semantic theme color swatches
   - Events: `CenterChange(MapCoord)`, `ZoomChange(f32)`, `LayerChange(MapLayer)`, `PushpinPress(SharedString)`.
 - `Pushpin` (`src/ui/wp_controls.rs`): standalone Metro flag marker with `12x12` bottom-left spike (`label`, `sublabel`, `use_accent`, `children`; event `Clicked`).
 - `UserLocationMarker` (`src/ui/wp_controls.rs`): standalone GPS accuracy halo + diamond bezel marker.
+- `CompassDial` (`src/ui/wp_gadgets.rs`): interactive 360° Metro compass rose with continuous shortest-arc rotation, 90° cardinal quadrant haptics, numeric + 8-point cardinal readout, and optional tilt spirit-level bubble.
+  - Props: `heading` (`Option<f32>`), `default_heading` (`0.0`), `size` (`220.0`), `interactive` (`true`), `show_level` (`false`), `tilt_x` (`0.0`), `tilt_y` (`0.0`), `show_readout` (`true`).
+  - Event: `CompassDialEvent::HeadingChange(f32)` (`onHeadingChange({ heading })`).
 
-### CameraViewfinder & Lens
+### CameraViewfinder, Lens & BarcodeScannerViewfinder
 
 - `CameraViewfinder`: Lumia Pro Camera viewfinder with composition grids, tap-to-focus reticle, and concentric semi-circular Pro arc dials (`WB`, `Focus`, `ISO`, `Shutter`, `EV`).
   - Props: `mode`/`default_mode` (`CameraMode`), `facing`/`default_facing` (`CameraFacing`), `flash`/`default_flash` (`CameraFlashMode`), `grid`/`default_grid` (`CameraGridMode`), `timer_seconds`, `lens` (`Option<CameraLensFilter>`), `pro_mode`/`default_pro_mode` (`true`), `recording`, `lenses` (`Vec<CameraLensItem>`), `height` (`420.0`).
   - Events: `Capture(CameraCaptureResult)`, `RecordingChange(bool)`, `ModeChange(CameraMode)`, `LensChange(CameraLensFilter)`, `FocusPoint { x, y }`, `OpenRoll`.
 - `Lens`: horizontal selector strip (`items`, `selected`/`default_selected`; event `Select(CameraLensItem)`).
+- `BarcodeScannerViewfinder` (`src/ui/wp_experience.rs`): Bing Vision style barcode/QR viewfinder with four `3pt` corner brackets, animated Accent scanning laser, flashlight torch toggle, and slide-up detected result card.
+  - `BarcodeScanStatus`: `"scanning"` (default) | `"detected"` | `"paused"` | `"error"`.
+  - Props: `status` (`BarcodeScanStatus`), `title` (`"bing vision"`), `hint` (`"align code inside the frame"`), `result_title`, `result_value`, `result_action_label` (`"open"`), `height` (`340.0`), `show_torch` (`true`), `torch_on` (`Option<bool>`).
+  - Events: `TorchChange(bool)` (`onTorchChange({ on })`), `ResultAction(SharedString)` (`onResultAction({ value })`), `DismissResult`, `Rescan`.
 
 ## Charts (`chart` Feature)
 
@@ -155,6 +171,9 @@ All Cartesian charts (`LineChart`, `AreaChart`, `BarChart`) share: `data` (`Vec<
 - `AreaChart` adds `curve` (`ChartCurve`) and `stacked` (`false`).
 - `BarChart` adds `stacked` (`false`).
 - `PieChart`: `data` (`Vec<ChartPoint>`), `accessibility_label`, `size` (`180.0`), `donut` (`0.0`), `legend` (`true`), `interactive` (`true`), `decimals`, `unit`.
+- `Sparkline` (`src/ui/wp_gadgets.rs`): ultra-lightweight inline vector polyline sparkline for finance/telemetry rows (available without the `chart` feature).
+  - `SparklineTrend`: `"auto"` (default: `success` if last > first, `danger` if last < first, else `accent`) | `"accent"` | `"positive"` | `"negative"`.
+  - Props: `values` (`Vec<f32>`), `width` (`72.0`), `height` (`30.0`), `trend` (`SparklineTrend`), `show_end_dot` (`true`), `filled` (`true`).
 - `ChartContainer`: composable `nsh_base::plot` host (`config`, `data`, `labels`, `x_axis_labels`, `x_scale`, `y_scale`, `grid`, `tooltip`, `tooltip_indicator`, `tooltip_hide_label`, `cursor`, `legend`, `margin_x`, `accessibility_label`, `children`). Event: `HoverChange(Option<u32>)`.
 
 ## Interaction Notes

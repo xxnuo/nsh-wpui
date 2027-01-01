@@ -127,7 +127,7 @@ Unit variants such as `Press`, `Click`, `Back`, `Forward`, `Start`, `Search`, an
 
 - **`WpTheme`**: `applyTheme`, `setMode`, `setAccent`, `setCustomAccent` (returns `Promise<void>`), `current`, `onChange`.
 - **`WpIcons`**: `count`, `all`, `search`.
-- **`WpFeedback`**: `playSound`, `playDtmf`, `haptic`, `setEnabled`.
+- **`WpFeedback`**: `playSound`, `playDtmf`, `haptic`, `setEnabled`, `ringtones` (8 classic synthesized Windows Phone ringtones).
 - **`WpI18n`**: `current`, `set`, `followSystem`, `available`, `isRtl`, `text`.
 - **`WpKernel`**: `apps`, `installedApps`, `install`, `uninstall`, `launch`, `goHome`, `goBack`, `running`, `backstack`, `getSetting`, `setSetting`, `pushTileUpdate`, `notify`, `notifications`, `dismissNotification`, `clearNotifications`, `vfsList`, `vfsRead`, `vfsWrite`, `vfsMkdir`, `vfsRemove`, `vfsUsage`, `onChange`.
 - **Flat toast exports (`#[module(flat)]`)**: `toast(toast)`, `dismissToast(id)`, `dismissAllToasts()`, and `TOAST_TIMEOUT`.
@@ -143,5 +143,5 @@ let dts: String = nsh_core::element::declarations(&nsh_wpui::registry(), &[]);
 `tests/exports.rs` verifies in CI that:
 
 - Every exported component, `*Props` struct and field, `*Event` enum and variant, `PropEnum`, and `JsObject` has Rust `///` doc comments (which become JSDoc comments in `.d.ts`).
-- Every control row (#1–#105) in `CONTROLS.md` is present in the generated `.d.ts`.
+- Every control row (#1–#142) in `CONTROLS.md` is present in the generated `.d.ts`.
 - All 20 `WpAccent` variants, `ThemeMode`, `WpTheme`, `WpIcons`, `WpFeedback`, `WpKernel`, and `toast` exports match their declared TypeScript signatures.

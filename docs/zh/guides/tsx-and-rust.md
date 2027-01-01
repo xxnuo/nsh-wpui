@@ -127,7 +127,7 @@ wp::wp_shell()
 
 - **`WpTheme`**：`applyTheme`、`setMode`、`setAccent`、`setCustomAccent`（返回 `Promise<void>`）、`current`、`onChange`。
 - **`WpIcons`**：`count`、`all`、`search`。
-- **`WpFeedback`**：`playSound`、`playDtmf`、`haptic`、`setEnabled`。
+- **`WpFeedback`**：`playSound`、`playDtmf`、`haptic`、`setEnabled`、`ringtones`（8 首经典 Windows Phone 合成铃声）。
 - **`WpI18n`**：`current`、`set`、`followSystem`、`available`、`isRtl`、`text`。
 - **`WpKernel`**：`apps`、`installedApps`、`install`、`uninstall`、`launch`、`goHome`、`goBack`、`running`、`backstack`、`getSetting`、`setSetting`、`pushTileUpdate`、`notify`、`notifications`、`dismissNotification`、`clearNotifications`、`vfsList`、`vfsRead`、`vfsWrite`、`vfsMkdir`、`vfsRemove`、`vfsUsage`、`onChange`。
 - **扁平 Toast 导出（`#[module(flat)]`）**：`toast(toast)`、`dismissToast(id)`、`dismissAllToasts()`、`TOAST_TIMEOUT`。
@@ -143,5 +143,5 @@ let dts: String = nsh_core::element::declarations(&nsh_wpui::registry(), &[]);
 `tests/exports.rs` 在测试中持续校验以下不变量：
 
 - 每个导出组件、`*Props` 结构体与字段、`*Event` 枚举与变体、`PropEnum`、`JsObject` 都必须具备 Rust `///` 文档注释（它们会直接生成为 `.d.ts` 中的 JSDoc）。
-- `CONTROLS.md` 中的每一行控件（#1–#105）均出现在生成的 `.d.ts` 中。
+- `CONTROLS.md` 中的每一行控件（#1–#142）均出现在生成的 `.d.ts` 中。
 - 全部 20 个 `WpAccent` 变体、`ThemeMode`、`WpTheme`、`WpIcons`、`WpFeedback`、`WpKernel` 与 `toast` 导出签名与预期完全一致。

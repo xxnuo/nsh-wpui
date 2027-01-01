@@ -8,7 +8,7 @@ galleryCategory: "toolkit"
 
 This page documents Windows Phone Toolkit layout primitives, transition coordinators, declarative gesture detection, background transfer progress rows, and the runtime `WpFeedback` sound/haptic module (including synthesized PCM WAV Metro sounds and ITU-T DTMF dialer tones).
 
-This page covers `WrapPanel`, `HeaderedContentControl`, `HeaderedItemsControl`, `TurnstileFeather` (`TurnstileFeatherItem`), `GestureListener`, `TransferControl`, and `WpFeedback` (`WpSound`, `WpHaptic`, `play_sound` / `playSound`, `play_dtmf` / `playDtmf`, `trigger_haptic` / `haptic`, `set_feedback_prefs` / `setEnabled`). Companion toolkit helpers `MetroGridHelper`, `SlideInAnimationGroup`, and `WindowsLogo` are also summarized.
+This page covers `WrapPanel`, `HeaderedContentControl`, `HeaderedItemsControl`, `TurnstileFeather` (`TurnstileFeatherItem`), `GestureListener`, `TransferControl`, and `WpFeedback` (`WpSound`, `WpHaptic`, `play_sound` / `playSound`, `play_dtmf` / `playDtmf`, `trigger_haptic` / `haptic`, `set_feedback_prefs` / `setEnabled`, `builtin_ringtones` / `ringtones`). Companion toolkit helpers `MetroGridHelper`, `SlideInAnimationGroup`, and `WindowsLogo` are also summarized.
 
 ## Usage
 
@@ -184,8 +184,11 @@ Synthesizes compact in-memory 16-bit PCM WAV buffers (`22,050 Hz`) lazily via `O
   - `WpFeedback.playDtmf(digit: string): void` (`"0"`–`"9"`, `"*"`, `"#"`)
   - `WpFeedback.haptic(kind: WpHaptic): void`
   - `WpFeedback.setEnabled(sounds: boolean, vibrate: boolean): void`
-- **Rust API**: `wp::play_sound(WpSound)`, `wp::play_dtmf(char)`, `wp::trigger_haptic(WpHaptic)`, `wp::set_feedback_prefs(sounds, vibrate)`, `wp::feedback_prefs() -> (bool, bool)`.
-- **`WpSound` variants**: `Tap`, `Key`, `Lock`, `Unlock`, `Shutter`, `Notify`, `Error`, `Dtmf0`–`Dtmf9`, `DtmfStar`, `DtmfHash`, `Ringtone`.
+  - `WpFeedback.ringtones(): WpSound[]` (returns the 8 built-in classic ringtone `WpSound` values directly accepted by `WpFeedback.playSound`: `"nokiaTune"`, `"lumiaCalling"`, `"xylophone"`, `"windowsDing"`, `"chimes"`, `"digital"`, `"beacon"`, `"alarmClassic"`)
+- **Rust API**: `wp::play_sound(WpSound)`, `wp::play_dtmf(char)`, `wp::trigger_haptic(WpHaptic)`, `wp::set_feedback_prefs(sounds, vibrate)`, `wp::feedback_prefs() -> (bool, bool)`, `wp::builtin_ringtones() -> &'static [WpSound]`.
+- **`WpSound` variants (28 total)**:
+  - System UI & DTMF: `Tap`, `Key`, `Lock`, `Unlock`, `Shutter` (80ms deterministic white-noise burst), `Notify`, `Error`, `Dtmf0`–`Dtmf9`, `DtmfStar`, `DtmfHash`, `Ringtone`.
+  - 8 Classic Synthesized Ringtones: `NokiaTune` (180 BPM triangle), `LumiaCalling` (140 BPM sine), `Xylophone` (200 BPM sine), `WindowsDing` (120 BPM sine), `Chimes` (160 BPM sine), `Digital` (240 BPM square), `Beacon` (100 BPM sine), `AlarmClassic` (300 BPM square).
 - **`WpHaptic` variants**: `Light`, `Medium`, `Heavy`, `Selection`, `Success`, `Warning`, `Error`.
 
 ## Companion Toolkit Helpers

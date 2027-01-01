@@ -331,6 +331,7 @@ pub fn cat_inputs_keyboards() -> AnyElement {
     let pin_error = signal(None::<SharedString>);
     let sounds_on = signal(true);
     let vibrate_on = signal(true);
+    let last_ringtone = signal(None::<SharedString>);
     let search_query = signal(SharedString::default());
     let search_status = signal(SharedString::from("Type or tap to pick a suggestion"));
     let search_history = signal(vec![
@@ -511,6 +512,43 @@ pub fn cat_inputs_keyboards() -> AnyElement {
         )
         .child(
             wp::metro_section()
+                .title(move || SharedString::from(t!("sec.ringtones.title")))
+                .description(move || Some(SharedString::from(t!("sec.ringtones.desc"))))
+                .child(
+                    view()
+                        .w_full()
+                        .flex_col()
+                        .gap(px(tokens::SPACE_3))
+                        .child(wp::wrap_panel().children(wp::builtin_ringtones().iter().copied().map(
+                            move |tone| {
+                                let label = match tone {
+                                    WpSound::NokiaTune => "Nokia Tune",
+                                    WpSound::LumiaCalling => "Lumia Calling",
+                                    WpSound::Xylophone => "Xylophone",
+                                    WpSound::WindowsDing => "Windows Ding",
+                                    WpSound::Chimes => "Chimes",
+                                    WpSound::Digital => "Digital",
+                                    WpSound::Beacon => "Beacon",
+                                    WpSound::AlarmClassic => "Alarm Classic",
+                                    _ => "Ringtone",
+                                };
+                                wp::button(label).small().on_press(move || {
+                                    wp::play_sound(tone);
+                                    wp::trigger_haptic(WpHaptic::Selection);
+                                    last_ringtone.set(Some(label.into()));
+                                })
+                            },
+                        )))
+                        .child(wp::caption(move || {
+                            let name = last_ringtone
+                                .get()
+                                .unwrap_or_else(|| SharedString::from(t!("ringtones.idle")));
+                            t!("ringtones.last", name = name)
+                        })),
+                ),
+        )
+        .child(
+            wp::metro_section()
                 .title(move || SharedString::from(t!("sec.searchbox.title")))
                 .description(move || Some(SharedString::from(t!("sec.searchbox.desc"))))
                 .child(
@@ -569,6 +607,9 @@ pub fn cat_toggles_pickers() -> AnyElement {
     let range_end = signal(350.0_f64);
     let tz_val = signal(SharedString::from("Asia/Shanghai"));
     let cal_date = signal(Some(SharedString::from("2026-04-17")));
+    let compass_heading = signal(45.0_f32);
+    let compass_level = signal(false);
+    let fm_freq = signal(98.5_f32);
 
     let timeout_items = vec![
         SelectItem::new("30s", "30 seconds"),
@@ -748,6 +789,53 @@ pub fn cat_toggles_pickers() -> AnyElement {
                                 "Picked date: {}",
                                 cal_date.get().as_deref().unwrap_or("none")
                             )
+                        })),
+                ),
+        )
+        .child(
+            wp::metro_section()
+                .title(move || SharedString::from(t!("sec.compass_ruler.title")))
+                .description(move || Some(SharedString::from(t!("sec.compass_ruler.desc"))))
+                .child(
+                    view()
+                        .w_full()
+                        .flex_col()
+                        .gap(px(tokens::SPACE_4))
+                        .child(
+                            wp::switch()
+                                .label(move || SharedString::from(t!("gadgets.compass_level")))
+                                .checked(move || Some(compass_level.get()))
+                                .show_state_label(true)
+                                .on_change(move |v: &bool| compass_level.set(*v)),
+                        )
+                        .child(
+                            wp::compass_dial()
+                                .heading(move || Some(compass_heading.get()))
+                                .size(200.0)
+                                .show_level(move || compass_level.get())
+                                .tilt_x(move || if compass_level.get() { 0.18_f32 } else { 0.0_f32 })
+                                .tilt_y(move || if compass_level.get() { -0.12_f32 } else { 0.0_f32 })
+                                .on_heading_change(move |h: &f32| compass_heading.set(*h)),
+                        )
+                        .child(wp::caption(move || {
+                            let deg = compass_heading.get().round() as i32 % 360;
+                            t!("gadgets.compass_heading", deg = deg.to_string())
+                        }))
+                        .child(wp::separator())
+                        .child(
+                            wp::ruler_picker()
+                                .label(move || SharedString::from(t!("gadgets.fm_label")))
+                                .unit("MHz")
+                                .min(87.5)
+                                .max(108.0)
+                                .step(0.1)
+                                .major_step(1.0)
+                                .precision(1)
+                                .value(move || Some(fm_freq.get()))
+                                .on_change(move |v: &f32| fm_freq.set(*v)),
+                        )
+                        .child(wp::caption(move || {
+                            t!("gadgets.fm_selected", val = format!("{:.1}", fm_freq.get()))
                         })),
                 ),
         )
