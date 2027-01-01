@@ -11,6 +11,7 @@ pub mod fields;
 pub mod flyouts;
 pub mod media;
 pub mod menus;
+pub mod metro_controls;
 pub mod navigation;
 pub mod overlays;
 pub mod pickers;
@@ -48,6 +49,7 @@ pub(crate) fn register(registry: &mut Registry) {
     flyouts::register(registry);
     menus::register(registry);
     media::register(registry);
+    metro_controls::register(registry);
     wp_controls::register(registry);
     soft_input::register(registry);
     contract_pickers::register(registry);
